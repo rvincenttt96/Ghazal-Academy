@@ -289,3 +289,67 @@
         font-size: 1.2rem !important;
     }
 }
+
+
+/* ============= Top Bar & Term Selector ============= */
+.report-card-top-bar {
+    background: rgba(25, 20, 50, 0.6) !important;
+    backdrop-filter: blur(15px) !important;
+    -webkit-backdrop-filter: blur(15px) !important;
+    border: 2px solid var(--card-border, rgba(211, 47, 47, 0.3)) !important;
+    border-radius: 16px !important;
+    padding: 10px 18px !important;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.report-card-top-bar .schedule-tabs {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin-bottom: 0 !important;
+    box-shadow: none !important;
+}
+
+.term-select-group {
+    min-width: 270px;
+}
+
+.term-label {
+    color: #ffd1d1;
+    font-weight: 600;
+    font-size: 0.95rem;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+}
+
+.custom-term-select {
+    background-color: rgba(12, 10, 31, 0.9) !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23ff6b6b' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+    background-repeat: no-repeat !important;
+    background-position: left 0.75rem center !important;
+    background-size: 14px 10px !important;
+    border: 1.5px solid rgba(211, 47, 47, 0.45) !important;
+    border-radius: 10px !important;
+    color: #ffffff !important;
+    padding: 8px 14px 8px 34px !important;
+    font-size: 0.95rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 200px;
+}
+
+.custom-term-select:hover, .custom-term-select:focus {
+    border-color: var(--red-primary, #d32f2f) !important;
+    box-shadow: 0 0 12px rgba(211, 47, 47, 0.4) !important;
+    color: #ffffff !important;
+    outline: none !important;
+}
+
+.custom-term-select option {
+    background-color: #171233 !important;
+    color: #ffffff !important;
+    padding: 10px !important;
+}
