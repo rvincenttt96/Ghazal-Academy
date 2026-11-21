@@ -184,22 +184,33 @@ foreach ($teachers as $t) {
                         <input type="hidden" name="teacher_id" value="<?= $tid ?>">
                         <input type="hidden" name="term_id" value="<?= $selected_term_id ?>">
 
-                        <div>
-                            <span class="sqc-item-label">Observation</span>
-                            <input type="number" step="0.5" min="0" max="10" name="observation" class="sqc-num-input" value="<?= $sup['observation'] ?>">
+                        <?php 
+                        $manual_defs = [
+                            'observation' => 'Observation',
+                            'poll' => 'Poll',
+                            'subs' => 'Subs',
+                            'courses_attendance' => 'Attendance',
+                        ];
+                        foreach ($manual_defs as $mkey => $mlabel): 
+                            $is_m_ex = !empty($sup['is_exempt'][$mkey]);
+                        ?>
+                        <div class="text-center" id="man-box-<?= $tid ?>-<?= $mkey ?>">
+                            <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
+                                <span class="sqc-item-label mb-0 item-label <?= $is_m_ex ? 'text-muted text-decoration-line-through' : '' ?>"><?= $mlabel ?></span>
+                                <button type="button" 
+                                        class="btn btn-link p-0 text-decoration-none btn-ex-toggle <?= $is_m_ex ? 'text-info' : 'text-danger' ?>" 
+                                        style="font-size:0.65rem; line-height:1;" 
+                                        onclick="toggleManualExemption(<?= $tid ?>, <?= $selected_term_id ?>, '<?= $mkey ?>')"
+                                        title="<?= $is_m_ex ? 'فعال‌سازی مجدد این پارامتر دستی' : 'بی‌اثر کردن این پارامتر دستی و توزیع ۴۰ نمره بین سایر پارامترهای دستی فعال' ?>">
+                                    <?= $is_m_ex ? '↺ فعال' : '× بی‌اثر' ?>
+                                </button>
+                            </div>
+                            <input type="number" step="0.5" min="0" max="10" name="<?= $mkey ?>" 
+                                   class="sqc-num-input <?= $is_m_ex ? 'opacity-25' : '' ?>" 
+                                   value="<?= $sup[$mkey] ?>" 
+                                   <?= $is_m_ex ? 'readonly style="pointer-events:none; opacity:0.35;"' : '' ?>>
                         </div>
-                        <div>
-                            <span class="sqc-item-label">Poll</span>
-                            <input type="number" step="0.5" min="0" max="10" name="poll" class="sqc-num-input" value="<?= $sup['poll'] ?>">
-                        </div>
-                        <div>
-                            <span class="sqc-item-label">Subs</span>
-                            <input type="number" step="0.5" min="0" max="10" name="subs" class="sqc-num-input" value="<?= $sup['subs'] ?>">
-                        </div>
-                        <div>
-                            <span class="sqc-item-label">Attendance</span>
-                            <input type="number" step="0.5" min="0" max="10" name="courses_attendance" class="sqc-num-input" value="<?= $sup['courses_attendance'] ?>">
-                        </div>
+                        <?php endforeach; ?>
 
                         <div class="d-flex align-items-end">
                             <button type="submit" class="btn btn-sm btn-outline-info" title="ذخیره نمرات ارزیابی">
@@ -263,7 +274,7 @@ foreach ($teachers as $t) {
                                                 <?php if ($is_ex): ?>
                                                     <span class="text-warning fw-bold">بی‌اثر</span>
                                                 <?php else: ?>
-                                                    <strong><?= $it_data['score'] ?? 0 ?></strong>/۱۰
+                                                    <strong><?= $it_data['score'] ?? 0 ?></strong>/<?= round($c['item_weight'] ?? 10, 1) ?>
                                                 <?php endif; ?>
                                             </span>
                                             <button type="button" 
@@ -376,7 +387,7 @@ function toggleItemExemption(classId, itemKey, teacherId, termId) {
                         textSpan.classList.remove('text-muted', 'text-decoration-line-through');
                     }
                     if (scoreSpan) {
-                        scoreSpan.innerHTML = '<strong>' + data.item_score + '</strong>/۱۰';
+                        scoreSpan.innerHTML = '<strong>' + data.item_score + '</strong>/' + (data.item_weight || 10);
                     }
                     if (btn) {
                         btn.className = 'btn btn-link p-0 text-decoration-none text-danger ms-1';
@@ -396,6 +407,72 @@ function toggleItemExemption(classId, itemKey, teacherId, termId) {
             const avgBadge = document.getElementById('sup-teacher-avg-' + teacherId);
             if (avgBadge) {
                 avgBadge.textContent = data.classes_avg_60;
+            }
+
+            // Update overall score badge
+            const ovBadge = document.getElementById('badge-overall-' + teacherId);
+            if (ovBadge && data.overall_mark !== undefined) {
+                ovBadge.textContent = data.overall_mark;
+                ovBadge.className = 'sqc-score-badge ' + (
+                    data.overall_mark >= 90 ? 'bg-success text-white' :
+                    data.overall_mark >= 75 ? 'bg-info text-dark' :
+                    data.overall_mark >= 60 ? 'bg-warning text-dark' : 'bg-danger text-white'
+                );
+            }
+        } else {
+            alert('خطا: ' + (data.message || 'خطا در عملیات'));
+        }
+    })
+    .catch(err => {
+        alert('خطا در برقراری ارتباط با سرور.');
+    });
+}
+
+function toggleManualExemption(teacherId, termId, itemKey) {
+    const fd = new FormData();
+    fd.append('is_manual', '1');
+    fd.append('teacher_id', teacherId);
+    fd.append('term_id', termId);
+    fd.append('item_key', itemKey);
+
+    fetch('ajax_qc_exemption.php', {
+        method: 'POST',
+        body: fd
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            const box = document.getElementById('man-box-' + teacherId + '-' + itemKey);
+            if (box) {
+                const btn = box.querySelector('.btn-ex-toggle') || box.querySelector('button');
+                const label = box.querySelector('.item-label') || box.querySelector('.sqc-item-label');
+                const input = box.querySelector('input');
+
+                if (data.is_exempt) {
+                    if (label) label.classList.add('text-muted', 'text-decoration-line-through');
+                    if (input) {
+                        input.style.pointerEvents = 'none';
+                        input.style.opacity = '0.35';
+                        input.readOnly = true;
+                    }
+                    if (btn) {
+                        btn.className = 'btn btn-link p-0 text-decoration-none btn-ex-toggle text-info';
+                        btn.innerHTML = '↺ فعال';
+                        btn.title = 'فعال‌سازی مجدد این پارامتر دستی';
+                    }
+                } else {
+                    if (label) label.classList.remove('text-muted', 'text-decoration-line-through');
+                    if (input) {
+                        input.style.pointerEvents = '';
+                        input.style.opacity = '1';
+                        input.readOnly = false;
+                    }
+                    if (btn) {
+                        btn.className = 'btn btn-link p-0 text-decoration-none btn-ex-toggle text-danger';
+                        btn.innerHTML = '× بی‌اثر';
+                        btn.title = 'بی‌اثر کردن این پارامتر دستی و توزیع ۴۰ نمره بین سایر پارامترهای فعال';
+                    }
+                }
             }
 
             // Update overall score badge

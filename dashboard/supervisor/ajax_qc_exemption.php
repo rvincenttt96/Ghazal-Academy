@@ -12,6 +12,45 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $supervisor_id = (int)($_SESSION['user_id'] ?? 0);
+$is_manual = !empty($_POST['is_manual']);
+
+if ($is_manual) {
+    $teacher_id = (int)($_POST['teacher_id'] ?? 0);
+    $term_id = (int)($_POST['term_id'] ?? 0);
+    $item_key = trim((string)($_POST['item_key'] ?? ''));
+
+    if (!$teacher_id || !$term_id || empty($item_key)) {
+        echo json_encode(['success' => false, 'message' => 'پارامترهای درخواست ناقص است.']);
+        exit;
+    }
+
+    $res = qc_toggle_teacher_manual_exemption($pdo, $teacher_id, $term_id, $item_key, $supervisor_id);
+    if (!$res || empty($res['success'])) {
+        echo json_encode(['success' => false, 'message' => 'خطا در تغییر وضعیت پارامتر دستی.']);
+        exit;
+    }
+
+    $is_exempt = (bool)$res['is_exempt'];
+    $teacher_qc = qc_calculate_teacher_overall($pdo, $teacher_id, $term_id);
+
+    echo json_encode([
+        'success' => true,
+        'is_manual' => true,
+        'teacher_id' => $teacher_id,
+        'term_id' => $term_id,
+        'item_key' => $item_key,
+        'is_exempt' => $is_exempt,
+        'supervisor_total_40' => $teacher_qc['supervisor_total_40'],
+        'overall_mark' => $teacher_qc['overall_mark'],
+        'manual_weight' => $teacher_qc['supervisor_scores']['manual_weight'] ?? 10.0,
+        'active_count' => $teacher_qc['supervisor_scores']['active_count'] ?? 4,
+        'message' => $is_exempt
+            ? 'پارامتر دستی با موفقیت بی‌اثر شد و ۴۰ نمره بین سایر پارامترهای دستی فعال توزیع گردید.'
+            : 'پارامتر دستی مجدداً فعال گردید.',
+    ]);
+    exit;
+}
+
 $class_id = (int)($_POST['class_id'] ?? 0);
 $item_key = trim((string)($_POST['item_key'] ?? ''));
 
@@ -58,11 +97,13 @@ $item_score = $class_calc['items'][$item_key]['score'] ?? 0;
 
 echo json_encode([
     'success' => true,
+    'is_manual' => false,
     'class_id' => $class_id,
     'teacher_id' => $teacher_id,
     'item_key' => $item_key,
     'is_exempt' => $is_exempt,
     'item_score' => $item_score,
+    'item_weight' => $class_calc['item_weight'] ?? 10.0,
     'class_score' => $class_calc['total_score'],
     'classes_avg_60' => $teacher_qc['classes_avg_60'],
     'overall_mark' => $teacher_qc['overall_mark'],

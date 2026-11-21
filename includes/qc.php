@@ -103,6 +103,19 @@ function qc_ensure_schema(PDO $pdo) {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
 
+        // 5. Table for QC manual parameter exemptions per teacher per term
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS teacher_qc_manual_exemptions (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                teacher_id INT NOT NULL,
+                term_id INT NOT NULL,
+                item_key VARCHAR(32) NOT NULL,
+                exempted_by INT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_teacher_term_item (teacher_id, term_id, item_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
         // 3. Ensure timestamps on attendance table
         $col = $pdo->query("SHOW COLUMNS FROM attendance LIKE 'created_at'")->fetch();
         if (!$col) {
@@ -312,6 +325,45 @@ function qc_toggle_class_exemption(PDO $pdo, $class_id, $item_key, $user_id = nu
     } else {
         $ins = $pdo->prepare("INSERT INTO qc_class_exemptions (class_id, item_key, exempted_by) VALUES (?, ?, ?)");
         $ins->execute([$class_id, $item_key, $user_id ? (int)$user_id : null]);
+        return ['success' => true, 'is_exempt' => true];
+    }
+}
+
+/**
+ * Retrieve list of exempted manual parameter keys for a given teacher and term
+ * @return array list of keys e.g. ['subs', 'observation']
+ */
+function qc_get_teacher_manual_exemptions(PDO $pdo, $teacher_id, $term_id) {
+    qc_ensure_schema($pdo);
+    $st = $pdo->prepare("SELECT item_key FROM teacher_qc_manual_exemptions WHERE teacher_id = ? AND term_id = ?");
+    $st->execute([(int)$teacher_id, (int)$term_id]);
+    return $st->fetchAll(PDO::FETCH_COLUMN) ?: [];
+}
+
+/**
+ * Toggle exemption status of a manual parameter for a teacher in a term
+ * When exempt, the 10 marks are redistributed across the remaining active manual parameters.
+ * @return array ['success' => bool, 'is_exempt' => bool]
+ */
+function qc_toggle_teacher_manual_exemption(PDO $pdo, $teacher_id, $term_id, $item_key, $user_id = null) {
+    qc_ensure_schema($pdo);
+    $teacher_id = (int)$teacher_id;
+    $term_id = (int)$term_id;
+    $item_key = trim((string)$item_key);
+    $allowed = ['observation', 'poll', 'subs', 'courses_attendance'];
+    if (!in_array($item_key, $allowed, true)) {
+        return ['success' => false, 'error' => 'invalid_item'];
+    }
+
+    $st = $pdo->prepare("SELECT 1 FROM teacher_qc_manual_exemptions WHERE teacher_id = ? AND term_id = ? AND item_key = ?");
+    $st->execute([$teacher_id, $term_id, $item_key]);
+    if ($st->fetch()) {
+        $del = $pdo->prepare("DELETE FROM teacher_qc_manual_exemptions WHERE teacher_id = ? AND term_id = ? AND item_key = ?");
+        $del->execute([$teacher_id, $term_id, $item_key]);
+        return ['success' => true, 'is_exempt' => false];
+    } else {
+        $ins = $pdo->prepare("INSERT INTO teacher_qc_manual_exemptions (teacher_id, term_id, item_key, exempted_by) VALUES (?, ?, ?, ?)");
+        $ins->execute([$teacher_id, $term_id, $item_key, $user_id ? (int)$user_id : null]);
         return ['success' => true, 'is_exempt' => true];
     }
 }
@@ -819,29 +871,44 @@ function qc_calculate_class(PDO $pdo, array $class) {
     ];
 
     // Redistribution calculation:
-    // If one or more parameters are neutralized (is_exempt = true), their 10 marks are
-    // proportionally redistributed among the remaining active parameters so that
-    // the total class score is always scaled out of 60.
-    $active_max = 0;
-    $active_earned = 0;
+    // When one or more parameters are neutralized (is_exempt = true), the 60 total marks
+    // are evenly distributed across the active parameters: each active item has weight W = 60 / active_count.
+    // Any deductions incurred on active items are subtracted from their distributed weight,
+    // ensuring the class score is not artificially degraded when parameters are neutralized.
     $active_count = 0;
     $exempt_count = 0;
 
     foreach ($items as $k => $item) {
         if (!empty($item['is_exempt'])) {
             $exempt_count++;
-            continue;
+        } else {
+            $active_count++;
         }
-        $active_count++;
-        $active_max += 10;
-        $active_earned += (float)$item['score'];
     }
 
-    if ($active_max > 0) {
-        $total_score = round(($active_earned / $active_max) * 60, 1);
-    } else {
-        // All items exempt
+    if ($active_count === 0) {
         $total_score = 60.0;
+        $item_weight = 10.0;
+    } else {
+        $item_weight = round(60.0 / $active_count, 1);
+        $total_score = 0.0;
+
+        foreach ($items as $k => &$item) {
+            if (!empty($item['is_exempt'])) {
+                $item['max'] = 0;
+                $item['display_score'] = 'بی‌اثر';
+                continue;
+            }
+            $orig_score = (float)($item['score'] ?? 10.0);
+            $deduction = max(0.0, 10.0 - $orig_score);
+            $scaled_score = max(0.0, round($item_weight - $deduction, 1));
+            $item['max'] = $item_weight;
+            $item['score'] = $scaled_score;
+            $total_score += $scaled_score;
+        }
+        unset($item);
+
+        $total_score = min(60.0, max(0.0, round($total_score, 1)));
     }
 
     return [
@@ -851,6 +918,7 @@ function qc_calculate_class(PDO $pdo, array $class) {
         'total_score' => $total_score, // out of 60
         'active_count' => $active_count,
         'exempt_count' => $exempt_count,
+        'item_weight' => $active_count > 0 ? $item_weight : 10.0,
         'items' => $items,
         'sessions' => $sessions,
     ];
@@ -858,6 +926,7 @@ function qc_calculate_class(PDO $pdo, array $class) {
 
 /**
  * Retrieve supervisor manual scores for a teacher in a term (default 0 for all 4 items)
+ * Supports neutralizing (exemption) of manual parameters, with 40 marks redistributed across active ones.
  */
 function qc_get_teacher_supervisor_scores(PDO $pdo, $teacher_id, $term_id) {
     qc_ensure_schema($pdo);
@@ -869,14 +938,53 @@ function qc_get_teacher_supervisor_scores(PDO $pdo, $teacher_id, $term_id) {
     $st->execute([(int)$teacher_id, (int)$term_id]);
     $row = $st->fetch(PDO::FETCH_ASSOC);
 
+    $exemptions = qc_get_teacher_manual_exemptions($pdo, $teacher_id, $term_id);
+    $is_exempt = function($k) use ($exemptions) {
+        return in_array($k, $exemptions, true);
+    };
+
+    $manual_keys = ['observation', 'poll', 'subs', 'courses_attendance'];
+    $active_keys = [];
+    $active_earned = 0.0;
+    foreach ($manual_keys as $k) {
+        if (!$is_exempt($k)) {
+            $active_keys[] = $k;
+            $active_earned += (float)($row[$k] ?? 0.0);
+        }
+    }
+
+    $active_count = count($active_keys);
+    $exempt_count = 4 - $active_count;
+
+    // Redistribution of 40 marks across active manual parameters:
+    if ($active_count === 4) {
+        $total_40 = (float)(($row['observation'] ?? 0) + ($row['poll'] ?? 0) + ($row['subs'] ?? 0) + ($row['courses_attendance'] ?? 0));
+    } elseif ($active_count > 0) {
+        $active_max = $active_count * 10.0;
+        $total_40 = round(($active_earned / $active_max) * 40.0, 1);
+    } else {
+        // All 4 manual parameters exempt -> 40.0 full marks
+        $total_40 = 40.0;
+    }
+
     return [
         'observation' => (float)($row['observation'] ?? 0.0),
         'poll' => (float)($row['poll'] ?? 0.0),
         'subs' => (float)($row['subs'] ?? 0.0),
         'courses_attendance' => (float)($row['courses_attendance'] ?? 0.0),
+        'exemptions' => $exemptions,
+        'is_exempt' => [
+            'observation' => $is_exempt('observation'),
+            'poll' => $is_exempt('poll'),
+            'subs' => $is_exempt('subs'),
+            'courses_attendance' => $is_exempt('courses_attendance'),
+        ],
+        'active_count' => $active_count,
+        'exempt_count' => $exempt_count,
+        'manual_weight' => $active_count > 0 ? round(40.0 / $active_count, 1) : 10.0,
         'notes' => (string)($row['notes'] ?? ''),
         'updated_at' => $row['updated_at'] ?? null,
-        'total' => (float)(($row['observation'] ?? 0) + ($row['poll'] ?? 0) + ($row['subs'] ?? 0) + ($row['courses_attendance'] ?? 0)), // out of 40
+        'total' => $total_40, // out of 40
     ];
 }
 

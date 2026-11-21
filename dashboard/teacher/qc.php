@@ -247,18 +247,39 @@ if ($overall >= 90) {
         </div>
 
         <div class="row g-3 align-items-stretch">
+            <?php 
+            $man_items = [
+                'observation' => ['title' => '👁 ارزیابی کلاسی (Observation)', 'score' => $sup_scores['observation']],
+                'poll' => ['title' => '📊 نظرسنجی زبان‌آموزان (Poll)', 'score' => $sup_scores['poll']],
+                'subs' => ['title' => '🔄 همکاری و ساب (Subs)', 'score' => $sup_scores['subs']],
+                'courses_attendance' => ['title' => '📅 دوره‌ها و جلسات (Courses Attendance)', 'score' => $sup_scores['courses_attendance']],
+            ];
+            $m_weight = round($sup_scores['manual_weight'] ?? 10, 1);
+            foreach ($man_items as $mk => $mval):
+                $is_mex = !empty($sup_scores['is_exempt'][$mk]);
+            ?>
             <div class="col-md-3 col-sm-6 d-flex flex-column">
-                <div class="qc-item-pill <?= $sup_scores['observation'] >= 10 ? 'is-perfect' : '' ?>">
+                <div class="qc-item-pill <?= $is_mex ? 'is-exempt' : ($mval['score'] >= 10 ? 'is-perfect' : '') ?>">
                     <div class="qc-pill-header">
-                        <span class="qc-pill-title">👁 ارزیابی کلاسی (Observation)</span>
+                        <span class="qc-pill-title"><?= $mval['title'] ?></span>
+                        <?php if ($is_mex): ?>
+                            <span class="badge bg-secondary" style="font-size:0.65rem;">بی‌اثر</span>
+                        <?php endif; ?>
                     </div>
                     <div class="qc-pill-body">
-                        <span class="qc-pill-score"><?= $sup_scores['observation'] ?> <small class="text-muted fs-6">/ ۱۰</small></span>
+                        <?php if ($is_mex): ?>
+                            <span class="qc-pill-score text-warning" style="font-size:1.15rem;">بی‌اثر</span>
+                            <small class="text-muted" style="font-size:0.65rem;">(توزیع نمره)</small>
+                        <?php else: ?>
+                            <span class="qc-pill-score"><?= $mval['score'] ?> <small class="text-muted fs-6">/ <?= $m_weight ?></small></span>
+                        <?php endif; ?>
                     </div>
                     <div class="qc-pill-footer">
-                        <?php if ($sup_scores['observation'] >= 10): ?>
+                        <?php if ($is_mex): ?>
+                            <span class="text-muted" style="font-size:0.72rem;">بی‌اثر شده توسط سوپروایزر</span>
+                        <?php elseif ($mval['score'] >= 10): ?>
                             <span class="qc-perfect-badge">✓ کامل</span>
-                        <?php elseif ($sup_scores['observation'] > 0): ?>
+                        <?php elseif ($mval['score'] > 0): ?>
                             <span class="qc-status-badge">ثبت شده</span>
                         <?php else: ?>
                             <span class="text-muted" style="font-size:0.72rem;">در انتظار ثبت</span>
@@ -266,63 +287,7 @@ if ($overall >= 90) {
                     </div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6 d-flex flex-column">
-                <div class="qc-item-pill <?= $sup_scores['poll'] >= 10 ? 'is-perfect' : '' ?>">
-                    <div class="qc-pill-header">
-                        <span class="qc-pill-title">📊 نظرسنجی زبان‌آموزان (Poll)</span>
-                    </div>
-                    <div class="qc-pill-body">
-                        <span class="qc-pill-score"><?= $sup_scores['poll'] ?> <small class="text-muted fs-6">/ ۱۰</small></span>
-                    </div>
-                    <div class="qc-pill-footer">
-                        <?php if ($sup_scores['poll'] >= 10): ?>
-                            <span class="qc-perfect-badge">✓ کامل</span>
-                        <?php elseif ($sup_scores['poll'] > 0): ?>
-                            <span class="qc-status-badge">ثبت شده</span>
-                        <?php else: ?>
-                            <span class="text-muted" style="font-size:0.72rem;">در انتظار ثبت</span>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-3 col-sm-6 d-flex flex-column">
-                <div class="qc-item-pill <?= $sup_scores['subs'] >= 10 ? 'is-perfect' : '' ?>">
-                    <div class="qc-pill-header">
-                        <span class="qc-pill-title">🔄 همکاری و ساب (Subs)</span>
-                    </div>
-                    <div class="qc-pill-body">
-                        <span class="qc-pill-score"><?= $sup_scores['subs'] ?> <small class="text-muted fs-6">/ ۱۰</small></span>
-                    </div>
-                    <div class="qc-pill-footer">
-                        <?php if ($sup_scores['subs'] >= 10): ?>
-                            <span class="qc-perfect-badge">✓ کامل</span>
-                        <?php elseif ($sup_scores['subs'] > 0): ?>
-                            <span class="qc-status-badge">ثبت شده</span>
-                        <?php else: ?>
-                            <span class="text-muted" style="font-size:0.72rem;">در انتظار ثبت</span>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-3 col-sm-6 d-flex flex-column">
-                <div class="qc-item-pill <?= $sup_scores['courses_attendance'] >= 10 ? 'is-perfect' : '' ?>">
-                    <div class="qc-pill-header">
-                        <span class="qc-pill-title">📅 دوره‌ها و جلسات (Courses Attendance)</span>
-                    </div>
-                    <div class="qc-pill-body">
-                        <span class="qc-pill-score"><?= $sup_scores['courses_attendance'] ?> <small class="text-muted fs-6">/ ۱۰</small></span>
-                    </div>
-                    <div class="qc-pill-footer">
-                        <?php if ($sup_scores['courses_attendance'] >= 10): ?>
-                            <span class="qc-perfect-badge">✓ کامل</span>
-                        <?php elseif ($sup_scores['courses_attendance'] > 0): ?>
-                            <span class="qc-status-badge">ثبت شده</span>
-                        <?php else: ?>
-                            <span class="text-muted" style="font-size:0.72rem;">در انتظار ثبت</span>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
+            <?php endforeach; ?>
         </div>
 
         <?php if (!empty($sup_scores['notes'])): ?>
