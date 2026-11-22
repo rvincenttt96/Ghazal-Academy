@@ -743,35 +743,106 @@ require_once 'layout.php';
         color: #334155 !important;
         margin-bottom: 5px;
     }
-    .interview-supervisor-select {
+    .eas-custom-dropdown {
+        position: relative;
+        width: 100%;
         font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
-        font-size: 0.88rem !important;
-        font-weight: 600 !important;
-        direction: rtl !important;
-        text-align: right !important;
-        background-color: #ffffff !important;
+    }
+    .eas-dropdown-toggle {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: #ffffff !important;
         color: #0f172a !important;
         border: 1.5px solid #cbd5e1 !important;
         border-radius: 10px !important;
-        padding: 8px 12px !important;
-        height: auto !important;
-        min-height: 42px !important;
+        padding: 9px 13px !important;
+        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
+        font-size: 0.88rem !important;
+        font-weight: 700 !important;
         cursor: pointer;
+        text-align: right;
+        direction: rtl;
+        transition: border-color 0.2s, box-shadow 0.2s;
+        box-sizing: border-box;
     }
-    .interview-supervisor-select:focus {
+    .eas-dropdown-toggle:hover {
+        border-color: #94a3b8 !important;
+    }
+    .eas-dropdown-toggle:focus,
+    .eas-custom-dropdown.is-open .eas-dropdown-toggle {
         border-color: #e11d48 !important;
         box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.14) !important;
         outline: none;
     }
-    .interview-supervisor-select option {
+    .eas-dropdown-chevron {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        color: #64748b;
+        transition: transform 0.2s;
+    }
+    .eas-custom-dropdown.is-open .eas-dropdown-chevron {
+        transform: rotate(180deg);
+    }
+    .eas-dropdown-menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        left: 0;
+        background: #ffffff !important;
+        border: 1.5px solid #cbd5e1 !important;
+        border-radius: 12px !important;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16) !important;
+        z-index: 1050;
+        max-height: 240px;
+        overflow-y: auto;
+        padding: 6px;
+        direction: rtl;
+    }
+    .eas-custom-dropdown.is-open .eas-dropdown-menu {
+        display: block;
+    }
+    .eas-dropdown-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 9px 12px;
+        border-radius: 8px;
+        color: #0f172a !important;
         font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
         font-size: 0.88rem !important;
         font-weight: 600 !important;
-        direction: rtl !important;
-        text-align: right !important;
-        padding: 10px 12px !important;
-        color: #0f172a !important;
-        background: #ffffff !important;
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 0.15s, color 0.15s;
+    }
+    .eas-dropdown-item:hover {
+        background-color: #f1f5f9 !important;
+        color: #e11d48 !important;
+    }
+    .eas-dropdown-item.is-selected {
+        background-color: #ffe4e6 !important;
+        color: #be123c !important;
+        font-weight: 800 !important;
+    }
+    .eas-sup-en {
+        direction: ltr !important;
+        unicode-bidi: isolate !important;
+        display: inline-block;
+        color: #475569;
+        font-size: 0.82rem;
+        margin-right: 4px;
+    }
+    .eas-item-check {
+        color: #be123c;
+        font-weight: 900;
+        font-size: 0.95rem;
+    }
+    .interview-supervisor-select {
+        display: none;
     }
     .interview-datetime-row {
         display: flex;
@@ -1159,14 +1230,40 @@ require_once 'layout.php';
                 <div class="interview-body">
                     <div>
                         <label class="interview-field-label">👤 شخص مصاحبه‌گیرنده (Interviewer)</label>
-                        <select class="eas-input custom-select interview-supervisor-select interview-name-input" style="width:100%;">
-                            <option value="">انتخاب سوپروایزر...</option>
-                            <?php foreach ($interview_supervisors as $sup): ?>
-                                <option value="<?= (int)$sup['id'] ?>" data-name="<?= htmlspecialchars($sup['name']) ?>" <?= ($resolved_sup_id === (int)$sup['id']) ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($sup['fa_name']) ?> (<?= htmlspecialchars($sup['name']) ?>)
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                        <?php
+                        $cur_sup_label = 'انتخاب سوپروایزر...';
+                        if ($resolved_sup) {
+                            $cur_sup_label = $resolved_sup['fa_name'] . ' (' . $resolved_sup['name'] . ')';
+                        }
+                        ?>
+                        <div class="eas-custom-dropdown" id="sup-dropdown-<?= $cid_int ?>">
+                            <button type="button" class="eas-dropdown-toggle" onclick="toggleEasSupDropdown(<?= $cid_int ?>, event)">
+                                <span class="eas-dropdown-label"><?= htmlspecialchars($cur_sup_label) ?></span>
+                                <svg class="eas-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+                            </button>
+                            <div class="eas-dropdown-menu">
+                                <div class="eas-dropdown-item <?= ($resolved_sup_id === 0) ? 'is-selected' : '' ?>" onclick="selectEasSupervisor(<?= $cid_int ?>, '', 'انتخاب سوپروایزر...', '')">
+                                    <span>انتخاب سوپروایزر...</span>
+                                    <?php if ($resolved_sup_id === 0): ?><span class="eas-item-check">✓</span><?php endif; ?>
+                                </div>
+                                <?php foreach ($interview_supervisors as $sup): 
+                                    $is_sel = ($resolved_sup_id === (int)$sup['id']);
+                                    $disp_item = $sup['fa_name'] . ' (' . $sup['name'] . ')';
+                                ?>
+                                    <div class="eas-dropdown-item <?= $is_sel ? 'is-selected' : '' ?>" 
+                                         data-id="<?= (int)$sup['id'] ?>"
+                                         data-name="<?= htmlspecialchars($sup['name']) ?>"
+                                         onclick="selectEasSupervisor(<?= $cid_int ?>, '<?= (int)$sup['id'] ?>', '<?= htmlspecialchars($disp_item, ENT_QUOTES) ?>', '<?= htmlspecialchars($sup['name'], ENT_QUOTES) ?>')">
+                                        <span><?= htmlspecialchars($sup['fa_name']) ?> <span class="eas-sup-en">(<?= htmlspecialchars($sup['name']) ?>)</span></span>
+                                        <?php if ($is_sel): ?><span class="eas-item-check">✓</span><?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <input type="hidden" class="interview-supervisor-select interview-name-input" 
+                                   value="<?= $resolved_sup_id > 0 ? $resolved_sup_id : '' ?>"
+                                   data-name="<?= htmlspecialchars($resolved_sup ? $resolved_sup['name'] : '') ?>"
+                                   data-display="<?= htmlspecialchars($cur_sup_label) ?>">
+                        </div>
                     </div>
                     <div class="interview-datetime-row">
                         <div style="flex: 1.15;">
@@ -1283,6 +1380,46 @@ require_once 'layout.php';
         clearTimeout(easToastTimer);
         easToastTimer = setTimeout(() => { el.classList.remove('show'); }, 2200);
     }
+
+    function toggleEasSupDropdown(classId, e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        const dropdown = document.getElementById('sup-dropdown-' + classId);
+        if (!dropdown) return;
+        const wasOpen = dropdown.classList.contains('is-open');
+        document.querySelectorAll('.eas-custom-dropdown.is-open').forEach(d => {
+            if (d !== dropdown) d.classList.remove('is-open');
+        });
+        dropdown.classList.toggle('is-open', !wasOpen);
+    }
+
+    function selectEasSupervisor(classId, supId, displayLabel, supName) {
+        const dropdown = document.getElementById('sup-dropdown-' + classId);
+        if (!dropdown) return;
+        const labelEl = dropdown.querySelector('.eas-dropdown-label');
+        const hiddenInp = dropdown.querySelector('.interview-supervisor-select');
+        if (labelEl) labelEl.textContent = displayLabel;
+        if (hiddenInp) {
+            hiddenInp.value = supId;
+            hiddenInp.setAttribute('data-name', supName);
+            hiddenInp.setAttribute('data-display', displayLabel);
+        }
+        dropdown.querySelectorAll('.eas-dropdown-item').forEach(item => {
+            item.classList.remove('is-selected');
+            const check = item.querySelector('.eas-item-check');
+            if (check) check.remove();
+            if ((!supId && !item.getAttribute('data-id')) || (supId && item.getAttribute('data-id') === String(supId))) {
+                item.classList.add('is-selected');
+                item.insertAdjacentHTML('beforeend', '<span class="eas-item-check">✓</span>');
+            }
+        });
+        dropdown.classList.remove('is-open');
+    }
+
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('.eas-custom-dropdown')) {
+            document.querySelectorAll('.eas-custom-dropdown.is-open').forEach(d => d.classList.remove('is-open'));
+        }
+    });
 
     function toggleEasInterview(classId, checkbox) {
         const box = document.getElementById('interview-box-' + classId);
@@ -1556,7 +1693,7 @@ require_once 'layout.php';
             const intTimeVal = card.querySelector('.interview-time-input')?.value.trim() || '';
             const intDate = (!hasIntChk || !hasIntChk.checked) ? '-' : (intDateVal + (intTimeVal ? ' ' + intTimeVal : ''));
             const supSel = card.querySelector('.interview-supervisor-select');
-            const intName = (!hasIntChk || !hasIntChk.checked) ? '-' : (supSel && supSel.selectedIndex > 0 ? (supSel.options[supSel.selectedIndex].getAttribute('data-name') || supSel.options[supSel.selectedIndex].text) : '');
+            const intName = (!hasIntChk || !hasIntChk.checked) ? '-' : (supSel ? (supSel.getAttribute('data-display') || supSel.getAttribute('data-name') || supSel.value || '') : '');
 
             const pendingStudents = card.querySelector('.pending-text').value.trim();
             const adminNote = card.querySelector('.admin-note-text').value.trim();

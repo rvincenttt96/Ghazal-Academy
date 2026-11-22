@@ -71,7 +71,7 @@ function interviews_supervisors_catalog(PDO $pdo = null): array {
             'id' => 13,
             'username' => '7682',
             'name' => 'Matin Mortezapour',
-            'fa_name' => 'متین مرتضی‌پور',
+            'fa_name' => 'متین مرتضی پور',
             'phone' => '09192157030',
             'alias_ids' => [13, 29],
         ],
