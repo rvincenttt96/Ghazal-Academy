@@ -64,7 +64,7 @@ foreach ($classes as $class) {
                     <thead class="table-light">
                         <tr>
                             <?php for ($i = 1; $i <= 14; $i++): ?>
-                                <th>تکلیف <?= $i ?></th>
+                                <th><?= st_t('homework_item', 'تکلیف') ?> <?= $i ?></th>
                             <?php endfor; ?>
                         </tr>
                     </thead>
@@ -86,23 +86,23 @@ foreach ($classes as $class) {
 								switch($status) {
 									case 'complete':
 										$status_class = 'bg-success';
-										$status_text = 'انجام شده';
+										$status_text = st_t('hw_done', 'انجام شده');
 										break;
 									case 'incomplete':
 										$status_class = 'bg-warning';
-										$status_text = 'ناتمام';
+										$status_text = st_t('hw_incomplete', 'ناتمام');
 										break;
 									case 'not_submitted':
 										$status_class = 'bg-danger';
-										$status_text = 'ارسال نشده';
+										$status_text = st_t('hw_not_submitted', 'ارسال نشده');
 										break;
 									default:
 										$status_class = 'bg-secondary';
-										$status_text = 'بدون تکلیف';
+										$status_text = st_t('hw_none', 'بدون تکلیف');
 								}
 							?>
 							<td class="text-center <?= $status_class ?> text-white">
-								<div><?= jdate('m/d', strtotime($date)) ?></div>
+								<div><?= st_is_en() ? date('M d', strtotime($date)) : jdate('m/d', strtotime($date)) ?></div>
 								<small><?= $status_text ?></small>
 							</td>
 							<?php else: ?>
