@@ -648,6 +648,24 @@ require_once 'layout.php';
         transform: translate(-50%, -50%);
     }
 
+    #cardsContainer .eas-card .interview-box,
+    #cardsContainer .eas-card .interview-box *,
+    .interview-supervisor-select,
+    .interview-supervisor-select option,
+    .interview-date-input,
+    .interview-time-input,
+    .interview-submit-btn,
+    .interview-field-label,
+    .interview-toggle-label,
+    .interview-done-label,
+    .interview-saved-badge,
+    #easShell .custom-select,
+    #easShell .custom-select option,
+    #easShell .eas-input,
+    #easShell .eas-search-input {
+        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
+    }
+
     #cardsContainer .eas-card .interview-box {
         background: #f8fafc !important;
         background-color: #f8fafc !important;
@@ -660,6 +678,7 @@ require_once 'layout.php';
         flex-direction: column;
         gap: 10px;
         transition: border-color 0.2s, background-color 0.2s;
+        position: relative;
     }
     #cardsContainer .eas-card .interview-box.is-active {
         border-color: #cbd5e1 !important;
@@ -719,10 +738,40 @@ require_once 'layout.php';
     }
     .interview-field-label {
         display: block;
-        font-size: 0.74rem;
+        font-size: 0.76rem;
         font-weight: 800;
         color: #334155 !important;
-        margin-bottom: 4px;
+        margin-bottom: 5px;
+    }
+    .interview-supervisor-select {
+        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
+        font-size: 0.88rem !important;
+        font-weight: 600 !important;
+        direction: rtl !important;
+        text-align: right !important;
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        border: 1.5px solid #cbd5e1 !important;
+        border-radius: 10px !important;
+        padding: 8px 12px !important;
+        height: auto !important;
+        min-height: 42px !important;
+        cursor: pointer;
+    }
+    .interview-supervisor-select:focus {
+        border-color: #e11d48 !important;
+        box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.14) !important;
+        outline: none;
+    }
+    .interview-supervisor-select option {
+        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
+        font-size: 0.88rem !important;
+        font-weight: 600 !important;
+        direction: rtl !important;
+        text-align: right !important;
+        padding: 10px 12px !important;
+        color: #0f172a !important;
+        background: #ffffff !important;
     }
     .interview-datetime-row {
         display: flex;
@@ -1114,7 +1163,7 @@ require_once 'layout.php';
                             <option value="">انتخاب سوپروایزر...</option>
                             <?php foreach ($interview_supervisors as $sup): ?>
                                 <option value="<?= (int)$sup['id'] ?>" data-name="<?= htmlspecialchars($sup['name']) ?>" <?= ($resolved_sup_id === (int)$sup['id']) ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($sup['name']) ?> — <?= htmlspecialchars($sup['fa_name']) ?>
+                                    <?= htmlspecialchars($sup['fa_name']) ?> (<?= htmlspecialchars($sup['name']) ?>)
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -1134,8 +1183,16 @@ require_once 'layout.php';
                             💾 ثبت و ذخیره مصاحبه
                         </button>
                         <div class="interview-saved-badge" id="int-badge-<?= $cid_int ?>">
-                            <?php if ($resolved_sup_name !== '' && !empty($class['interview_date'])): ?>
-                                ✅ ثبت شده: <strong><?= htmlspecialchars($resolved_sup_name) ?></strong> | <?= htmlspecialchars($class['interview_date']) ?><?= $resolved_time !== '' ? ' ساعت ' . htmlspecialchars($resolved_time) : '' ?>
+                            <?php
+                            $disp_badge_name = '';
+                            if ($resolved_sup) {
+                                $disp_badge_name = $resolved_sup['fa_name'] . ' (' . $resolved_sup['name'] . ')';
+                            } elseif ($resolved_sup_name !== '') {
+                                $disp_badge_name = $resolved_sup_name;
+                            }
+                            ?>
+                            <?php if ($disp_badge_name !== '' && !empty($class['interview_date'])): ?>
+                                ✅ ثبت شده: <strong><?= htmlspecialchars($disp_badge_name) ?></strong> | <?= htmlspecialchars($class['interview_date']) ?><?= $resolved_time !== '' ? ' ساعت ' . htmlspecialchars($resolved_time) : '' ?>
                             <?php else: ?>
                                 <span style="color:#64748b;">پس از انتخاب مصاحبه‌گیرنده، تاریخ و ساعت، دکمه ثبت را بزنید</span>
                             <?php endif; ?>
@@ -1305,7 +1362,8 @@ require_once 'layout.php';
                 if (res && res.success) {
                     showEasToast('✓ ' + (res.message || 'مصاحبه ثبت شد'), false);
                     if (badge && res.data) {
-                        badge.innerHTML = '✅ ثبت شده: <strong>' + res.data.interviewer_name + '</strong> | ' + res.data.interview_date + (res.data.interview_time ? ' ساعت ' + res.data.interview_time : '');
+                        const dispName = (res.data.interviewer_fa_name && res.data.interviewer_name) ? (res.data.interviewer_fa_name + ' (' + res.data.interviewer_name + ')') : (res.data.interviewer_fa_name || res.data.interviewer_name);
+                        badge.innerHTML = '✅ ثبت شده: <strong>' + dispName + '</strong> | ' + res.data.interview_date + (res.data.interview_time ? ' ساعت ' + res.data.interview_time : '');
                     }
                 } else {
                     showEasToast((res && res.message) ? res.message : 'خطا در ثبت مصاحبه', true);

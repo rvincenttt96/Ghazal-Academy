@@ -138,8 +138,15 @@ require_once 'layout.php';
 ?>
 
 <style>
+#myInterviewsApp,
+#myInterviewsApp input,
+#myInterviewsApp select,
+#myInterviewsApp option,
+#myInterviewsApp button,
+#myInterviewsApp textarea {
+    font-family: 'YekanBakhFaNum', Tahoma, sans-serif !important;
+}
 #myInterviewsApp {
-    font-family: 'YekanBakhFaNum', Tahoma, sans-serif;
     color: #0f172a;
     padding: 16px 12px 48px;
     max-width: 1440px;
@@ -606,7 +613,7 @@ require_once 'layout.php';
             <?php foreach ($supervisors as $s): ?>
                 <?php if ((int)$s['id'] === $my_sup_id) continue; ?>
                 <a href="my-interviews.php?sup=<?= (int)$s['id'] ?>" class="mi-sup-tab <?= ((int)$view_sup === (int)$s['id']) ? 'active' : '' ?>">
-                    <?= htmlspecialchars($s['name']) ?> (<?= htmlspecialchars($s['fa_name']) ?>)
+                    <?= htmlspecialchars($s['fa_name']) ?> (<?= htmlspecialchars($s['name']) ?>)
                     <span class="mi-tab-count"><?= (int)($counts_by_sup[(int)$s['id']] ?? 0) ?></span>
                 </a>
             <?php endforeach; ?>
@@ -778,7 +785,7 @@ require_once 'layout.php';
                                     <?php foreach ($supervisors as $s): ?>
                                         <?php if ((int)$s['id'] === (int)$item['_resolved_sup_id']) continue; ?>
                                         <option value="<?= (int)$s['id'] ?>">
-                                            <?= htmlspecialchars($s['name']) ?> — <?= htmlspecialchars($s['fa_name']) ?>
+                                            <?= htmlspecialchars($s['fa_name']) ?> (<?= htmlspecialchars($s['name']) ?>)
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
