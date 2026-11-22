@@ -6,7 +6,10 @@ require_once '../../includes/auth.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
 require_once '../../includes/qc.php';
-require_role('supervisor'); 
+require_once '../../includes/interviews.php';
+require_role('supervisor');
+interviews_ensure_schema($pdo);
+$interview_supervisors = interviews_supervisors_catalog($pdo); 
 
 $current_page = 'eas.php';
 $title = 'EAS Dashboard';
@@ -650,30 +653,120 @@ require_once 'layout.php';
         background-color: #f8fafc !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
-        padding: 14px;
+        padding: 12px 14px;
         border-radius: 14px;
         border: 1.5px solid #e2e8f0 !important;
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 10px;
+        transition: border-color 0.2s, background-color 0.2s;
+    }
+    #cardsContainer .eas-card .interview-box.is-active {
+        border-color: #cbd5e1 !important;
+        background: #f1f5f9 !important;
     }
     .interview-head {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding-bottom: 8px;
+        gap: 8px;
+    }
+    #cardsContainer .eas-card .interview-box.is-active .interview-head {
+        padding-bottom: 10px;
         border-bottom: 1px dashed #cbd5e1;
     }
     .interview-head .section-title { margin: 0; padding: 0; border: none; }
-    #cardsContainer .eas-card .interview-done-label {
-        display: flex;
+    .interview-toggle-label {
+        display: inline-flex;
         align-items: center;
         gap: 8px;
+        cursor: pointer;
+        margin: 0;
+        font-weight: 800;
         color: #0f172a !important;
-        font-size: 0.8rem;
+        font-size: 0.88rem;
+        user-select: none;
+    }
+    #cardsContainer .eas-card .interview-done-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #0f172a !important;
+        font-size: 0.78rem;
         font-weight: 800;
         margin: 0;
         cursor: pointer;
+        background: #ffffff;
+        padding: 4px 10px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+    }
+    .interview-collapsed-pill {
+        font-size: 0.73rem;
+        font-weight: 700;
+        color: #64748b !important;
+        background: #e2e8f0;
+        padding: 3px 9px;
+        border-radius: 999px;
+    }
+    .interview-body {
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+    }
+    #cardsContainer .eas-card .interview-box.is-active .interview-body {
+        display: flex;
+    }
+    .interview-field-label {
+        display: block;
+        font-size: 0.74rem;
+        font-weight: 800;
+        color: #334155 !important;
+        margin-bottom: 4px;
+    }
+    .interview-datetime-row {
+        display: flex;
+        gap: 8px;
+    }
+    .interview-submit-row {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 2px;
+    }
+    .interview-submit-btn {
+        width: 100%;
+        background: #e11d48 !important;
+        color: #ffffff !important;
+        border: 1.5px solid #be123c !important;
+        border-radius: 10px;
+        padding: 9px 14px;
+        font-size: 0.84rem;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background 0.2s, transform 0.1s;
+    }
+    .interview-submit-btn:hover {
+        background: #be123c !important;
+    }
+    .interview-submit-btn:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
+    }
+    .interview-saved-badge {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #0f172a !important;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 6px 10px;
+        text-align: center;
+        line-height: 1.5;
     }
     .interview-inputs { display: flex; gap: 10px; }
 
@@ -990,17 +1083,64 @@ require_once 'layout.php';
                 </div>
             </div>
 
-            <div class="interview-box">
+            <?php
+            $cid_int = (int)$class['main_class_id'];
+            $resolved_sup = interviews_find_supervisor($pdo, $class['interviewer_id'] ?? ($class['interviewer_name'] ?? ''));
+            $resolved_sup_id = $resolved_sup ? (int)$resolved_sup['id'] : 0;
+            $resolved_sup_name = $resolved_sup ? $resolved_sup['name'] : trim((string)($class['interviewer_name'] ?? ''));
+            $resolved_time = interviews_normalize_time($class['interview_time'] ?? '');
+            if ($resolved_time === '' && !empty($class['interviewer_name'])) {
+                $resolved_time = interviews_extract_legacy_time((string)$class['interviewer_name']);
+            }
+            $has_int = !empty($class['has_interview']) || !empty($class['interview_date']) || $resolved_sup_id > 0 || $resolved_sup_name !== '';
+            $int_done = !empty($class['interview_status']) && (int)$class['interview_status'] === 1;
+            ?>
+            <div class="interview-box <?= $has_int ? 'is-active' : '' ?>" id="interview-box-<?= $cid_int ?>">
                 <div class="interview-head">
-                    <div class="section-title">🎙 مصاحبه (Interview)</div>
-                    <label class="interview-done-label">
-                        انجام شد
-                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'interview_status', this.checked ? 1 : 0)" <?= (isset($class['interview_status']) && $class['interview_status'] == 1) ? 'checked' : '' ?>>
+                    <label class="interview-toggle-label">
+                        <input type="checkbox" class="custom-checkbox js-has-interview" onchange="toggleEasInterview(<?= $cid_int ?>, this)" <?= $has_int ? 'checked' : '' ?>>
+                        <span>🎙 مصاحبه (Interview)</span>
+                    </label>
+                    <span class="interview-collapsed-pill js-int-collapsed-pill" style="<?= $has_int ? 'display:none;' : '' ?>">بدون مصاحبه</span>
+                    <label class="interview-done-label js-int-done-wrap" style="<?= $has_int ? '' : 'display:none;' ?>">
+                        <span>انجام شد</span>
+                        <input type="checkbox" class="custom-checkbox js-interview-status" onchange="saveEasData(<?= $cid_int ?>, 'interview_status', this.checked ? 1 : 0)" <?= $int_done ? 'checked' : '' ?>>
                     </label>
                 </div>
-                <div class="interview-inputs">
-                    <input type="text" data-jdp readonly class="eas-input interview-date-input" style="flex: 1; text-align: left; direction: ltr;" placeholder="انتخاب تاریخ..." value="<?= htmlspecialchars($class['interview_date'] ?? '') ?>">
-                    <input type="text" class="eas-input interview-name-input" style="flex: 2;" placeholder="نام مصاحبه‌کننده..." value="<?= htmlspecialchars($class['interviewer_name'] ?? '') ?>" onblur="saveEasData(<?= $class['main_class_id'] ?>, 'interviewer_name', this.value)">
+                <div class="interview-body">
+                    <div>
+                        <label class="interview-field-label">👤 شخص مصاحبه‌گیرنده (Interviewer)</label>
+                        <select class="eas-input custom-select interview-supervisor-select interview-name-input" style="width:100%;">
+                            <option value="">انتخاب سوپروایزر...</option>
+                            <?php foreach ($interview_supervisors as $sup): ?>
+                                <option value="<?= (int)$sup['id'] ?>" data-name="<?= htmlspecialchars($sup['name']) ?>" <?= ($resolved_sup_id === (int)$sup['id']) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($sup['name']) ?> — <?= htmlspecialchars($sup['fa_name']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="interview-datetime-row">
+                        <div style="flex: 1.15;">
+                            <label class="interview-field-label">📅 تاریخ مصاحبه</label>
+                            <input type="text" data-jdp readonly class="eas-input interview-date-input" style="text-align: center; direction: ltr;" placeholder="انتخاب تاریخ..." value="<?= htmlspecialchars($class['interview_date'] ?? '') ?>">
+                        </div>
+                        <div style="flex: 1;">
+                            <label class="interview-field-label">⏰ ساعت مصاحبه</label>
+                            <input type="time" class="eas-input interview-time-input" style="text-align: center; direction: ltr;" step="60" value="<?= htmlspecialchars($resolved_time) ?>">
+                        </div>
+                    </div>
+                    <div class="interview-submit-row">
+                        <button type="button" class="interview-submit-btn" onclick="submitEasInterview(<?= $cid_int ?>, this)">
+                            💾 ثبت و ذخیره مصاحبه
+                        </button>
+                        <div class="interview-saved-badge" id="int-badge-<?= $cid_int ?>">
+                            <?php if ($resolved_sup_name !== '' && !empty($class['interview_date'])): ?>
+                                ✅ ثبت شده: <strong><?= htmlspecialchars($resolved_sup_name) ?></strong> | <?= htmlspecialchars($class['interview_date']) ?><?= $resolved_time !== '' ? ' ساعت ' . htmlspecialchars($resolved_time) : '' ?>
+                            <?php else: ?>
+                                <span style="color:#64748b;">پس از انتخاب مصاحبه‌گیرنده، تاریخ و ساعت، دکمه ثبت را بزنید</span>
+                            <?php endif; ?>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -1050,7 +1190,7 @@ require_once 'layout.php';
         } else if (inp.classList.contains('makeup-date')) {
             saveMakeupUI(classId);
         } else if (inp.classList.contains('interview-date-input')) {
-            saveEasData(classId, 'interview_date', inp.value);
+            // Saved explicitly when clicking the Submit button
         }
     });
 
@@ -1085,6 +1225,97 @@ require_once 'layout.php';
         el.className = 'eas-save-toast show ' + (isError ? 'err' : 'ok');
         clearTimeout(easToastTimer);
         easToastTimer = setTimeout(() => { el.classList.remove('show'); }, 2200);
+    }
+
+    function toggleEasInterview(classId, checkbox) {
+        const box = document.getElementById('interview-box-' + classId);
+        if (!box) return;
+        const enabled = checkbox.checked ? 1 : 0;
+        const pill = box.querySelector('.js-int-collapsed-pill');
+        const doneWrap = box.querySelector('.js-int-done-wrap');
+        if (enabled) {
+            box.classList.add('is-active');
+            if (pill) pill.style.display = 'none';
+            if (doneWrap) doneWrap.style.display = '';
+        } else {
+            box.classList.remove('is-active');
+            if (pill) pill.style.display = '';
+            if (doneWrap) doneWrap.style.display = 'none';
+        }
+        let fd = new FormData();
+        fd.append('action', 'save_eas_interview');
+        fd.append('class_id', classId);
+        fd.append('has_interview', enabled);
+        fd.append('toggle_only', 1);
+        fetch('ajax_interviews.php', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(res => {
+                if (res && res.success) {
+                    showEasToast(enabled ? '✓ بخش مصاحبه فعال شد' : '✓ مصاحبه برای این کلاس غیرفعال شد', false);
+                }
+            })
+            .catch(() => {});
+    }
+
+    function submitEasInterview(classId, btn) {
+        const box = document.getElementById('interview-box-' + classId);
+        if (!box) return;
+        const supSel = box.querySelector('.interview-supervisor-select');
+        const dateInp = box.querySelector('.interview-date-input');
+        const timeInp = box.querySelector('.interview-time-input');
+        const doneChk = box.querySelector('.js-interview-status');
+        const badge = document.getElementById('int-badge-' + classId);
+
+        const interviewerId = supSel ? supSel.value : '';
+        const interviewDate = dateInp ? dateInp.value.trim() : '';
+        const interviewTime = timeInp ? timeInp.value.trim() : '';
+        const interviewStatus = (doneChk && doneChk.checked) ? 1 : 0;
+
+        if (!interviewerId) {
+            showEasToast('لطفاً شخص مصاحبه‌گیرنده را انتخاب کنید', true);
+            return;
+        }
+        if (!interviewDate) {
+            showEasToast('لطفاً تاریخ مصاحبه را انتخاب کنید', true);
+            return;
+        }
+        if (!interviewTime) {
+            showEasToast('لطفاً ساعت مصاحبه را وارد کنید', true);
+            return;
+        }
+
+        const origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '⏳ در حال ثبت...';
+
+        let fd = new FormData();
+        fd.append('action', 'save_eas_interview');
+        fd.append('class_id', classId);
+        fd.append('has_interview', 1);
+        fd.append('interviewer_id', interviewerId);
+        fd.append('interview_date', interviewDate);
+        fd.append('interview_time', interviewTime);
+        fd.append('interview_status', interviewStatus);
+
+        fetch('ajax_interviews.php', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(res => {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                if (res && res.success) {
+                    showEasToast('✓ ' + (res.message || 'مصاحبه ثبت شد'), false);
+                    if (badge && res.data) {
+                        badge.innerHTML = '✅ ثبت شده: <strong>' + res.data.interviewer_name + '</strong> | ' + res.data.interview_date + (res.data.interview_time ? ' ساعت ' + res.data.interview_time : '');
+                    }
+                } else {
+                    showEasToast((res && res.message) ? res.message : 'خطا در ثبت مصاحبه', true);
+                }
+            })
+            .catch(() => {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                showEasToast('خطا در ارتباط با سرور', true);
+            });
     }
 
     function saveEasData(classId, field, value) {
@@ -1260,9 +1491,14 @@ require_once 'layout.php';
             const paidStatus = (actionBoxes[3] && actionBoxes[3].querySelector('.custom-checkbox').checked) ? 'انجام شده' : 'خیر';
 
             const intBox = card.querySelector('.interview-box');
-            const intStatus = intBox.querySelector('.custom-checkbox').checked ? 'انجام شده' : 'خیر';
-            const intDate = card.querySelector('.interview-date-input').value.trim();
-            const intName = card.querySelector('.interview-name-input').value.trim();
+            const hasIntChk = intBox.querySelector('.js-has-interview');
+            const doneChk = intBox.querySelector('.js-interview-status');
+            const intStatus = (!hasIntChk || !hasIntChk.checked) ? 'ندارد' : ((doneChk && doneChk.checked) ? 'انجام شده' : 'در انتظار');
+            const intDateVal = card.querySelector('.interview-date-input')?.value.trim() || '';
+            const intTimeVal = card.querySelector('.interview-time-input')?.value.trim() || '';
+            const intDate = (!hasIntChk || !hasIntChk.checked) ? '-' : (intDateVal + (intTimeVal ? ' ' + intTimeVal : ''));
+            const supSel = card.querySelector('.interview-supervisor-select');
+            const intName = (!hasIntChk || !hasIntChk.checked) ? '-' : (supSel && supSel.selectedIndex > 0 ? (supSel.options[supSel.selectedIndex].getAttribute('data-name') || supSel.options[supSel.selectedIndex].text) : '');
 
             const pendingStudents = card.querySelector('.pending-text').value.trim();
             const adminNote = card.querySelector('.admin-note-text').value.trim();

@@ -2,7 +2,9 @@
 require_once '../../includes/db.php';
 require_once '../../includes/auth.php';
 require_once '../../includes/qc.php';
+require_once '../../includes/interviews.php';
 require_role('supervisor');
+interviews_ensure_schema($pdo);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -16,8 +18,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'session_1', 'session_2', 'session_3', 'session_4', 'session_5',
         'session_6', 'session_7', 'session_8', 'session_9', 'session_10',
         'session_11', 'session_12', 'session_13',
-        'poll_status', 'observation_status', 'interview_status',
-        'interview_date', 'interviewer_name', 'pending_students', 'admin_note',
+        'poll_status', 'observation_status', 'interview_status', 'has_interview',
+        'interview_date', 'interview_time', 'interviewer_id', 'interviewer_name',
+        'pending_students', 'admin_note',
         'session_dates_json', 'makeup_sessions_json',
         'salary_calculated', 'salary_paid'
     ];

@@ -14,6 +14,17 @@ require_once __DIR__ . '/../../includes/alocom.php';
 require_once __DIR__ . '/../../includes/alocom-access.php';
 require_once __DIR__ . '/../../includes/sms.php';
 require_once __DIR__ . '/../../includes/qc.php';
+require_once __DIR__ . '/../../includes/interviews.php';
+
+// ارسال خودکار پیامک یادآوری مصاحبه‌های فردا (هر روز از ساعت 10 صبح به بعد، با جلوگیری از ارسال تکراری)
+$current_hour_tehran = (int)date('H');
+if ($current_hour_tehran >= 10 && $current_hour_tehran <= 21) {
+    try {
+        interviews_send_tomorrow_reminders($pdo, false);
+    } catch (Throwable $e) {
+        error_log(date('[Y-m-d H:i:s] ') . "Interview reminder cron: " . $e->getMessage() . "\n", 3, __DIR__ . '/cron_error_log.txt');
+    }
+}
 
 try {
     $due = alocom_sync_due_classes($pdo);
