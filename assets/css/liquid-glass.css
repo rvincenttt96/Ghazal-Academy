@@ -299,6 +299,22 @@ body.lg-app {
 .mobile-sidebar .nav-item:nth-of-type(13) .nav-icon { background: rgba(251, 191, 36, 0.2); color: #fcd34d; }
 .sidebar-nav .nav-item:nth-of-type(14) .nav-icon,
 .mobile-sidebar .nav-item:nth-of-type(14) .nav-icon { background: rgba(244, 63, 94, 0.2); color: #fb7185; }
+.sidebar-nav .nav-item:nth-of-type(15) .nav-icon,
+.mobile-sidebar .nav-item:nth-of-type(15) .nav-icon { background: rgba(236, 72, 153, 0.22); color: #f472b6; }
+.sidebar-nav .nav-item:nth-of-type(16) .nav-icon,
+.mobile-sidebar .nav-item:nth-of-type(16) .nav-icon { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
+.sidebar-nav .nav-item:nth-of-type(17) .nav-icon,
+.mobile-sidebar .nav-item:nth-of-type(17) .nav-icon { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
+.sidebar-nav .nav-item:nth-of-type(18) .nav-icon,
+.mobile-sidebar .nav-item:nth-of-type(18) .nav-icon { background: rgba(20, 184, 166, 0.22); color: #5eead4; }
+.sidebar-nav .nav-item:nth-of-type(19) .nav-icon,
+.mobile-sidebar .nav-item:nth-of-type(19) .nav-icon { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; }
+.sidebar-nav .nav-item:nth-of-type(20) .nav-icon,
+.mobile-sidebar .nav-item:nth-of-type(20) .nav-icon { background: rgba(234, 179, 8, 0.22); color: #fde047; }
+.sidebar-nav .nav-item:nth-of-type(21) .nav-icon,
+.mobile-sidebar .nav-item:nth-of-type(21) .nav-icon { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+.sidebar-nav .nav-item:nth-of-type(22) .nav-icon,
+.mobile-sidebar .nav-item:nth-of-type(22) .nav-icon { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
 
 .sidebar-nav .nav-item:hover .nav-icon,
 .mobile-sidebar .nav-item:hover .nav-icon {
@@ -2041,6 +2057,45 @@ select option {
 .supervisor-main-content .row > [class*="col-"] .dashboard-card.bg-terms .card-icon { background: rgba(124, 58, 237, 0.28); color: #c4b5fd; }
 .supervisor-main-content .row > [class*="col-"] .dashboard-card.bg-remark .card-icon { background: rgba(236, 72, 153, 0.28); color: #f9a8d4; }
 .supervisor-main-content .row > [class*="col-"] .dashboard-card.bg-profile .card-icon { background: rgba(99, 102, 241, 0.28); color: #c7d2fe; }
+.supervisor-main-content .row > [class*="col-"] .dashboard-card.bg-interview {
+    background: linear-gradient(165deg, rgba(6, 182, 212, 0.36), rgba(14, 14, 22, 0.78)) !important;
+    border-color: rgba(34, 211, 238, 0.42) !important;
+}
+.supervisor-main-content .row > [class*="col-"] .dashboard-card.bg-interview .card-icon {
+    background: rgba(6, 182, 212, 0.28);
+    color: #67e8f9;
+}
+
+.dashboard-section-header {
+    margin: 26px 0 14px;
+}
+.dashboard-section-header:first-of-type {
+    margin-top: 6px;
+}
+.dashboard-category-title {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'YekanBakhFaNum', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #f1f5f9;
+    letter-spacing: 0.3px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dashboard-category-title .cat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+.cat-dot-classes { background: #38bdf8; box-shadow: 0 0 10px rgba(56, 189, 248, 0.6); }
+.cat-dot-supervision { background: #f43f5e; box-shadow: 0 0 10px rgba(244, 63, 94, 0.6); }
+.cat-dot-assessment { background: #fbbf24; box-shadow: 0 0 10px rgba(251, 191, 36, 0.6); }
+.cat-dot-users { background: #34d399; box-shadow: 0 0 10px rgba(52, 211, 153, 0.6); }
+.cat-dot-tools { background: #a78bfa; box-shadow: 0 0 10px rgba(167, 139, 250, 0.6); }
 
 .learner-name-row {
     display: flex;
