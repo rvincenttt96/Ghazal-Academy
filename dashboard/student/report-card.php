@@ -17,6 +17,11 @@ $stmt_user = $pdo->prepare("SELECT full_name, username FROM users WHERE id = ?")
 $stmt_user->execute([$user_id]);
 $student_info = $stmt_user->fetch(PDO::FETCH_ASSOC);
 
+$logo_path = __DIR__ . '/../../assets/images/2000-2000.jpg';
+$logo_base64 = file_exists($logo_path) 
+    ? 'data:image/jpeg;base64,' . base64_encode(file_get_contents($logo_path)) 
+    : '../../assets/images/2000-2000.jpg';
+
 require_once 'layout.php';
 
 // کوئری جامع دریافت نمرات، اطلاعات کلاس، ترم و مدرس (هم ترم جاری و هم ترم‌های قبل)
@@ -266,86 +271,94 @@ $grades = $stmt->fetchAll();
     }
 
     .report-canvas {
-        width: 100%; max-width: 600px; font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
+        direction: ltr !important;
+        text-align: left !important;
+        unicode-bidi: isolate;
+        width: 100%; max-width: 580px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
         background: linear-gradient(145deg, #0c0a12 0%, #161022 100%);
         border-radius: 24px; padding: 30px; color: #fff;
         box-shadow: 0 20px 50px rgba(0,0,0,0.5);
         border: 1px solid rgba(255, 255, 255, 0.05);
         position: relative; overflow: hidden;
+        box-sizing: border-box;
+    }
+
+    .report-canvas * {
+        box-sizing: border-box;
     }
 
     .rc-glow {
-        position: absolute; width: 200px; height: 200px;
-        background: #e94560; filter: blur(100px); opacity: 0.3;
-        top: -50px; left: -50px; border-radius: 50%; z-index: 0;
+        position: absolute; width: 220px; height: 220px;
+        background: #e94560; filter: blur(100px); opacity: 0.35;
+        top: -60px; left: -60px; border-radius: 50%; z-index: 0; pointer-events: none;
     }
-    .rc-glow.right { background: #0f3460; top: auto; bottom: -50px; right: -50px; left: auto; }
+    .rc-glow.right { background: #0f3460; top: auto; bottom: -60px; right: -60px; left: auto; }
     .rc-content { position: relative; z-index: 1; }
 
-    .rc-header { text-align: center; margin-bottom: 30px; }
+    .rc-header { text-align: center; margin-bottom: 25px; }
     .rc-logo-box {
         display: inline-flex; align-items: center; justify-content: center;
-        background: #ffffff; width: 90px; height: 90px; border-radius: 50%;
-        margin-bottom: 15px; box-shadow: 0 10px 25px rgba(233, 69, 96, 0.5);
-        border: 3px solid #e94560; padding: 5px; overflow: hidden;
+        background: #140d21; width: 90px; height: 90px; border-radius: 50%;
+        margin-bottom: 12px; box-shadow: 0 10px 25px rgba(233, 69, 96, 0.4);
+        border: 3px solid #e94560; padding: 4px; overflow: hidden;
     }
-    .rc-logo-box img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
-    .rc-header h1 { font-size: 1.6rem; font-weight: 900; letter-spacing: 1px; margin-bottom: 5px; }
-    .rc-header p { color: #8e8e93; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 2px; }
+    .rc-logo-box img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+    .rc-header h1 { font-size: 1.6rem; font-weight: 900; letter-spacing: 1.5px; margin-bottom: 4px; color: #fff; }
+    .rc-header p { color: #8e8e93; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 2px; margin: 0; }
 
     .rc-student-info {
-        display: grid; grid-template-columns: 1fr 1fr; gap: 15px;
-        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 20px;
-        margin-bottom: 30px; border: 1px solid rgba(255, 255, 255, 0.05);
+        display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 18px;
+        margin-bottom: 20px; border: 1px solid rgba(255, 255, 255, 0.05);
     }
-    .rc-info-item p { color: #8e8e93; font-size: 0.8rem; margin-bottom: 3px; }
-    .rc-info-item h4 { font-size: 1.1rem; font-weight: 700; color: #fff; margin:0;}
+    .rc-info-item p { color: #8e8e93; font-size: 0.75rem; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .rc-info-item h4 { font-size: 1.05rem; font-weight: 700; color: #fff; margin:0; }
 
-    .rc-grades-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; }
+    .rc-grades-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
     .rc-grade-card {
-        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 15px;
+        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 14px;
         text-align: center; border: 1px solid rgba(255, 255, 255, 0.05);
     }
-    .rc-grade-card p { color: #8e8e93; font-size: 0.75rem; font-weight: 500; margin-bottom: 8px; text-transform: uppercase;}
-    .rc-grade-card h2 { font-size: 1.5rem; font-weight: 900; margin:0; }
-    .rc-grade-card h2 span { font-size: 0.9rem; color: #8e8e93; font-weight: 500; }
+    .rc-grade-card p { color: #8e8e93; font-size: 0.72rem; font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .rc-grade-card h2 { font-size: 1.4rem; font-weight: 900; margin:0; color: #fff; }
+    .rc-grade-card h2 span { font-size: 0.85rem; color: #8e8e93; font-weight: 500; }
 
     .rc-highlight-card {
         grid-column: span 3; display: flex; justify-content: space-between; align-items: center;
         background: linear-gradient(135deg, rgba(233, 69, 96, 0.2), rgba(15, 52, 96, 0.2));
-        border: 1px solid rgba(233, 69, 96, 0.3); padding: 20px; border-radius: 16px;
+        border: 1px solid rgba(233, 69, 96, 0.35); padding: 18px 24px; border-radius: 16px;
     }
-    .rc-final-score { font-size: 2.5rem; font-weight: 900; color: #e94560; text-shadow: 0 0 20px rgba(233, 69, 96, 0.5); }
+    .rc-highlight-card p { color: #e94560; margin-bottom: 4px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.5px; }
+    .rc-final-score { font-size: 2.4rem; font-weight: 900; color: #e94560; line-height: 1; text-shadow: 0 0 20px rgba(233, 69, 96, 0.5); }
 
-    .rc-stats-section { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 30px; }
+    .rc-stats-section { margin-bottom: 25px; }
     .rc-stats-card {
-        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 20px;
+        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 20px 24px;
         border: 1px solid rgba(255, 255, 255, 0.05); display: flex; flex-direction: column;
     }
-    .rc-stats-card h3 { font-size: 1rem; color: #fff; margin-bottom: 20px; text-align: center;}
+    .rc-stats-card h3 { font-size: 0.95rem; font-weight: 700; color: #fff; margin-bottom: 18px; text-align: center; }
 
-    /* ساختار ستون‌های چارت */
-    .rc-chart-area { display: flex; align-items: flex-end; justify-content: space-between; gap: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); margin: 0 5px; }
-    .rc-chart-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-    .rc-chart-val { font-size: 0.85rem; font-weight: bold; margin-bottom: 5px; color: #fff;}
-    .rc-chart-track { width: 100%; height: 90px; display: flex; align-items: flex-end; }
-    .rc-chart-fill { width: 100%; background: #0f3460; border-radius: 4px 4px 0 0; }
-    .rc-chart-fill.current { background: linear-gradient(180deg, #e94560 0%, #0f3460 100%); box-shadow: 0 0 15px rgba(233,69,96,0.3); }
-    .rc-chart-labels { display: flex; justify-content: space-between; gap: 15px; margin: 8px 5px 0 5px; }
-    .rc-chart-label { flex: 1; text-align: center; font-size: 0.75rem; color: #8e8e93; font-weight: 500;}
+    /* چارت پیشرفت ترم */
+    .rc-chart-area { display: flex; align-items: flex-end; justify-content: space-around; gap: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px; }
+    .rc-chart-col { flex: 1; max-width: 90px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+    .rc-chart-val { font-size: 0.85rem; font-weight: 800; margin-bottom: 6px; color: #fff; }
+    .rc-chart-track { width: 100%; height: 95px; display: flex; align-items: flex-end; justify-content: center; background: rgba(255,255,255,0.02); border-radius: 6px 6px 0 0; }
+    .rc-chart-fill { width: 100%; background: #0f3460; border-radius: 6px 6px 0 0; min-height: 4px; }
+    .rc-chart-fill.current { background: linear-gradient(180deg, #e94560 0%, #0f3460 100%); box-shadow: 0 0 15px rgba(233,69,96,0.4); }
+    .rc-chart-labels { display: flex; justify-content: space-around; gap: 20px; margin-top: 10px; }
+    .rc-chart-label { flex: 1; max-width: 90px; text-align: center; font-size: 0.75rem; color: #8e8e93; font-weight: 600; }
 
-    /* ساختار رینگ گرافیکی روانشناسی مایندلینگو */
-    .rc-ml-ring { width: 100px; height: 100px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
-    .rc-ml-inner { width: 90px; height: 90px; border-radius: 50%; background: #12121C; display: flex; align-items: center; justify-content: center; }
-    
     .rc-footer {
         display: flex; justify-content: space-between; align-items: center;
-        border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 20px;
+        border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 18px;
     }
+    .rc-footer .date p { margin: 0; color: #8e8e93; font-size: 0.75rem; }
+    .rc-footer .date h5 { margin: 2px 0 0 0; color: #fff; font-size: 0.95rem; font-weight: 700; }
     .rc-verified {
-        background: rgba(46, 204, 113, 0.1); color: #2ecc71; padding: 8px 15px;
-        border-radius: 30px; font-size: 0.85rem; font-weight: 700; display: flex; align-items: center; gap: 6px;
-        border: 1px solid rgba(46, 204, 113, 0.2);
+        background: rgba(46, 204, 113, 0.1); color: #2ecc71; padding: 6px 14px;
+        border-radius: 30px; font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 6px;
+        border: 1px solid rgba(46, 204, 113, 0.25);
     }
 </style>
 
@@ -370,7 +383,7 @@ $grades = $stmt->fetchAll();
                         
                         <div class="rc-header">
                             <div class="rc-logo-box">
-                                <img src="../../assets/images/2000-2000.jpg" alt="Ghazal Academy Logo" id="academy-logo">
+                                <img src="<?= $logo_base64 ?>" alt="Ghazal Academy Logo" id="academy-logo">
                             </div>
                             <h1>GHAZAL ACADEMY</h1>
                             <p>Term Performance Report</p>
@@ -410,13 +423,13 @@ $grades = $stmt->fetchAll();
                             </div>
                             
                             <div class="rc-highlight-card">
-                                <div style="text-align: left;">
-                                    <p style="color: #e94560; margin-bottom: 5px; font-size: 0.8rem; font-weight: 700;">SUPERVISOR MARK</p>
-                                    <h2 style="font-size: 1.8rem;" id="rc-sup">0 <span style="font-size: 1rem; color: #fff;">/ 100</span></h2>
+                                <div>
+                                    <p>FINAL SCORE</p>
+                                    <div class="rc-final-score" id="rc-final">0</div>
                                 </div>
                                 <div style="text-align: right;">
-                                    <p style="color: #e94560; margin-bottom: 5px; font-size: 0.8rem; font-weight: 700;">FINAL SCORE</p>
-                                    <div class="rc-final-score" id="rc-final">0</div>
+                                    <p>SUPERVISOR MARK</p>
+                                    <h2 style="font-size: 1.8rem; margin: 0; font-weight: 800;" id="rc-sup">0 <span style="font-size: 1rem; color: #8e8e93; font-weight: 500;">/ 100</span></h2>
                                 </div>
                             </div>
                         </div>
@@ -444,17 +457,6 @@ $grades = $stmt->fetchAll();
                                     <span class="rc-chart-label">Current</span>
                                 </div>
                             </div>
-
-                            <div class="rc-stats-card" style="align-items: center; justify-content: center;">
-                                <h3 style="margin-bottom: 5px;">🧠 Mind Lingo</h3>
-                                <p style="color: #8e8e93; font-size: 0.75rem; text-align: center; margin-bottom: 15px;">Psychological Assessment</p>
-                                
-                                <div class="rc-ml-ring" id="rc-ml-ring">
-                                    <div class="rc-ml-inner">
-                                        <span id="rc-ml-text" style="font-weight: 800; font-size: 0.75rem; letter-spacing: 1px; text-transform: uppercase;"></span>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
 
                         <div class="rc-footer">
@@ -480,7 +482,6 @@ $grades = $stmt->fetchAll();
 
 <script>
     function openReportModal(data) {
-        // پر کردن فیلدهای اطلاعات فردی و نمرات به صورت داینامیک
         document.getElementById('rc-student-name').innerText = data.student_name;
         document.getElementById('rc-student-id').innerText = data.student_id;
         document.getElementById('rc-class-name').innerText = data.class_name;
@@ -490,33 +491,12 @@ $grades = $stmt->fetchAll();
         document.getElementById('rc-activity').innerHTML = data.class_activity + ' <span>/ 30</span>';
         document.getElementById('rc-presence').innerHTML = data.presence + ' <span>/ 4</span>';
         
-        document.getElementById('rc-sup').innerHTML = data.sup_score + ' <span style="font-size: 1rem; color: #fff;">/ 100</span>';
+        document.getElementById('rc-sup').innerHTML = data.sup_score + ' <span style="font-size: 1rem; color: #8e8e93;">/ 100</span>';
         document.getElementById('rc-final').innerText = data.final_score;
 
-        // تنظیم داینامیک ارتفاع ستون ترم جاری در نمودار پیشرفت
         document.getElementById('rc-chart-current-val').innerText = data.final_score;
-        document.getElementById('rc-chart-current-fill').style.height = data.final_score + '%';
+        document.getElementById('rc-chart-current-fill').style.height = Math.min(100, Math.max(0, data.final_score)) + '%';
 
-        // پیاده‌سازی منطق سیستم توصیفی و رینگ رنگی Mind Lingo
-        let mlScore = data.ml_score;
-        let mlDesc = 'PENDING';
-        let mlColor = '#6c757d';
-
-        if (mlScore > 0) {
-            if (mlScore <= 15) { mlDesc = 'EMERGING'; mlColor = '#e74c3c'; }
-            else if (mlScore <= 25) { mlDesc = 'DEVELOPING'; mlColor = '#f39c12'; }
-            else if (mlScore <= 34) { mlDesc = 'PROGRESSING'; mlColor = '#3498db'; }
-            else { mlDesc = 'STRONG'; mlColor = '#2ecc71'; }
-        }
-
-        let percentage = (mlScore / 40) * 100;
-        document.getElementById('rc-ml-ring').style.background = `conic-gradient(${mlColor} ${percentage}%, #0f3460 0)`;
-        
-        const mlTextElement = document.getElementById('rc-ml-text');
-        mlTextElement.innerText = mlDesc;
-        mlTextElement.style.color = mlColor;
-
-        // فراخوانی و نمایش بوتیسترپ مودال
         new bootstrap.Modal(document.getElementById('reportCardModal')).show();
     }
 
@@ -526,30 +506,28 @@ $grades = $stmt->fetchAll();
         btn.disabled = true;
 
         const element = document.getElementById('export-target');
-        
-        // اطمینان از هندل شدن CORS لوگو برای اکتیو شدن متد html2canvas روی هاست
-        const img = document.getElementById('academy-logo');
-        if(img && !img.src.startsWith('data:')) {
-           img.crossOrigin = "Anonymous";
-        }
-        
+
         html2canvas(element, {
             scale: 2, 
-            backgroundColor: '#0f0c29',
+            backgroundColor: '#0c0a12',
             useCORS: true,
-            allowTaint: true
+            allowTaint: false,
+            logging: false,
+            scrollX: 0,
+            scrollY: 0,
+            windowWidth: 650
         }).then(canvas => {
             const link = document.createElement('a');
             link.download = 'Ghazal_Academy_Report.jpg';
             link.href = canvas.toDataURL('image/jpeg', 0.95);
             link.click();
             
-            btn.innerHTML = 'Save as Image';
+            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg> Save as Image';
             btn.disabled = false;
         }).catch(err => {
             console.error("Error generating image:", err);
             alert("خطا در ایجاد تصویر. لطفاً مجددا تلاش کنید.");
-            btn.innerHTML = 'Save as Image';
+            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg> Save as Image';
             btn.disabled = false;
         });
     }
