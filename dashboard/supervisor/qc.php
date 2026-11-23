@@ -247,7 +247,7 @@ foreach ($teachers as $t) {
                             $item_map = [
                                 'roll_call' => 'رول‌کال',
                                 'quizzes' => 'کوییز و نمرات',
-                                'session_plan' => 'سشن پلن',
+                                'session_plan' => 'ترم پلن',
                                 'error_gravity' => 'ارور گرویتی',
                                 'assignments' => 'تکالیف',
                                 'voice_plan' => 'ویس پلن',

@@ -399,12 +399,12 @@ if ($overall >= 90) {
                             </div>
                         </div>
 
-                        <!-- 3. Session Plan -->
+                        <!-- 3. Term Plan -->
                         <?php $sp = $items['session_plan']; ?>
                         <div class="col-md-2 col-6 d-flex flex-column">
                             <div class="qc-item-pill <?= !empty($sp['is_exempt']) ? 'is-exempt' : ($sp['score'] >= 10 ? 'is-perfect' : 'has-deduction') ?>">
                                 <div class="qc-pill-header">
-                                    <span class="qc-pill-title">۳. سشن پلن</span>
+                                    <span class="qc-pill-title">۳. ترم پلن</span>
                                     <?php if (!empty($sp['is_exempt'])): ?>
                                         <span class="badge bg-secondary" style="font-size:0.65rem;">بی‌اثر</span>
                                     <?php endif; ?>
@@ -548,13 +548,13 @@ if ($overall >= 90) {
                                     }
                                 }
 
-                                // Session plan
+                                // Term plan
                                 if (!empty($sp['is_exempt'])) {
-                                    echo "<li class='text-warning mb-1'>• سشن پلن: این پارامتر توسط سوپروایزر برای این کلاس بی‌اثر اعلام شده و نمره آن بین سایر پارامترها توزیع گردیده است.</li>";
+                                    echo "<li class='text-warning mb-1'>• ترم پلن: این پارامتر توسط سوپروایزر برای این کلاس بی‌اثر اعلام شده و نمره آن بین سایر پارامترها توزیع گردیده است.</li>";
                                 } else {
                                     foreach ($sp['deductions'] as $d) {
                                         $has_any_deduction = true;
-                                        echo "<li class='text-danger mb-1'>• سشن پلن: {$d['reason']} (-۱ نمره)</li>";
+                                        echo "<li class='text-danger mb-1'>• ترم پلن: {$d['reason']} (-۱ نمره)</li>";
                                     }
                                 }
 

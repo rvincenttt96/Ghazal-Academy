@@ -51,7 +51,8 @@ $lg_nav_aliases = [
     'homework.php' => 'attendance.php',
     'homework-students.php' => 'attendance.php',
     'save-homework.php' => 'attendance.php',
-    'session-plan-details.php' => 'session-plan.php',
+    'session-plan.php' => 'term-plan.php',
+    'session-plan-details.php' => 'term-plan.php',
     'term-plan-details.php' => 'term-plan.php',
     'assignment-file.php' => 'assignments.php',
 ];
