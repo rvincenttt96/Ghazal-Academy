@@ -56,12 +56,13 @@ require_role('supervisor');
 
 <div class="supervisor-dashboard-sections">
     <!-- Category 1: Classes & Planning -->
-    <div class="dashboard-section">
-        <div class="dashboard-section-header">
-            <h6 class="dashboard-category-title mb-0">
-                <span class="cat-dot cat-dot-classes"></span>
-                Classes &amp; Planning
-            </h6>
+    <div class="dashboard-category-panel panel-theme-classes">
+        <div class="dashboard-category-header">
+            <div class="dashboard-category-badge badge-cat-classes">
+                <span class="cat-badge-icon">📅</span>
+                <span class="cat-badge-text">Classes &amp; Planning</span>
+            </div>
+            <span class="cat-badge-count">4 Items</span>
         </div>
         <div class="row g-3 g-md-4">
 <div class="col-6 col-sm-6 col-md-4 col-lg-3">
@@ -108,12 +109,13 @@ require_role('supervisor');
     </div>
 
     <!-- Category 2: Supervision & Interviews -->
-    <div class="dashboard-section">
-        <div class="dashboard-section-header">
-            <h6 class="dashboard-category-title mb-0">
-                <span class="cat-dot cat-dot-supervision"></span>
-                Supervision &amp; Interviews
-            </h6>
+    <div class="dashboard-category-panel panel-theme-supervision">
+        <div class="dashboard-category-header">
+            <div class="dashboard-category-badge badge-cat-supervision">
+                <span class="cat-badge-icon">🎙️</span>
+                <span class="cat-badge-text">Supervision &amp; Interviews</span>
+            </div>
+            <span class="cat-badge-count">4 Items</span>
         </div>
         <div class="row g-3 g-md-4">
 <div class="col-6 col-sm-6 col-md-4 col-lg-3">
@@ -160,12 +162,13 @@ require_role('supervisor');
     </div>
 
     <!-- Category 3: Assignments & Assessment -->
-    <div class="dashboard-section">
-        <div class="dashboard-section-header">
-            <h6 class="dashboard-category-title mb-0">
-                <span class="cat-dot cat-dot-assessment"></span>
-                Assignments &amp; Assessment
-            </h6>
+    <div class="dashboard-category-panel panel-theme-assessment">
+        <div class="dashboard-category-header">
+            <div class="dashboard-category-badge badge-cat-assessment">
+                <span class="cat-badge-icon">📊</span>
+                <span class="cat-badge-text">Assignments &amp; Assessment</span>
+            </div>
+            <span class="cat-badge-count">4 Items</span>
         </div>
         <div class="row g-3 g-md-4">
 <div class="col-6 col-sm-6 col-md-4 col-lg-3">
@@ -212,12 +215,13 @@ require_role('supervisor');
     </div>
 
     <!-- Category 4: Users & Attendance -->
-    <div class="dashboard-section">
-        <div class="dashboard-section-header">
-            <h6 class="dashboard-category-title mb-0">
-                <span class="cat-dot cat-dot-users"></span>
-                Users &amp; Attendance
-            </h6>
+    <div class="dashboard-category-panel panel-theme-users">
+        <div class="dashboard-category-header">
+            <div class="dashboard-category-badge badge-cat-users">
+                <span class="cat-badge-icon">👥</span>
+                <span class="cat-badge-text">Users &amp; Attendance</span>
+            </div>
+            <span class="cat-badge-count">4 Items</span>
         </div>
         <div class="row g-3 g-md-4">
 <div class="col-6 col-sm-6 col-md-4 col-lg-3">
@@ -264,12 +268,13 @@ require_role('supervisor');
     </div>
 
     <!-- Category 5: Tools & Profile -->
-    <div class="dashboard-section">
-        <div class="dashboard-section-header">
-            <h6 class="dashboard-category-title mb-0">
-                <span class="cat-dot cat-dot-tools"></span>
-                Tools &amp; Profile
-            </h6>
+    <div class="dashboard-category-panel panel-theme-tools">
+        <div class="dashboard-category-header">
+            <div class="dashboard-category-badge badge-cat-tools">
+                <span class="cat-badge-icon">⚙️</span>
+                <span class="cat-badge-text">Tools &amp; Profile</span>
+            </div>
+            <span class="cat-badge-count">2 Items</span>
         </div>
         <div class="row g-3 g-md-4">
 <div class="col-6 col-sm-6 col-md-4 col-lg-3">
