@@ -566,6 +566,11 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in']) {
                 </form>
             </div>
         </div>
+        <div style="text-align: center; margin-top: 1.5rem; position: relative; z-index: 10;">
+            <a referrerpolicy='origin' target='_blank' href='https://trustseal.enamad.ir/?id=8842565&Code=7BrEDINQlUOr2TWgJmVsDwTALYmy7Acv' style="display: inline-block; background: rgba(255, 255, 255, 0.08); padding: 8px 12px; border-radius: 14px; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.15); transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
+                <img referrerpolicy='origin' src='https://trustseal.enamad.ir/logo.aspx?id=8842565&Code=7BrEDINQlUOr2TWgJmVsDwTALYmy7Acv' alt='اینماد' style='cursor:pointer; width: 75px; height: auto; display: block;' code='7BrEDINQlUOr2TWgJmVsDwTALYmy7Acv'>
+            </a>
+        </div>
     </div>
 
     <script>
