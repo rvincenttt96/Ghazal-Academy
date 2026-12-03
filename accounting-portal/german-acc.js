@@ -478,12 +478,46 @@
     });
   }
 
+  var enDebtorsTermId = '__init__';
+
+  function normStr(s) {
+    return String(s || '')
+      .replace(/[\u200c\u200f]/g, ' ')
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  function normDigits(s) {
+    return String(s || '')
+      .replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+      .replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+      .replace(/\D+/g, '');
+  }
+
+  function getActiveEnglishTermId() {
+    try {
+      return sessionStorage.getItem('gz-acc-term') || localStorage.getItem('gz-acc-term') || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
   function refreshEnglishDebtorsAndInject() {
     if (activeGerman) return;
+    var curTerm = getActiveEnglishTermId();
     var now = Date.now();
-    if (now - enDebtorsLoadedAt > 25000) {
+    var termChanged = curTerm !== enDebtorsTermId;
+    if (termChanged) {
+      enDebtorsTermId = curTerm;
+      document.querySelectorAll('.gzg-paylink-inline').forEach(function (b) { b.remove(); });
+    }
+    if (termChanged || (now - enDebtorsLoadedAt > 20000)) {
       enDebtorsLoadedAt = now;
-      api('/german-api.php?action=english_debtors').then(function (d) {
+      var q = curTerm && curTerm !== 'all' ? ('&termId=' + encodeURIComponent(curTerm)) : '';
+      api('/german-api.php?action=english_debtors' + q).then(function (d) {
         enDebtors = d.debtors || [];
         injectEnglishPaylinkButtons();
       }).catch(function () {});
@@ -496,33 +530,60 @@
     if (!enDebtors.length || activeGerman) return;
     var main = document.querySelector('#root main');
     if (!main) return;
-    var debtorMap = {};
+    var byPhone = {};
+    var byCode = {};
+    var byName = {};
     enDebtors.forEach(function (d) {
-      var full = ((d.firstName || '') + ' ' + (d.lastName || '')).replace(/\s+/g, ' ').trim();
-      if (full) debtorMap[full] = d;
+      var ph = normDigits(d.phone);
+      if (ph.length >= 10) byPhone[ph.slice(-10)] = d;
+      var code = normStr(d.studentCode);
+      if (code && code.length >= 2) byCode[code] = d;
+      var full = normStr((d.firstName || '') + ' ' + (d.lastName || ''));
+      if (full) byName[full] = d;
     });
-    main.querySelectorAll('tr').forEach(function (tr) {
+    main.querySelectorAll('tbody tr').forEach(function (tr) {
       if (tr.querySelector('.gzg-paylink-inline')) return;
-      var txt = (tr.textContent || '').replace(/\s+/g, ' ');
-      if (txt.indexOf('بدهکار') === -1 && txt.indexOf('unpaid') === -1) return;
+      var rawTxt = tr.textContent || '';
+      var lowTxt = normStr(rawTxt);
+      // Skip settled rows; target Unpaid / Draft / بدهکار / ثبت اولیه
+      if (lowTxt.indexOf('settled') !== -1 || lowTxt.indexOf('تسویه شده') !== -1) return;
+      if (
+        lowTxt.indexOf('unpaid') === -1 &&
+        lowTxt.indexOf('بدهکار') === -1 &&
+        lowTxt.indexOf('draft') === -1 &&
+        lowTxt.indexOf('ثبت اولیه') === -1
+      ) return;
+
       var matched = null;
-      for (var name in debtorMap) {
-        if (txt.indexOf(name) !== -1) { matched = debtorMap[name]; break; }
+      var rowDigits = normDigits(rawTxt);
+      for (var p10 in byPhone) {
+        if (rowDigits.indexOf(p10) !== -1) { matched = byPhone[p10]; break; }
+      }
+      if (!matched) {
+        for (var nm in byName) {
+          if (lowTxt.indexOf(nm) !== -1) { matched = byName[nm]; break; }
+        }
+      }
+      if (!matched) {
+        for (var cd in byCode) {
+          if (lowTxt.indexOf(cd) !== -1) { matched = byCode[cd]; break; }
+        }
       }
       if (!matched) return;
       var lastTd = tr.querySelector('td:last-child');
       if (!lastTd) return;
+      var host = lastTd.querySelector('div') || lastTd;
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'gzg-paylink-inline';
       btn.textContent = 'لینک پرداخت';
-      btn.title = 'ارسال لینک پرداخت ۲۰ دقیقه‌ای زیبال';
+      btn.title = 'ساخت و ارسال پیامک لینک پرداخت ۲۰ دقیقه‌ای زیبال';
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
         triggerPaylink('english', matched.id);
       });
-      lastTd.appendChild(btn);
+      host.appendChild(btn);
     });
   }
 

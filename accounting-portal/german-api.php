@@ -331,15 +331,14 @@ try {
 
     if ($action === 'english_debtors') {
         $termId = trim((string)($_GET['termId'] ?? ''));
-        if ($termId !== '') {
-            $st = $pdo->prepare("SELECT id, firstName, lastName, phone, debt, status, termId, studentCode FROM students WHERE termId = ? AND status = 'unpaid' AND debt > 0 ORDER BY id DESC");
+        if ($termId !== '' && $termId !== 'all') {
+            $st = $pdo->prepare("SELECT id, firstName, lastName, phone, debt, status, termId, studentCode FROM students WHERE termId = ? AND status <> 'paid' AND debt > 0 ORDER BY id DESC");
             $st->execute([$termId]);
         } else {
             $st = $pdo->query("
                 SELECT s.id, s.firstName, s.lastName, s.phone, s.debt, s.status, s.termId, s.studentCode
                 FROM students s
-                LEFT JOIN terms t ON t.id = s.termId
-                WHERE s.status = 'unpaid' AND s.debt > 0 AND (t.status = 'active' OR t.id IS NULL)
+                WHERE s.status <> 'paid' AND s.debt > 0
                 ORDER BY s.id DESC
             ");
         }
