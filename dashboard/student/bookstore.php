@@ -107,8 +107,12 @@ function student_bookstore_render_order(array $order): void
                 <span>هزینه پست</span>
                 <strong id="bookstorePostageValue">—</strong>
             </div>
+            <div class="bookstore-total is-soft" id="bookstoreGatewayFee" hidden>
+                <span>کارمزد درگاه بانکی زیبال</span>
+                <strong id="bookstoreGatewayFeeValue">—</strong>
+            </div>
             <div class="bookstore-total" id="bookstoreTotal" hidden>
-                <span>مبلغ قابل پرداخت آنلاین</span>
+                <span>مبلغ نهایی قابل پرداخت آنلاین</span>
                 <strong id="bookstoreTotalValue">—</strong>
             </div>
             <div class="bookstore-delivery" id="bookstoreDelivery" hidden>
@@ -157,6 +161,8 @@ function student_bookstore_render_order(array $order): void
     var booksTotalValue = document.getElementById('bookstoreBooksTotalValue');
     var postageBox = document.getElementById('bookstorePostage');
     var postageValue = document.getElementById('bookstorePostageValue');
+    var gatewayFeeBox = document.getElementById('bookstoreGatewayFee');
+    var gatewayFeeValue = document.getElementById('bookstoreGatewayFeeValue');
     var totalBox = document.getElementById('bookstoreTotal');
     var totalValue = document.getElementById('bookstoreTotalValue');
     var pickupBtn = document.getElementById('bookstoreDeliveryPickup');
@@ -236,6 +242,14 @@ function student_bookstore_render_order(array $order): void
         return selectedRows().map(bookTitle).filter(Boolean);
     }
 
+    function calcZibalFee(base) {
+        if (!base || base <= 0) return 0;
+        var fee = Math.ceil(base / 0.99) - base;
+        if (fee < 2000) fee = 2000;
+        if (fee > 20000) fee = 20000;
+        return fee;
+    }
+
     function updateTotal() {
         var rows = selectedRows();
         var sum = 0;
@@ -247,13 +261,17 @@ function student_bookstore_render_order(array $order): void
             }
         });
         var postage = delivery === 'post' ? (Number(postageFee) || 0) : 0;
+        var baseTotal = sum + postage;
+        var gwFee = priced ? calcZibalFee(baseTotal) : 0;
         var postageText = delivery === 'post' ? formatToman(postage) : 'رایگان (تحویل از آموزشگاه)';
         if (booksTotalBox) booksTotalBox.hidden = rows.length === 0;
         if (booksTotalValue) booksTotalValue.textContent = priced ? formatToman(sum) : '—';
         if (postageBox) postageBox.hidden = rows.length === 0;
         if (postageValue) postageValue.textContent = postageText;
+        if (gatewayFeeBox) gatewayFeeBox.hidden = rows.length === 0 || !priced;
+        if (gatewayFeeValue) gatewayFeeValue.textContent = priced ? formatToman(gwFee) : '—';
         if (totalBox) totalBox.hidden = rows.length === 0;
-        if (totalValue) totalValue.textContent = priced ? formatToman(sum + postage) : '—';
+        if (totalValue) totalValue.textContent = priced ? formatToman(baseTotal + gwFee) : '—';
     }
 
     function syncChecks() {

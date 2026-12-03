@@ -145,9 +145,11 @@ try {
         throw new Exception('مبلغ قابل پرداخت کمتر از حداقل مجاز درگاه است.');
     }
 
-    // Zibal requires amount in RIALS (Tomans * 10)
-    $amount_rial = $amount_toman * 10;
-    if ($amount_rial > 4000000000) {
+    // Zibal requires amount in RIALS ((Base Tuition + Zibal Gateway Fee) * 10)
+    // Note: amount_toman stored in zibal_payments remains the exact net tuition applied to ghazali1_Acc!
+    $gateway_fee_toman = zibal_calc_gateway_fee_tomans($amount_toman);
+    $amount_rial = ($amount_toman + $gateway_fee_toman) * 10;
+    if ($amount_rial > 1000000000) {
         throw new Exception('مبلغ تراکنش از سقف مجاز درگاه پرداخت بیشتر است.');
     }
 

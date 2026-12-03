@@ -49,7 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $state === 'ready' && $link) {
     if ($live_info && (int)$live_info['debt'] > 0 && $amount_toman > (int)$live_info['debt']) {
         $amount_toman = (int)$live_info['debt'];
     }
-    $amount_rial = $amount_toman * 10;
+    $fee_toman = zibal_calc_gateway_fee_tomans($amount_toman);
+    $amount_rial = ($amount_toman + $fee_toman) * 10;
     $order_id = 'LINK-' . $link['id'] . '-' . time();
     $callback_url = 'https://panel.ghazalify.com/pay-callback.php?c=' . urlencode($token);
     $dept_fa = ($link['department'] === 'german') ? 'آلمانی' : 'انگلیسی';
@@ -68,6 +69,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $state === 'ready' && $link) {
 }
 
 $dept_label = ($link && $link['department'] === 'german') ? 'دپارتمان زبان آلمانی' : 'دپارتمان زبان انگلیسی';
+$display_base_toman = $link ? (int)$link['amount_toman'] : 0;
+if ($live_info && (int)$live_info['debt'] > 0 && $display_base_toman > (int)$live_info['debt']) {
+    $display_base_toman = (int)$live_info['debt'];
+}
+$display_fee_toman = zibal_calc_gateway_fee_tomans($display_base_toman);
+$display_total_toman = $display_base_toman + $display_fee_toman;
 ?>
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -231,11 +238,19 @@ $dept_label = ($link && $link['department'] === 'german') ? 'دپارتمان ز
                     <span class="val"><?= htmlspecialchars((string)$link['level_name'], ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
             <?php endif; ?>
+            <div class="row">
+                <span class="lbl">مبلغ شهریه</span>
+                <span class="val" style="font-variant-numeric: tabular-nums;"><?= htmlspecialchars(zibal_format_toman($display_base_toman), ENT_QUOTES, 'UTF-8') ?></span>
+            </div>
+            <div class="row">
+                <span class="lbl">کارمزد درگاه بانکی زیبال</span>
+                <span class="val" style="color: #cbd5e1; font-variant-numeric: tabular-nums;"><?= htmlspecialchars(zibal_format_toman($display_fee_toman), ENT_QUOTES, 'UTF-8') ?></span>
+            </div>
         </div>
 
         <div class="amount-box">
-            <small>مبلغ قابل پرداخت</small>
-            <strong><?= htmlspecialchars(zibal_format_toman((int)$link['amount_toman']), ENT_QUOTES, 'UTF-8') ?></strong>
+            <small>مبلغ نهایی قابل پرداخت</small>
+            <strong><?= htmlspecialchars(zibal_format_toman($display_total_toman), ENT_QUOTES, 'UTF-8') ?></strong>
         </div>
 
         <form method="post">

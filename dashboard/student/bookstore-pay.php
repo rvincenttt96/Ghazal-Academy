@@ -81,7 +81,8 @@ if ($sell_total <= 0) {
 
 $postage_fee = ($deliveryCheck['type'] === 'post') ? bookstore_postage_fee() : 0;
 $grand_total = $sell_total + $postage_fee;
-$amount_rial = $grand_total * 10;
+$gateway_fee = zibal_calc_gateway_fee_tomans($grand_total);
+$amount_rial = ($grand_total + $gateway_fee) * 10;
 
 zibal_bookstore_ensure_schema($pdo);
 

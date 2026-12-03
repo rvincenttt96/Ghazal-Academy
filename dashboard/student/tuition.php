@@ -334,7 +334,11 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                         </div>
                     </div>
 
-                    <form method="post" action="tuition-pay.php" class="d-flex flex-wrap align-items-end gap-3">
+                    <?php
+                    $row_fee = zibal_calc_gateway_fee_tomans($row_debt);
+                    $row_payable = $row_debt + $row_fee;
+                    ?>
+                    <form method="post" action="tuition-pay.php" class="d-flex flex-wrap align-items-end gap-3" data-fee-form="debt">
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8') ?>">
                         <input type="hidden" name="payment_type" value="debt_settlement">
                         <input type="hidden" name="acc_term_id" value="<?= htmlspecialchars((string)$row['termId'], ENT_QUOTES, 'UTF-8') ?>">
@@ -346,13 +350,18 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                             </label>
                             <input type="number" name="custom_amount" class="tuition-input"
                                    min="10000" max="<?= $row_debt ?>" step="1000"
-                                   value="<?= $row_debt ?>" required>
+                                   value="<?= $row_debt ?>" required data-fee-input>
                         </div>
 
                         <button type="submit" class="tuition-pay-btn <?= $is_overdue ? 'is-overdue-btn' : '' ?>">
                             <?= $is_overdue ? 'تسویه بدهی معوقه با زیبال' : 'پرداخت آنلاین با درگاه زیبال' ?>
                         </button>
                     </form>
+                    <div class="mt-2" style="font-size: 0.82rem; color: rgba(226,232,240,0.78); font-variant-numeric: tabular-nums;" data-fee-preview>
+                        کارمزد درگاه بانکی زیبال: <strong data-fee-val><?= htmlspecialchars(zibal_format_toman($row_fee), ENT_QUOTES, 'UTF-8') ?></strong>
+                        &nbsp;|&nbsp;
+                        مبلغ نهایی قابل پرداخت: <strong style="color: #93c5fd;" data-total-val><?= htmlspecialchars(zibal_format_toman($row_payable), ENT_QUOTES, 'UTF-8') ?></strong>
+                    </div>
                 </div>
             <?php endforeach; ?>
         <?php else: ?>
@@ -429,6 +438,11 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                             </button>
                         </div>
                     </form>
+                    <div class="mt-2" style="font-size: 0.82rem; color: rgba(226,232,240,0.78); font-variant-numeric: tabular-nums; display:none;" data-reg-fee-preview="<?= htmlspecialchars($aid, ENT_QUOTES, 'UTF-8') ?>">
+                        کارمزد درگاه بانکی زیبال: <strong data-fee-val>—</strong>
+                        &nbsp;|&nbsp;
+                        مبلغ نهایی قابل پرداخت: <strong style="color: #93c5fd;" data-total-val>—</strong>
+                    </div>
                     <p class="mt-2 mb-0" style="font-size: 0.8rem; color: rgba(255,255,255,0.65);">
                         نکته: ثبت‌نام شما تنها پس از پرداخت موفق و تایید بانک در سیستم حسابداری ثبت می‌شود.
                     </p>
@@ -517,4 +531,51 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
     <?php endif; ?>
 </div>
 
+<script>
+(function () {
+    function calcZibalFee(base) {
+        if (!base || base <= 0) return 0;
+        var fee = Math.ceil(base / 0.99) - base;
+        if (fee < 2000) fee = 2000;
+        if (fee > 20000) fee = 20000;
+        return fee;
+    }
+    function fmtToman(n) {
+        return Number(n || 0).toLocaleString('fa-IR') + ' تومان';
+    }
+    document.querySelectorAll('form[data-fee-form="debt"]').forEach(function (form) {
+        var inp = form.querySelector('[data-fee-input]');
+        var box = form.nextElementSibling;
+        if (!inp || !box || !box.hasAttribute('data-fee-preview')) return;
+        var feeEl = box.querySelector('[data-fee-val]');
+        var totEl = box.querySelector('[data-total-val]');
+        function refresh() {
+            var base = Math.max(0, parseInt(inp.value, 10) || 0);
+            var fee = calcZibalFee(base);
+            if (feeEl) feeEl.textContent = fmtToman(fee);
+            if (totEl) totEl.textContent = fmtToman(base + fee);
+        }
+        inp.addEventListener('input', refresh);
+        refresh();
+    });
+    document.querySelectorAll('select[data-fee-select]').forEach(function (sel) {
+        var aid = sel.getAttribute('data-fee-select');
+        var box = document.querySelector('[data-reg-fee-preview="' + aid + '"]');
+        if (!box) return;
+        var feeEl = box.querySelector('[data-fee-val]');
+        var totEl = box.querySelector('[data-total-val]');
+        function refresh() {
+            var opt = sel.options[sel.selectedIndex];
+            var base = opt ? (parseInt(opt.getAttribute('data-fee'), 10) || 0) : 0;
+            if (!base) { box.style.display = 'none'; return; }
+            var fee = calcZibalFee(base);
+            if (feeEl) feeEl.textContent = fmtToman(fee);
+            if (totEl) totEl.textContent = fmtToman(base + fee);
+            box.style.display = '';
+        }
+        sel.addEventListener('change', refresh);
+        refresh();
+    });
+})();
+</script>
 <?php require_once 'layout-end.php'; ?>

@@ -56,6 +56,29 @@ function zibal_config(): array
     ];
 }
 
+function zibal_calc_gateway_fee_tomans(int $baseTomans): int
+{
+    if ($baseTomans <= 0) {
+        return 0;
+    }
+    // Zibal contract fee: 1% (min 2,000 Tomans, max 20,000 Tomans)
+    // Gross-up formula so exact net $baseTomans lands in merchant account after Zibal deducts its fee.
+    $gross = (int)ceil($baseTomans / 0.99);
+    $fee = $gross - $baseTomans;
+    if ($fee < 2000) {
+        $fee = 2000;
+    }
+    if ($fee > 20000) {
+        $fee = 20000;
+    }
+    return $fee;
+}
+
+function zibal_total_with_fee_tomans(int $baseTomans): int
+{
+    return $baseTomans + zibal_calc_gateway_fee_tomans($baseTomans);
+}
+
 function zibal_result_message(int $code): string
 {
     $map = [
