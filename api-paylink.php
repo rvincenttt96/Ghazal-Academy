@@ -34,6 +34,170 @@ if (!is_array($input)) {
 
 $action = trim((string)($input['action'] ?? 'create'));
 
+if ($action === 'bookstore_profit') {
+    if (is_file(__DIR__ . '/includes/bookstore.php')) {
+        require_once __DIR__ . '/includes/bookstore.php';
+    }
+    if (is_file(__DIR__ . '/includes/terms.php')) {
+        require_once __DIR__ . '/includes/terms.php';
+    }
+    zibal_bookstore_ensure_schema($pdo);
+
+    $term_id = trim((string)($input['term_id'] ?? ''));
+    $all_terms = [];
+    try {
+        $all_terms = $pdo->query("SELECT id, title, starts_on, ends_on, accounting_term_id FROM terms WHERE starts_on IS NOT NULL ORDER BY starts_on ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $all_terms = [];
+    }
+
+    $matched = null;
+    $next_term = null;
+    $today = date('Y-m-d');
+    if ($term_id !== '' && $term_id !== 'all') {
+        foreach ($all_terms as $idx => $t) {
+            if (trim((string)($t['accounting_term_id'] ?? '')) === $term_id) {
+                $matched = $t;
+                $next_term = $all_terms[$idx + 1] ?? null;
+                break;
+            }
+        }
+    }
+    if (!$matched && !empty($all_terms)) {
+        // Default to latest term whose starts_on <= today
+        foreach ($all_terms as $idx => $t) {
+            if ((string)$t['starts_on'] <= $today) {
+                $matched = $t;
+                $next_term = $all_terms[$idx + 1] ?? null;
+            }
+        }
+        if (!$matched) {
+            $matched = end($all_terms);
+        }
+    }
+
+    $from_date = ($matched && !empty($matched['starts_on'])) ? substr((string)$matched['starts_on'], 0, 10) : date('Y-m-01');
+    $to_date = ($next_term && !empty($next_term['starts_on']) && (string)$next_term['starts_on'] <= $today)
+        ? substr((string)$next_term['starts_on'], 0, 10)
+        : '';
+    $from_ts = strtotime($from_date . ' 00:00:00') ?: 0;
+    $to_ts = $to_date !== '' ? (strtotime($to_date . ' 00:00:00') ?: null) : null;
+
+    // Load locked buy_total snapshots from verified Zibal bookstore orders
+    $snapByTrack = [];
+    try {
+        $zrows = $pdo->query("SELECT books_tracking_code, sell_total, buy_total, postage_fee, books_json, created_at FROM zibal_bookstore_orders WHERE status = 'verified'")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($zrows as $zr) {
+            $tc = trim((string)($zr['books_tracking_code'] ?? ''));
+            if ($tc !== '') {
+                $snapByTrack[$tc] = $zr;
+            }
+        }
+    } catch (Throwable $e) {}
+
+    // Fetch approved & ordered orders from books.ghazalify.com
+    $shop_orders = [];
+    if (function_exists('bookstore_api_url') && function_exists('bookstore_http')) {
+        $u = bookstore_api_url('acc-orders.php');
+        if ($u !== '') {
+            $sep = str_contains($u, '?') ? '&' : '?';
+            $hit = bookstore_http($u . $sep . 'status=approved,ordered', ['timeout' => 15]);
+            if (!empty($hit['ok']) && is_array($hit['json']['orders'] ?? null)) {
+                $shop_orders = $hit['json']['orders'];
+            }
+        }
+    }
+
+    $orders_count = 0;
+    $books_count = 0;
+    $sell_total = 0;
+    $buy_total = 0;
+    $postage_total = 0;
+    $locked_count = 0;
+
+    foreach ($shop_orders as $o) {
+        if (!is_array($o)) continue;
+        $raw_dt = (string)($o['created_at'] ?? ($o['approved_at'] ?? ($o['date'] ?? '')));
+        $ots = $raw_dt !== '' ? strtotime($raw_dt) : false;
+        if (!$ots) continue;
+        if ($ots < $from_ts) continue;
+        if ($to_ts !== null && $ots >= $to_ts) continue;
+
+        $titles = [];
+        if (is_array($o['books'] ?? null)) {
+            foreach ($o['books'] as $b) {
+                if (is_string($b) && trim($b) !== '') $titles[] = trim($b);
+                elseif (is_array($b) && !empty($b['title'])) $titles[] = trim((string)$b['title']);
+            }
+        } elseif (is_array($o['items'] ?? null)) {
+            foreach ($o['items'] as $b) {
+                if (is_string($b) && trim($b) !== '') $titles[] = trim($b);
+                elseif (is_array($b) && !empty($b['title'])) $titles[] = trim((string)$b['title']);
+            }
+        }
+
+        $tc = trim((string)($o['tracking_code'] ?? ''));
+        $snap = ($tc !== '' && isset($snapByTrack[$tc])) ? $snapByTrack[$tc] : null;
+
+        $o_postage = (int)($o['postage_fee'] ?? ($snap['postage_fee'] ?? 0));
+        $o_sell = (int)($o['sell_total'] ?? 0);
+        if ($o_sell <= 0 && !empty($o['grand_total'])) {
+            $o_sell = max(0, (int)$o['grand_total'] - $o_postage);
+        }
+        if ($o_sell <= 0 && $snap) {
+            $o_sell = (int)$snap['sell_total'];
+        }
+        if ($o_sell <= 0 && $titles && function_exists('bookstore_selected_sell_total')) {
+            $o_sell = (int)bookstore_selected_sell_total($titles);
+        }
+
+        $o_buy = 0;
+        if ($snap && (int)$snap['buy_total'] > 0) {
+            $o_buy = (int)$snap['buy_total'];
+            $locked_count++;
+        } elseif ($titles && function_exists('bookstore_selected_buy_total')) {
+            $o_buy = (int)bookstore_selected_buy_total($titles);
+        } elseif ($o_sell > 0) {
+            $o_buy = (int)round($o_sell / 1.35);
+        }
+
+        $orders_count++;
+        $books_count += max(1, count($titles));
+        $sell_total += $o_sell;
+        $buy_total += $o_buy;
+        $postage_total += $o_postage;
+    }
+
+    $profit_total = $sell_total - $buy_total;
+    $margin_pct = $sell_total > 0 ? round(($profit_total / $sell_total) * 100, 1) : 0.0;
+
+    $fmt_jalali = static function (string $ymd): string {
+        if ($ymd === '') return 'تا امروز';
+        $ts = strtotime($ymd);
+        if (!$ts) return $ymd;
+        [$jy, $jm, $jd] = jalali_from_gregorian((int)date('Y', $ts), (int)date('m', $ts), (int)date('d', $ts));
+        return sprintf('%04d/%02d/%02d', $jy, $jm, $jd);
+    };
+
+    echo json_encode([
+        'ok' => true,
+        'term_title' => (string)($matched['title'] ?? 'ترم جاری'),
+        'date_from' => $from_date,
+        'date_to' => $to_date,
+        'date_from_jalali' => $fmt_jalali($from_date),
+        'date_to_jalali' => $to_date !== '' ? $fmt_jalali($to_date) : 'تا امروز',
+        'orders_count' => $orders_count,
+        'books_count' => $books_count,
+        'sell_total' => $sell_total,
+        'buy_total' => $buy_total,
+        'profit_total' => $profit_total,
+        'margin_pct' => $margin_pct,
+        'postage_total' => $postage_total,
+        'locked_count' => $locked_count,
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if ($action === 'send_sms') {
     $token = preg_replace('/[^a-zA-Z0-9]/', '', (string)($input['token'] ?? ''));
     if ($token === '') {

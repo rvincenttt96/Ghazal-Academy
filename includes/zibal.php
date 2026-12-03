@@ -520,6 +520,12 @@ function zibal_bookstore_ensure_schema(PDO $panel_pdo): void
             INDEX idx_book_user_id (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+    try {
+        $col = $panel_pdo->query("SHOW COLUMNS FROM zibal_bookstore_orders LIKE 'buy_total'")->fetch();
+        if (!$col) {
+            $panel_pdo->exec("ALTER TABLE zibal_bookstore_orders ADD COLUMN buy_total INT NOT NULL DEFAULT 0 AFTER sell_total");
+        }
+    } catch (Throwable $e) {}
 }
 
 /**

@@ -122,7 +122,22 @@
       '.gzg-bulk-st.err{background:rgba(239,68,68,0.2);color:#fca5a5;}' +
       '.gzg-prog-track{height:8px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;margin:10px 0 6px;}' +
       '.gzg-prog-fill{height:100%;width:0%;background:linear-gradient(90deg,#2563eb,#10b981);border-radius:999px;transition:width 260ms var(--gz-ease-out);}' +
-      '@media(prefers-reduced-motion:reduce){.gzg-btn,.gzg-paylink-inline,.gzg-pill,.gzg-modal,.gzg-modal-bg,.gzg-toast,.gzg-prog-fill{transition:none!important;}}';
+      '.gzg-bk-ov{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.085);border-radius:20px;padding:18px 20px;margin:16px 0 20px;direction:rtl;color:#f8fafc;transition:opacity 180ms var(--gz-ease-out),border-color 150ms ease;}' +
+      '.gzg-bk-ov:hover{border-color:rgba(255,255,255,0.14);}' +
+      '.gzg-bk-ov[data-loading="1"]{opacity:0.65;}' +
+      '.gzg-bk-ov-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;}' +
+      '.gzg-bk-ov-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}' +
+      '.gzg-bk-ov-title h3{margin:0;font-size:1rem;font-weight:800;letter-spacing:-0.01em;}' +
+      '.gzg-bk-ov-date{font-size:0.76rem;color:#94a3b8;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);padding:3px 10px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.gzg-bk-ov-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;}' +
+      '.gzg-bk-kpi{background:rgba(10,12,19,0.55);border:1px solid rgba(255,255,255,0.07);border-radius:14px;padding:14px 16px;transition:border-color 150ms ease,background-color 150ms ease;}' +
+      '.gzg-bk-kpi:hover{border-color:rgba(255,255,255,0.14);background:rgba(14,17,27,0.72);}' +
+      '.gzg-bk-kpi small{display:block;color:#94a3b8;font-size:0.78rem;margin-bottom:6px;}' +
+      '.gzg-bk-kpi-val{font-size:1.22rem;font-weight:800;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}' +
+      '.gzg-bk-kpi-sub{margin-top:4px;font-size:0.75rem;color:#64748b;font-variant-numeric:tabular-nums;}' +
+      '.gzg-bk-margin{font-size:0.74rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.34);color:#6ee7b7;}' +
+      '.gzg-bk-ov-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.06);font-size:0.77rem;color:#94a3b8;font-variant-numeric:tabular-nums;}' +
+      '@media(prefers-reduced-motion:reduce){.gzg-btn,.gzg-paylink-inline,.gzg-pill,.gzg-modal,.gzg-modal-bg,.gzg-toast,.gzg-prog-fill,.gzg-bk-ov,.gzg-bk-kpi{transition:none!important;}}';
     document.head.appendChild(st);
   }
 
@@ -920,6 +935,123 @@
     renderDynamicParts();
   }
 
+  var bkProfitTermId = '__init__';
+  var bkProfitLoadedAt = 0;
+  var bkProfitData = null;
+
+  function isOverviewVisible() {
+    if (activeGerman) return false;
+    if (document.documentElement.classList.contains('gz-books-open')) return false;
+    if (document.documentElement.classList.contains('gz-pay-open')) return false;
+    var h = String(location.hash || '').replace(/^#\/?/, '').split('?')[0].toLowerCase();
+    if (h === 'overview' || h === 'dashboard') return true;
+    if (h && h !== 'overview' && h !== 'dashboard') return false;
+    var btns = document.querySelectorAll('#root aside button');
+    for (var i = 0; i < btns.length; i++) {
+      var cls = btns[i].className || '';
+      if (cls.indexOf('from-red-600') !== -1 || cls.indexOf('to-rose-700') !== -1) {
+        var lbl = (btns[i].textContent || '').replace(/\s+/g, ' ').trim();
+        return lbl.indexOf('Overview') !== -1 || lbl.indexOf('نمای کلی') !== -1;
+      }
+    }
+    var main = document.querySelector('#root main');
+    return !!(main && (main.textContent || '').indexOf('داشبورد') !== -1);
+  }
+
+  function renderBookstoreProfitCard() {
+    var main = document.querySelector('#root main');
+    var existing = document.getElementById('gzgBookProfitCard');
+    if (!main || !isOverviewVisible()) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    var curTerm = getActiveEnglishTermId();
+    var now = Date.now();
+    var needFetch = (curTerm !== bkProfitTermId) || (now - bkProfitLoadedAt > 45000);
+    if (needFetch) {
+      bkProfitTermId = curTerm;
+      bkProfitLoadedAt = now;
+      if (existing) existing.setAttribute('data-loading', '1');
+      var q = curTerm && curTerm !== 'all' ? ('&termId=' + encodeURIComponent(curTerm)) : '';
+      api('/german-api.php?action=bookstore_profit' + q).then(function (res) {
+        bkProfitData = res;
+        renderBookstoreProfitCard();
+      }).catch(function () {
+        if (existing) existing.removeAttribute('data-loading');
+      });
+    }
+
+    if (!bkProfitData) return;
+    var d = bkProfitData;
+    var card = existing;
+    if (!card) {
+      card = document.createElement('section');
+      card.id = 'gzgBookProfitCard';
+      card.className = 'gzg-bk-ov';
+      var inner = main.firstElementChild;
+      if (inner && inner.children && inner.children.length >= 2) {
+        inner.insertBefore(card, inner.children[1]);
+      } else if (inner) {
+        inner.appendChild(card);
+      } else {
+        main.appendChild(card);
+      }
+    }
+    card.removeAttribute('data-loading');
+    var profitColor = Number(d.profit_total) >= 0 ? '#6ee7b7' : '#fca5a5';
+    var dateTxt = 'از ' + esc(d.date_from_jalali || '—') + ' تا ' + esc(d.date_to_jalali || 'تا امروز');
+    card.innerHTML =
+      '<div class="gzg-bk-ov-head">' +
+        '<div class="gzg-bk-ov-title">' +
+          '<h3>سود و فروش کتابفروشی — ' + esc(d.term_title || 'ترم جاری') + '</h3>' +
+          '<span class="gzg-bk-ov-date">' + dateTxt + '</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center;">' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBkRefreshBtn">بروزرسانی</button>' +
+          '<button type="button" class="gzg-btn gzg-btn-blue gzg-btn-sm" id="gzgBkGoBtn">مشاهده کتابفروشی</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="gzg-bk-ov-grid">' +
+        '<div class="gzg-bk-kpi">' +
+          '<small>کل فروش کتاب این ترم</small>' +
+          '<div class="gzg-bk-kpi-val" style="color:#f8fafc;">' + money(d.sell_total) + ' <span style="font-size:0.8rem;font-weight:600;color:#94a3b8;">تومان</span></div>' +
+          '<div class="gzg-bk-kpi-sub">' + (Number(d.orders_count) || 0) + ' سفارش تاییدشده • ' + (Number(d.books_count) || 0) + ' جلد کتاب</div>' +
+        '</div>' +
+        '<div class="gzg-bk-kpi">' +
+          '<small>قیمت خرید کتاب‌ها (بهای تمام‌شده)</small>' +
+          '<div class="gzg-bk-kpi-val" style="color:#fcd34d;">' + money(d.buy_total) + ' <span style="font-size:0.8rem;font-weight:600;color:#94a3b8;">تومان</span></div>' +
+          '<div class="gzg-bk-kpi-sub">بر اساس قیمت خرید قفل‌شده / جدول خرید</div>' +
+        '</div>' +
+        '<div class="gzg-bk-kpi">' +
+          '<small>سود خالص فروش کتاب</small>' +
+          '<div class="gzg-bk-kpi-val" style="color:' + profitColor + ';">' +
+            money(d.profit_total) + ' <span style="font-size:0.8rem;font-weight:600;color:#94a3b8;">تومان</span>' +
+            (Number(d.sell_total) > 0 ? ('<span class="gzg-bk-margin">+' + esc(String(d.margin_pct)) + '٪</span>') : '') +
+          '</div>' +
+          '<div class="gzg-bk-kpi-sub">فروش کتاب منهای قیمت خرید</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="gzg-bk-ov-foot">' +
+        '<span>هزینه پست دریافتی از زبان‌آموزان: <strong style="color:#cbd5e1;">' + money(d.postage_total) + ' تومان</strong> (جدا از سود کتاب)</span>' +
+        '<span>بازه تقویمی رسمی ترم</span>' +
+      '</div>';
+
+    var refBtn = card.querySelector('#gzgBkRefreshBtn');
+    if (refBtn) {
+      refBtn.addEventListener('click', function () {
+        bkProfitLoadedAt = 0;
+        renderBookstoreProfitCard();
+      });
+    }
+    var goBtn = card.querySelector('#gzgBkGoBtn');
+    if (goBtn) {
+      goBtn.addEventListener('click', function () {
+        location.hash = '#/bookstore';
+      });
+    }
+  }
+
   function sync() {
     injectStyles();
     injectGermanNav();
@@ -927,6 +1059,7 @@
       activeGerman = false;
     }
     refreshEnglishDebtorsAndInject();
+    renderBookstoreProfitCard();
   }
 
   function start() {

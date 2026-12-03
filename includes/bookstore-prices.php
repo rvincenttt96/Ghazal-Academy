@@ -456,6 +456,22 @@ function bookstore_selected_sell_total(array $titles): int
     return $sum;
 }
 
+function bookstore_selected_buy_total(array $titles): int
+{
+    $sum = 0;
+    foreach ($titles as $title) {
+        $t = (string)$title;
+        $row = bookstore_price_row($t);
+        if (!empty($row['inja_price']) && (int)$row['inja_price'] > 0) {
+            $sum += (int)$row['inja_price'];
+        } elseif (!empty($row['sell_price']) && (int)$row['sell_price'] > 0) {
+            $mult = bookstore_book_kind($t) === 'story' ? 3.0 : 1.35;
+            $sum += (int)round(((int)$row['sell_price']) / $mult);
+        }
+    }
+    return $sum;
+}
+
 function bookstore_apply_accounting(PDO $panel_pdo, array $student, string $book_name, int $sell_total): array
 {
     if ($sell_total <= 0) {

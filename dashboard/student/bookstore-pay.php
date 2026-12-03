@@ -78,6 +78,7 @@ if ($sell_total <= 0) {
     echo json_encode(['ok' => false, 'error' => 'قیمت کتاب‌های انتخاب‌شده هنوز در سیستم ثبت نشده است. لطفاً با دفتر تماس بگیرید.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
+$buy_total = (int)bookstore_selected_buy_total($selected);
 
 $postage_fee = ($deliveryCheck['type'] === 'post') ? bookstore_postage_fee() : 0;
 $grand_total = $sell_total + $postage_fee;
@@ -101,9 +102,9 @@ $pdo->prepare("
 $ins = $pdo->prepare("
     INSERT INTO zibal_bookstore_orders (
         order_id, user_id, student_code, package_code, books_json,
-        delivery_type, address, postal_code, sell_total, postage_fee,
+        delivery_type, address, postal_code, sell_total, buy_total, postage_fee,
         amount_toman, amount_rial, status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'initiated')
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'initiated')
 ");
 $ins->execute([
     $order_id,
@@ -115,6 +116,7 @@ $ins->execute([
     $deliveryCheck['address'],
     $deliveryCheck['postal_code'],
     $sell_total,
+    $buy_total,
     $postage_fee,
     $grand_total,
     $amount_rial,

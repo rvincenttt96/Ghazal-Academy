@@ -346,6 +346,44 @@ try {
         exit;
     }
 
+    if ($action === 'bookstore_profit') {
+        $termId = trim((string)($_GET['termId'] ?? ''));
+        $payload = json_encode([
+            'action' => 'bookstore_profit',
+            'term_id' => $termId,
+        ], JSON_UNESCAPED_UNICODE);
+
+        $ch = curl_init('https://panel.ghazalify.com/api-paylink.php');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_RESOLVE => ['panel.ghazalify.com:443:195.28.169.44'],
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Accept: application/json',
+                'X-Ghazal-Paylink: ' . ga_paylink_secret(),
+            ],
+        ]);
+        $raw = curl_exec($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+
+        if ($raw === false) {
+            throw new RuntimeException('خطا در اتصال به سرور کتابفروشی: ' . $err);
+        }
+        $dec = json_decode((string)$raw, true);
+        if (!is_array($dec) || empty($dec['ok'])) {
+            throw new RuntimeException((string)($dec['error'] ?? ('خطای محاسبه سود کتابفروشی (HTTP ' . $http . ')')));
+        }
+        echo json_encode($dec, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'send_paylink_sms' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $in = ga_json_input();
         $payload = json_encode([
