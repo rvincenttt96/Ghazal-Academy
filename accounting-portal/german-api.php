@@ -1,0 +1,402 @@
+<?php
+/**
+ * German Department Accounting + 20-Minute Zibal Payment Link API
+ * Hosted on acccounting.ghazalify.com/german-api.php
+ * Uses dedicated tables (german_students, german_receipts, german_salaries) in ghazali1_Acc
+ * so existing English students/salaries are 100% untouched!
+ */
+
+date_default_timezone_set('Asia/Tehran');
+if (is_file(__DIR__ . '/api/config.php')) {
+    require_once __DIR__ . '/api/config.php';
+} else {
+    require_once __DIR__ . '/config.php';
+}
+
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+$user = $_SESSION['user'] ?? null;
+if (!is_array($user) || empty($user['username'])) {
+    http_response_code(401);
+    echo json_encode(['ok' => false, 'error' => 'ابتدا وارد پنل حسابداری شوید.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$pdo = getDbConnection();
+
+function ga_ensure_schema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS german_students (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            termId VARCHAR(64) NOT NULL DEFAULT '',
+            firstName VARCHAR(100) NOT NULL,
+            lastName VARCHAR(100) NOT NULL DEFAULT '',
+            phone VARCHAR(50) NULL DEFAULT '',
+            level VARCHAR(100) NOT NULL DEFAULT '',
+            classType VARCHAR(50) NOT NULL DEFAULT 'حضوری',
+            teacherName VARCHAR(150) NOT NULL DEFAULT '',
+            manualTerm VARCHAR(120) NOT NULL DEFAULT '',
+            sessionsCount INT NOT NULL DEFAULT 0,
+            totalPayable INT NOT NULL DEFAULT 0,
+            amountPaid INT NOT NULL DEFAULT 0,
+            debt INT NOT NULL DEFAULT 0,
+            status ENUM('paid','unpaid','pending') NOT NULL DEFAULT 'unpaid',
+            note VARCHAR(255) NULL DEFAULT NULL,
+            createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_german_status (status),
+            INDEX idx_german_term_id (termId),
+            INDEX idx_german_term (manualTerm)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    try {
+        if (!$pdo->query("SHOW COLUMNS FROM german_students LIKE 'termId'")->fetch()) {
+            $pdo->exec("ALTER TABLE german_students ADD COLUMN termId VARCHAR(64) NOT NULL DEFAULT '' AFTER id");
+        }
+    } catch (Throwable $e) {}
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS german_receipts (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            studentId INT NOT NULL,
+            paidAmount INT NOT NULL,
+            date VARCHAR(50) NOT NULL,
+            note VARCHAR(190) NULL DEFAULT NULL,
+            createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_gr_stu (studentId)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS german_salaries (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            termId VARCHAR(64) NOT NULL DEFAULT '',
+            teacherName VARCHAR(150) NOT NULL,
+            manualTerm VARCHAR(120) NOT NULL DEFAULT '',
+            role VARCHAR(100) NOT NULL DEFAULT 'استاد آلمانی',
+            sessionsCount INT NOT NULL DEFAULT 0,
+            ratePerSession INT NOT NULL DEFAULT 0,
+            amount INT NOT NULL DEFAULT 0,
+            status ENUM('paid','unpaid') NOT NULL DEFAULT 'unpaid',
+            note VARCHAR(255) NULL DEFAULT NULL,
+            createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_gs_status (status),
+            INDEX idx_gs_term_id (termId)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    try {
+        if (!$pdo->query("SHOW COLUMNS FROM german_salaries LIKE 'termId'")->fetch()) {
+            $pdo->exec("ALTER TABLE german_salaries ADD COLUMN termId VARCHAR(64) NOT NULL DEFAULT '' AFTER id");
+        }
+    } catch (Throwable $e) {}
+}
+
+function ga_status(int $total, int $paid): string
+{
+    if ($total <= 0 && $paid <= 0) return 'pending';
+    return ($total - $paid) <= 0 ? 'paid' : 'unpaid';
+}
+
+function ga_paylink_secret(): string
+{
+    return hash('sha256', 'ghazal-paylink-v1|6b0d860c641eb671faa43ce0');
+}
+
+function ga_json_input(): array
+{
+    $raw = file_get_contents('php://input');
+    $dec = json_decode((string)$raw, true);
+    return is_array($dec) ? $dec : ($_POST ?: []);
+}
+
+ga_ensure_schema($pdo);
+
+$action = trim((string)($_GET['action'] ?? ''));
+
+try {
+    if ($action === 'students') {
+        $q = trim((string)($_GET['q'] ?? ''));
+        $termId = trim((string)($_GET['termId'] ?? ''));
+        $where = [];
+        $params = [];
+        if ($termId !== '' && $termId !== 'all') {
+            $where[] = 'termId = ?';
+            $params[] = $termId;
+        }
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $where[] = '(firstName LIKE ? OR lastName LIKE ? OR phone LIKE ? OR teacherName LIKE ? OR manualTerm LIKE ? OR level LIKE ?)';
+            array_push($params, $like, $like, $like, $like, $like, $like);
+        }
+        $sql = 'SELECT * FROM german_students' . ($where ? (' WHERE ' . implode(' AND ', $where)) : '') . ' ORDER BY id DESC';
+        $st = $pdo->prepare($sql);
+        $st->execute($params);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        $summary = ['count' => count($rows), 'totalPayable' => 0, 'amountPaid' => 0, 'debt' => 0, 'paidCount' => 0, 'unpaidCount' => 0];
+        foreach ($rows as $r) {
+            $summary['totalPayable'] += (int)$r['totalPayable'];
+            $summary['amountPaid'] += (int)$r['amountPaid'];
+            $summary['debt'] += max(0, (int)$r['debt']);
+            if ($r['status'] === 'paid') $summary['paidCount']++;
+            elseif ($r['status'] === 'unpaid') $summary['unpaidCount']++;
+        }
+        echo json_encode(['ok' => true, 'students' => $rows, 'summary' => $summary], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'create_student' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $first = trim((string)($in['firstName'] ?? ''));
+        $last = trim((string)($in['lastName'] ?? ''));
+        if ($first === '') throw new RuntimeException('نام دانش‌آموز الزامی است.');
+        $termId = trim((string)($in['termId'] ?? ''));
+        $phone = trim((string)($in['phone'] ?? ''));
+        $level = trim((string)($in['level'] ?? ''));
+        $classType = trim((string)($in['classType'] ?? 'حضوری'));
+        $teacher = trim((string)($in['teacherName'] ?? ''));
+        $term = trim((string)($in['manualTerm'] ?? ''));
+        if ($term === '' && $termId !== '') {
+            $tst = $pdo->prepare("SELECT name FROM terms WHERE id = ? LIMIT 1");
+            $tst->execute([$termId]);
+            $term = (string)($tst->fetchColumn() ?: '');
+        }
+        $sessions = max(0, (int)($in['sessionsCount'] ?? 0));
+        $total = max(0, (int)($in['totalPayable'] ?? 0));
+        $paid = max(0, (int)($in['amountPaid'] ?? 0));
+        $debt = max(0, $total - $paid);
+        $status = ga_status($total, $paid);
+        $note = trim((string)($in['note'] ?? ''));
+
+        $st = $pdo->prepare("
+            INSERT INTO german_students (termId, firstName, lastName, phone, level, classType, teacherName, manualTerm, sessionsCount, totalPayable, amountPaid, debt, status, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $st->execute([$termId, $first, $last, $phone, $level, $classType, $teacher, $term, $sessions, $total, $paid, $debt, $status, $note]);
+        $id = (int)$pdo->lastInsertId();
+        if ($paid > 0) {
+            $pdo->prepare("INSERT INTO german_receipts (studentId, paidAmount, date, note) VALUES (?, ?, ?, ?)")
+                ->execute([$id, $paid, date('Y-m-d'), 'پرداخت اولیه ثبت‌نام آلمانی']);
+        }
+        echo json_encode(['ok' => true, 'id' => $id], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'add_sessions' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $id = (int)($in['id'] ?? 0);
+        $delta = (int)($in['delta'] ?? 1);
+        $extraFee = max(0, (int)($in['extraFee'] ?? 0));
+        if ($id <= 0 || $delta === 0) throw new RuntimeException('اطلاعات نامعتبر است.');
+
+        $st = $pdo->prepare("SELECT * FROM german_students WHERE id = ? LIMIT 1");
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) throw new RuntimeException('دانش‌آموز یافت نشد.');
+
+        $newSessions = max(0, (int)$row['sessionsCount'] + $delta);
+        $newTotal = (int)$row['totalPayable'] + $extraFee;
+        $paid = (int)$row['amountPaid'];
+        $newDebt = max(0, $newTotal - $paid);
+        $newStatus = ga_status($newTotal, $paid);
+
+        $pdo->prepare("UPDATE german_students SET sessionsCount = ?, totalPayable = ?, debt = ?, status = ? WHERE id = ?")
+            ->execute([$newSessions, $newTotal, $newDebt, $newStatus, $id]);
+
+        echo json_encode(['ok' => true, 'sessionsCount' => $newSessions, 'totalPayable' => $newTotal, 'debt' => $newDebt, 'status' => $newStatus], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'add_payment' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $id = (int)($in['id'] ?? 0);
+        $amount = max(0, (int)($in['amount'] ?? 0));
+        $note = trim((string)($in['note'] ?? 'پرداخت دستی آلمانی'));
+        if ($id <= 0 || $amount <= 0) throw new RuntimeException('مبلغ پرداخت معتبر نیست.');
+
+        $st = $pdo->prepare("SELECT * FROM german_students WHERE id = ? LIMIT 1");
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) throw new RuntimeException('دانش‌آموز یافت نشد.');
+
+        $total = (int)$row['totalPayable'];
+        $newPaid = (int)$row['amountPaid'] + $amount;
+        $newDebt = max(0, $total - $newPaid);
+        $newStatus = ga_status($total, $newPaid);
+
+        $pdo->prepare("UPDATE german_students SET amountPaid = ?, debt = ?, status = ? WHERE id = ?")
+            ->execute([$newPaid, $newDebt, $newStatus, $id]);
+        $pdo->prepare("INSERT INTO german_receipts (studentId, paidAmount, date, note) VALUES (?, ?, ?, ?)")
+            ->execute([$id, $amount, date('Y-m-d'), mb_substr($note, 0, 190, 'UTF-8')]);
+
+        echo json_encode(['ok' => true, 'amountPaid' => $newPaid, 'debt' => $newDebt, 'status' => $newStatus], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'delete_student' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $id = (int)($in['id'] ?? 0);
+        if ($id <= 0) throw new RuntimeException('شناسه نامعتبر است.');
+        $pdo->prepare("DELETE FROM german_students WHERE id = ?")->execute([$id]);
+        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'salaries') {
+        $termId = trim((string)($_GET['termId'] ?? ''));
+        if ($termId !== '' && $termId !== 'all') {
+            $st = $pdo->prepare("SELECT * FROM german_salaries WHERE termId = ? ORDER BY id DESC");
+            $st->execute([$termId]);
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        } else {
+            $rows = $pdo->query("SELECT * FROM german_salaries ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+        }
+        $summary = ['count' => count($rows), 'total' => 0, 'paid' => 0, 'unpaid' => 0];
+        foreach ($rows as $r) {
+            $amt = (int)$r['amount'];
+            $summary['total'] += $amt;
+            if ($r['status'] === 'paid') $summary['paid'] += $amt;
+            else $summary['unpaid'] += $amt;
+        }
+        echo json_encode(['ok' => true, 'salaries' => $rows, 'summary' => $summary], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'create_salary' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $teacher = trim((string)($in['teacherName'] ?? ''));
+        if ($teacher === '') throw new RuntimeException('نام استاد الزامی است.');
+        $termId = trim((string)($in['termId'] ?? ''));
+        $term = trim((string)($in['manualTerm'] ?? ''));
+        if ($term === '' && $termId !== '') {
+            $tst = $pdo->prepare("SELECT name FROM terms WHERE id = ? LIMIT 1");
+            $tst->execute([$termId]);
+            $term = (string)($tst->fetchColumn() ?: '');
+        }
+        $role = trim((string)($in['role'] ?? 'استاد آلمانی'));
+        $sessions = max(0, (int)($in['sessionsCount'] ?? 0));
+        $rate = max(0, (int)($in['ratePerSession'] ?? 0));
+        $amount = max(0, (int)($in['amount'] ?? 0));
+        if ($amount <= 0 && $sessions > 0 && $rate > 0) {
+            $amount = $sessions * $rate;
+        }
+        $status = (($in['status'] ?? '') === 'paid') ? 'paid' : 'unpaid';
+        $note = trim((string)($in['note'] ?? ''));
+
+        $pdo->prepare("
+            INSERT INTO german_salaries (termId, teacherName, manualTerm, role, sessionsCount, ratePerSession, amount, status, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ")->execute([$termId, $teacher, $term, $role, $sessions, $rate, $amount, $status, $note]);
+
+        echo json_encode(['ok' => true, 'id' => (int)$pdo->lastInsertId()], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'toggle_salary' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $id = (int)($in['id'] ?? 0);
+        if ($id <= 0) throw new RuntimeException('شناسه نامعتبر است.');
+        $st = $pdo->prepare("SELECT status FROM german_salaries WHERE id = ? LIMIT 1");
+        $st->execute([$id]);
+        $cur = $st->fetchColumn();
+        if (!$cur) throw new RuntimeException('رکورد حقوق یافت نشد.');
+        $next = ($cur === 'paid') ? 'unpaid' : 'paid';
+        $pdo->prepare("UPDATE german_salaries SET status = ? WHERE id = ?")->execute([$next, $id]);
+        echo json_encode(['ok' => true, 'status' => $next], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'delete_salary' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $id = (int)($in['id'] ?? 0);
+        if ($id <= 0) throw new RuntimeException('شناسه نامعتبر است.');
+        $pdo->prepare("DELETE FROM german_salaries WHERE id = ?")->execute([$id]);
+        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'english_debtors') {
+        $termId = trim((string)($_GET['termId'] ?? ''));
+        if ($termId !== '') {
+            $st = $pdo->prepare("SELECT id, firstName, lastName, phone, debt, status, termId, studentCode FROM students WHERE termId = ? AND status = 'unpaid' AND debt > 0 ORDER BY id DESC");
+            $st->execute([$termId]);
+        } else {
+            $st = $pdo->query("
+                SELECT s.id, s.firstName, s.lastName, s.phone, s.debt, s.status, s.termId, s.studentCode
+                FROM students s
+                LEFT JOIN terms t ON t.id = s.termId
+                WHERE s.status = 'unpaid' AND s.debt > 0 AND (t.status = 'active' OR t.id IS NULL)
+                ORDER BY s.id DESC
+            ");
+        }
+        echo json_encode(['ok' => true, 'debtors' => $st->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'create_paylink' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $dept = (($in['department'] ?? '') === 'german') ? 'german' : 'english';
+        $student_id = (int)($in['student_id'] ?? 0);
+        $amount = max(0, (int)($in['amount'] ?? 0));
+        $ttl = (int)($in['ttl_minutes'] ?? 20);
+        if ($ttl <= 0) $ttl = 20;
+
+        $payload = json_encode([
+            'department' => $dept,
+            'student_id' => $student_id,
+            'amount' => $amount,
+            'ttl_minutes' => $ttl,
+            'created_by' => (string)($user['username'] ?? 'accounting'),
+        ], JSON_UNESCAPED_UNICODE);
+
+        $ch = curl_init('https://panel.ghazalify.com/api-paylink.php');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_RESOLVE => ['panel.ghazalify.com:443:195.28.169.44'],
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Accept: application/json',
+                'X-Ghazal-Paylink: ' . ga_paylink_secret(),
+            ],
+        ]);
+        $raw = curl_exec($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $cerr = curl_error($ch);
+        curl_close($ch);
+
+        if ($raw === false || $cerr !== '') {
+            throw new RuntimeException('خطا در ارتباط با سرور لینک پرداخت: ' . $cerr);
+        }
+        $dec = json_decode((string)$raw, true);
+        if (!is_array($dec) || empty($dec['ok'])) {
+            throw new RuntimeException((string)($dec['error'] ?? ('خطای ساخت لینک (HTTP ' . $http . ')')));
+        }
+        echo json_encode($dec, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'unknown_action'], JSON_UNESCAPED_UNICODE);
+} catch (Throwable $e) {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+}

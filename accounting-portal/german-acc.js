@@ -1,0 +1,633 @@
+(function () {
+  var origFetch = window.fetch;
+  var activeGerman = false;
+  var root = null;
+  var modalWrap = null;
+  var toastEl = null;
+  var toastTimer = 0;
+  var gStudents = [];
+  var gSummary = { count: 0, totalPayable: 0, amountPaid: 0, debt: 0, paidCount: 0, unpaidCount: 0 };
+  var gTerms = [];
+  var gTermId = '';
+  var enDebtors = [];
+  var enDebtorsLoadedAt = 0;
+
+  var NAV_BASE = 'w-full flex items-center gap-4 px-5 py-3.5 rounded-2xl transition-all duration-200 cursor-pointer';
+  var NAV_ON = NAV_BASE + ' bg-gradient-to-r from-red-600 to-rose-700 text-white font-medium shadow-[0_0_20px_rgba(220,38,38,0.4)] border border-red-400/30';
+  var NAV_OFF = NAV_BASE + ' text-slate-400 hover:text-red-300 hover:bg-red-950/20 border border-transparent';
+  var ICON_GERMAN_REG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function money(n) {
+    return (Number(n) || 0).toLocaleString('en-US');
+  }
+
+  function api(url, opt) {
+    opt = opt || {};
+    opt.credentials = 'same-origin';
+    opt.headers = Object.assign({ Accept: 'application/json' }, opt.headers || {});
+    return origFetch(url, opt).then(function (res) {
+      return res.json().then(function (json) {
+        if (!res.ok || !json || json.ok === false) {
+          throw new Error((json && (json.error || json.message)) || ('HTTP ' + res.status));
+        }
+        return json;
+      });
+    });
+  }
+
+  function injectStyles() {
+    if (document.getElementById('gz-german-style')) return;
+    var st = document.createElement('style');
+    st.id = 'gz-german-style';
+    st.textContent =
+      ':root{--gz-ease-out:cubic-bezier(0.23,1,0.32,1);--gz-ease-in-out:cubic-bezier(0.77,0,0.175,1);}' +
+      'html.gz-german-open #root main > :not(#gz-german-root){display:none!important;}' +
+      '#gz-german-root{width:100%;padding:24px 22px 48px;color:#f8fafc;direction:rtl;max-width:1360px;margin:0 auto;}' +
+      '.gzg-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:22px;}' +
+      '.gzg-head h2{margin:0;font-size:1.38rem;font-weight:800;letter-spacing:-0.01em;}' +
+      '.gzg-head p{margin:4px 0 0;color:#94a3b8;font-size:0.86rem;}' +
+      '.gzg-head-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}' +
+      '.gzg-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:20px;}' +
+      '.gzg-stat{background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:15px 18px;transition:border-color 150ms ease,background-color 150ms ease;}' +
+      '.gzg-stat:hover{border-color:rgba(255,255,255,0.15);background:rgba(255,255,255,0.05);}' +
+      '.gzg-stat small{display:block;color:#94a3b8;font-size:0.78rem;margin-bottom:6px;}' +
+      '.gzg-stat strong{font-size:1.18rem;font-weight:800;font-variant-numeric:tabular-nums;}' +
+      '.gzg-card{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:18px;padding:18px;margin-bottom:18px;overflow:visible;}' +
+      '.gzg-card-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;}' +
+      '.gzg-search{background:rgba(15,17,26,0.9);border:1px solid rgba(255,255,255,0.12);color:#fff;border-radius:11px;padding:8px 13px;font-size:0.86rem;min-width:240px;transition:border-color 150ms ease;}' +
+      '.gzg-search:focus{outline:none;border-color:rgba(225,29,72,0.7);}' +
+      '.gzg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;}' +
+      '.gzg-field{min-width:0;position:relative;}' +
+      '.gzg-field label{display:block;font-size:0.78rem;color:#cbd5e1;margin-bottom:5px;}' +
+      '.gzg-field input,.gzg-field select{width:100%;background:#0c0d14;border:1px solid rgba(255,255,255,0.13);color:#fff;border-radius:10px;padding:9px 11px;font-size:0.87rem;font-variant-numeric:tabular-nums;transition:border-color 150ms ease;}' +
+      '.gzg-field input:focus,.gzg-field select:focus{outline:none;border-color:#e11d48;}' +
+      '#gz-german-root .gz-term-wrap{width:100%;max-width:100%;position:relative;}' +
+      '#gz-german-root .gz-term-trigger{width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;justify-content:space-between;padding:8px 12px!important;height:40px!important;}' +
+      '#gz-german-root .gzg-head .gz-term-wrap{width:auto;min-width:230px;}' +
+      '#gz-german-root .gz-term-menu{z-index:9999!important;right:0;left:auto;min-width:240px;}' +
+      '.gzg-btn{border:none;border-radius:10px;padding:9px 15px;font-size:0.84rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:transform 160ms var(--gz-ease-out),background-color 150ms ease,opacity 150ms ease,border-color 150ms ease;}' +
+      '.gzg-btn:hover{opacity:0.93;}' +
+      '.gzg-btn:active,.gzg-paylink-inline:active,.gzg-pill:active{transform:scale(0.97)!important;}' +
+      '.gzg-btn-primary{background:linear-gradient(135deg,#dc2626,#e11d48);color:#fff;box-shadow:0 6px 20px rgba(225,29,72,0.28);}' +
+      '.gzg-btn-blue{background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;}' +
+      '.gzg-btn-green{background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.42);color:#6ee7b7;}' +
+      '.gzg-btn-ghost{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#e2e8f0;}' +
+      '.gzg-btn-danger{background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.32);color:#fca5a5;}' +
+      '.gzg-btn-sm{padding:5px 10px;font-size:0.76rem;border-radius:8px;}' +
+      '.gzg-table-wrap{overflow-x:auto;}' +
+      '.gzg-table{width:100%;border-collapse:collapse;font-size:0.86rem;font-variant-numeric:tabular-nums;}' +
+      '.gzg-table th,.gzg-table td{padding:11px 10px;border-bottom:1px solid rgba(255,255,255,0.06);text-align:right;white-space:nowrap;}' +
+      '.gzg-table th{color:#94a3b8;font-weight:600;font-size:0.8rem;}' +
+      '.gzg-table tbody tr{transition:background-color 140ms ease;}' +
+      '.gzg-table tbody tr:hover{background:rgba(255,255,255,0.03);}' +
+      '.gzg-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:0.76rem;font-weight:700;}' +
+      '.gzg-chip.paid{background:rgba(16,185,129,0.16);color:#6ee7b7;border:1px solid rgba(16,185,129,0.32);}' +
+      '.gzg-chip.unpaid{background:rgba(245,158,11,0.16);color:#fcd34d;border:1px solid rgba(245,158,11,0.32);}' +
+      '.gzg-chip.pending{background:rgba(148,163,184,0.16);color:#cbd5e1;border:1px solid rgba(148,163,184,0.28);}' +
+      '.gzg-paylink-inline{background:linear-gradient(135deg,#2563eb,#4f46e5)!important;color:#fff!important;border:none!important;border-radius:8px!important;padding:4px 10px!important;font-size:0.75rem!important;font-weight:700!important;cursor:pointer!important;margin-right:6px!important;transition:transform 160ms var(--gz-ease-out),opacity 150ms ease!important;}' +
+      /* Interruptible CSS-transition modal (emil-design-eng: scale 0.95 -> 1, ease-out 200ms) */
+      '.gzg-modal-bg{position:fixed;inset:0;background:rgba(5,6,10,0.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;opacity:0;transition:opacity 200ms var(--gz-ease-out);}' +
+      '.gzg-modal-bg[data-open="1"]{opacity:1;}' +
+      '.gzg-modal{width:100%;max-width:520px;background:#11131c;border:1px solid rgba(255,255,255,0.13);border-radius:20px;padding:22px;color:#fff;box-shadow:0 24px 64px rgba(0,0,0,0.65);transform:scale(0.95);opacity:0;transition:transform 200ms var(--gz-ease-out),opacity 200ms var(--gz-ease-out);}' +
+      '.gzg-modal.is-wide{max-width:740px;}' +
+      '.gzg-modal-bg[data-open="1"] .gzg-modal{transform:scale(1);opacity:1;}' +
+      '.gzg-modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}' +
+      '.gzg-modal-head h3{margin:0;font-size:1.08rem;font-weight:800;}' +
+      '.gzg-pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}' +
+      '.gzg-pill{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;border-radius:999px;padding:6px 14px;font-size:0.82rem;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums;transition:transform 150ms var(--gz-ease-out),background-color 140ms ease,border-color 140ms ease;}' +
+      '.gzg-pill.is-on{background:rgba(225,29,72,0.22);border-color:#e11d48;color:#fff;}' +
+      /* Sonner-style interruptible bottom toast */
+      '.gzg-toast{position:fixed;bottom:22px;left:22px;z-index:100000;min-width:260px;max-width:400px;background:#151823;border:1px solid rgba(255,255,255,0.14);border-radius:14px;padding:12px 16px;color:#f8fafc;font-size:0.87rem;font-weight:600;box-shadow:0 16px 40px rgba(0,0,0,0.55);direction:rtl;transform:translateY(140%);opacity:0;pointer-events:none;transition:transform 360ms var(--gz-ease-out),opacity 260ms ease;}' +
+      '.gzg-toast[data-show="1"]{transform:translateY(0);opacity:1;pointer-events:auto;}' +
+      '.gzg-toast.is-ok{border-color:rgba(16,185,129,0.5);color:#6ee7b7;}' +
+      '.gzg-toast.is-err{border-color:rgba(239,68,68,0.5);color:#fca5a5;}' +
+      '@media(prefers-reduced-motion:reduce){.gzg-btn,.gzg-paylink-inline,.gzg-pill,.gzg-modal,.gzg-modal-bg,.gzg-toast{transition:none!important;}}';
+    document.head.appendChild(st);
+  }
+
+  function showToast(kind, text) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'gzg-toast';
+      document.body.appendChild(toastEl);
+    }
+    toastEl.className = 'gzg-toast ' + (kind === 'err' ? 'is-err' : 'is-ok');
+    toastEl.textContent = (kind === 'err' ? '✕ ' : '✓ ') + text;
+    window.clearTimeout(toastTimer);
+    window.requestAnimationFrame(function () {
+      toastEl.setAttribute('data-show', '1');
+    });
+    toastTimer = window.setTimeout(function () {
+      toastEl.setAttribute('data-show', '0');
+    }, 3200);
+  }
+
+  function closeModal() {
+    if (!modalWrap) return;
+    var ref = modalWrap;
+    modalWrap = null;
+    ref.setAttribute('data-open', '0');
+    window.setTimeout(function () {
+      if (ref.parentNode) ref.parentNode.removeChild(ref);
+    }, 210);
+  }
+
+  function openModal(html, wide, onMount) {
+    closeModal();
+    var wrap = document.createElement('div');
+    wrap.className = 'gzg-modal-bg';
+    wrap.innerHTML = '<div class="gzg-modal' + (wide ? ' is-wide' : '') + '">' + html + '</div>';
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap || (e.target.closest && e.target.closest('[data-close-modal]'))) {
+        closeModal();
+      }
+    });
+    document.body.appendChild(wrap);
+    modalWrap = wrap;
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        wrap.setAttribute('data-open', '1');
+      });
+    });
+    if (onMount) onMount(wrap);
+  }
+
+  function ensureRoot() {
+    var host = document.querySelector('#root main') || document.getElementById('root') || document.body;
+    if (!root || !document.documentElement.contains(root)) {
+      root = document.getElementById('gz-german-root') || document.createElement('div');
+      root.id = 'gz-german-root';
+      root.hidden = true;
+    }
+    if (root.parentNode !== host) host.appendChild(root);
+    return root;
+  }
+
+  function showGerman(on) {
+    var want = !!on;
+    if (want && activeGerman && document.documentElement.classList.contains('gz-german-open')) {
+      return;
+    }
+    activeGerman = want;
+    var el = ensureRoot();
+    if (activeGerman) {
+      document.documentElement.classList.remove('gz-pay-open', 'gz-books-open');
+      ['gz-pay', 'gz-books'].forEach(function (id) {
+        var x = document.getElementById(id);
+        if (x) { x.hidden = true; x.style.setProperty('display', 'none', 'important'); }
+      });
+      el.hidden = false;
+      el.style.setProperty('display', 'block', 'important');
+      document.documentElement.classList.add('gz-german-open');
+      var navBtn = document.getElementById('gz-german-reg-nav');
+      if (navBtn) navBtn.className = NAV_ON + ' gz-nav-active gz-nav-item';
+      try {
+        sessionStorage.setItem('gz-acc-section', 'german_registration');
+        localStorage.setItem('gz-acc-section', 'german_registration');
+        var nextHash = '#/german_registration' + (gTermId && gTermId !== 'all' ? ('?term=' + encodeURIComponent(gTermId)) : '');
+        if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
+      } catch (e) {}
+      loadGermanTermsThenStudents();
+      render();
+    } else {
+      el.hidden = true;
+      el.style.setProperty('display', 'none', 'important');
+      document.documentElement.classList.remove('gz-german-open');
+      var navBtn2 = document.getElementById('gz-german-reg-nav');
+      if (navBtn2) navBtn2.className = NAV_OFF + ' gz-nav-item';
+    }
+  }
+
+  function injectGermanNav() {
+    var nav = document.querySelector('#root aside nav');
+    if (!nav) return;
+    if (document.getElementById('gz-german-reg-nav') && nav.contains(document.getElementById('gz-german-reg-nav'))) {
+      return;
+    }
+    var regBtn = nav.querySelector('button[data-gz-nav="registration"]');
+    var btn = document.getElementById('gz-german-reg-nav') || document.createElement('button');
+    btn.id = 'gz-german-reg-nav';
+    btn.type = 'button';
+    btn.setAttribute('data-gz-nav', 'german_registration');
+    btn.className = activeGerman ? NAV_ON : NAV_OFF;
+    btn.innerHTML = ICON_GERMAN_REG + '<span class="text-sm text-right flex-1 font-medium">German Registration</span>';
+    if (!btn._bound) {
+      btn._bound = true;
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        showGerman(true);
+      });
+    }
+    if (regBtn && regBtn.parentNode === nav) nav.insertBefore(btn, regBtn.nextSibling);
+    else nav.appendChild(btn);
+  }
+
+  function loadGermanTermsThenStudents() {
+    var fetchTerms = gTerms.length ? Promise.resolve(gTerms) : origFetch('/api/terms', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        gTerms = Array.isArray(list) ? list : [];
+        if (!gTermId && gTerms.length) {
+          var saved = '';
+          try { saved = sessionStorage.getItem('gz-acc-term') || localStorage.getItem('gz-acc-term') || ''; } catch (e) {}
+          var teach = gTerms.find(function (t) { return t.isTeaching; });
+          var hasSaved = saved && gTerms.some(function (t) { return String(t.id) === String(saved); });
+          gTermId = hasSaved ? String(saved) : (teach ? String(teach.id) : String(gTerms[0].id));
+        }
+        return gTerms;
+      }).catch(function () { return []; });
+    fetchTerms.then(loadGermanStudents);
+  }
+
+  function loadGermanStudents() {
+    var qs = gTermId ? ('&termId=' + encodeURIComponent(gTermId)) : '';
+    api('/german-api.php?action=students' + qs).then(function (d) {
+      gStudents = d.students || [];
+      gSummary = d.summary || gSummary;
+      render();
+    }).catch(function (e) {
+      showToast('err', e.message);
+    });
+  }
+
+  function termOptsHtml(includeAll) {
+    var html = includeAll ? '<option value="all"' + (gTermId === 'all' ? ' selected' : '') + '>همه ترم‌ها</option>' : '';
+    gTerms.forEach(function (t) {
+      var sel = String(t.id) === String(gTermId) ? ' selected' : '';
+      html += '<option value="' + esc(t.id) + '"' + sel + '>' + esc(t.name || '') + '</option>';
+    });
+    return html;
+  }
+
+  function openNewStudentModal() {
+    var html =
+      '<div class="gzg-modal-head">' +
+        '<h3>ثبت‌نام جدید زبان آلمانی</h3>' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
+      '</div>' +
+      '<form id="gzgModalStuForm" class="gzg-grid">' +
+        '<div class="gzg-field"><label>نام *</label><input name="firstName" required placeholder="نام"></div>' +
+        '<div class="gzg-field"><label>نام خانوادگی</label><input name="lastName" placeholder="نام خانوادگی"></div>' +
+        '<div class="gzg-field"><label>شماره موبایل</label><input name="phone" dir="ltr" placeholder="09..."></div>' +
+        '<div class="gzg-field"><label>سطح (مثلاً A1.1)</label><input name="level" placeholder="A1.1"></div>' +
+        '<div class="gzg-field"><label>نوع کلاس</label><select name="classType"><option value="حضوری">حضوری</option><option value="آنلاین">آنلاین</option><option value="خصوصی">خصوصی</option></select></div>' +
+        '<div class="gzg-field"><label>نام معلم (دستی) *</label><input name="teacherName" required placeholder="نام استاد آلمانی"></div>' +
+        '<div class="gzg-field"><label>ترم تقویمی *</label><select name="termId" required>' + termOptsHtml(false) + '</select></div>' +
+        '<div class="gzg-field"><label>توضیح ترم (اختیاری)</label><input name="manualTerm" placeholder="خالی = نام ترم"></div>' +
+        '<div class="gzg-field"><label>تعداد جلسات</label><input name="sessionsCount" type="number" min="0" value="10"></div>' +
+        '<div class="gzg-field"><label>جمع شهریه (تومان)</label><input name="totalPayable" type="number" min="0" value="0"></div>' +
+        '<div class="gzg-field"><label>پرداختی اولیه (تومان)</label><input name="amountPaid" type="number" min="0" value="0"></div>' +
+        '<div class="gzg-field"><label>توضیحات</label><input name="note" placeholder="اختیاری"></div>' +
+        '<div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost" data-close-modal="1">انصراف</button>' +
+          '<button type="submit" class="gzg-btn gzg-btn-primary">ذخیره ثبت‌نام آلمانی</button>' +
+        '</div>' +
+      '</form>';
+    openModal(html, true, function (wrap) {
+      var form = wrap.querySelector('#gzgModalStuForm');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var fd = new FormData(form);
+        var payload = {};
+        fd.forEach(function (v, k) { payload[k] = v; });
+        api('/german-api.php?action=create_student', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(function () {
+          closeModal();
+          showToast('ok', 'دانش‌آموز آلمانی با موفقیت ثبت شد.');
+          loadGermanStudents();
+        }).catch(function (err) {
+          showToast('err', err.message);
+        });
+      });
+    });
+  }
+
+  function openAddSessionsModal(student) {
+    var html =
+      '<div class="gzg-modal-head">' +
+        '<h3>افزودن جلسه — ' + esc(student.firstName + ' ' + student.lastName) + '</h3>' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
+      '</div>' +
+      '<p style="margin:0 0 12px;color:#94a3b8;font-size:0.86rem;">تعداد جلسات فعلی: <strong style="color:#fff;">' + (Number(student.sessionsCount) || 0) + ' جلسه</strong></p>' +
+      '<div class="gzg-pills">' +
+        '<button type="button" class="gzg-pill is-on" data-delta="1">+۱ جلسه</button>' +
+        '<button type="button" class="gzg-pill" data-delta="4">+۴ جلسه</button>' +
+        '<button type="button" class="gzg-pill" data-delta="8">+۸ جلسه</button>' +
+        '<button type="button" class="gzg-pill" data-delta="10">+۱۰ جلسه</button>' +
+      '</div>' +
+      '<form id="gzgSessForm" class="gzg-grid" style="grid-template-columns:1fr 1fr;">' +
+        '<div class="gzg-field"><label>تعداد جلسات اضافی</label><input name="delta" type="number" min="1" value="1" required></div>' +
+        '<div class="gzg-field"><label>شهریه اضافی (تومان — اختیاری)</label><input name="extraFee" type="number" min="0" value="0"></div>' +
+        '<div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost" data-close-modal="1">انصراف</button>' +
+          '<button type="submit" class="gzg-btn gzg-btn-primary">ثبت جلسات</button>' +
+        '</div>' +
+      '</form>';
+    openModal(html, false, function (wrap) {
+      var form = wrap.querySelector('#gzgSessForm');
+      wrap.querySelectorAll('.gzg-pill').forEach(function (p) {
+        p.addEventListener('click', function () {
+          wrap.querySelectorAll('.gzg-pill').forEach(function (x) { x.classList.remove('is-on'); });
+          p.classList.add('is-on');
+          form.delta.value = p.getAttribute('data-delta');
+        });
+      });
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        api('/german-api.php?action=add_sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: Number(student.id), delta: Number(form.delta.value), extraFee: Number(form.extraFee.value || 0) })
+        }).then(function () {
+          closeModal();
+          showToast('ok', 'تعداد جلسات بروزرسانی شد.');
+          loadGermanStudents();
+        }).catch(function (err) { showToast('err', err.message); });
+      });
+    });
+  }
+
+  function openManualPayModal(student) {
+    var html =
+      '<div class="gzg-modal-head">' +
+        '<h3>ثبت پرداخت دستی — ' + esc(student.firstName + ' ' + student.lastName) + '</h3>' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
+      '</div>' +
+      '<p style="margin:0 0 12px;color:#94a3b8;font-size:0.86rem;">مانده بدهی فعلی: <strong style="color:#fcd34d;">' + money(student.debt) + ' تومان</strong></p>' +
+      '<form id="gzgPayForm" class="gzg-grid" style="grid-template-columns:1fr;">' +
+        '<div class="gzg-field"><label>مبلغ پرداختی (تومان)</label><input name="amount" type="number" min="1000" value="' + Number(student.debt) + '" required></div>' +
+        '<div class="gzg-field"><label>توضیحات (اختیاری)</label><input name="note" placeholder="مثلاً کارت به کارت / نقدی"></div>' +
+        '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost" data-close-modal="1">انصراف</button>' +
+          '<button type="submit" class="gzg-btn gzg-btn-green">ثبت پرداخت</button>' +
+        '</div>' +
+      '</form>';
+    openModal(html, false, function (wrap) {
+      var form = wrap.querySelector('#gzgPayForm');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        api('/german-api.php?action=add_payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: Number(student.id), amount: Number(form.amount.value), note: form.note.value.trim() || 'پرداخت دستی آلمانی' })
+        }).then(function () {
+          closeModal();
+          showToast('ok', 'پرداخت در حسابداری ثبت شد.');
+          loadGermanStudents();
+        }).catch(function (err) { showToast('err', err.message); });
+      });
+    });
+  }
+
+  function openDeleteConfirmModal(student) {
+    var html =
+      '<div class="gzg-modal-head">' +
+        '<h3>حذف پرونده آلمانی</h3>' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
+      '</div>' +
+      '<p style="margin:0 0 18px;color:#cbd5e1;line-height:1.8;">آیا از حذف <strong>' + esc(student.firstName + ' ' + student.lastName) + '</strong> مطمئن هستید؟</p>' +
+      '<div style="display:flex;justify-content:flex-end;gap:10px;">' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost" data-close-modal="1">انصراف</button>' +
+        '<button type="button" class="gzg-btn gzg-btn-danger" id="gzgConfirmDel">بله، حذف شود</button>' +
+      '</div>';
+    openModal(html, false, function (wrap) {
+      wrap.querySelector('#gzgConfirmDel').addEventListener('click', function () {
+        api('/german-api.php?action=delete_student', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: Number(student.id) })
+        }).then(function () {
+          closeModal();
+          showToast('ok', 'پرونده حذف شد.');
+          loadGermanStudents();
+        }).catch(function (err) { showToast('err', err.message); });
+      });
+    });
+  }
+
+  function showPaylinkModal(data) {
+    var smsText = 'سلام ' + (data.student_name || '') + ' عزیز،\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (' + (data.term_label || '') + ') به مبلغ ' + money(data.amount_toman) + ' تومان:\n' + data.url + '\nتوجه: این لینک تا ۲۰ دقیقه معتبر است.';
+    var html =
+      '<div class="gzg-modal-head">' +
+        '<h3>لینک پرداخت اختصاصی زیبال (۲۰ دقیقه)</h3>' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
+      '</div>' +
+      '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#fcd34d;border-radius:10px;padding:9px 12px;font-size:0.84rem;margin-bottom:14px;">' +
+        'مدت اعتبار لینک: <strong>۲۰ دقیقه</strong> — پس از پرداخت، شهریه خودکار تسویه می‌شود.' +
+      '</div>' +
+      '<div style="font-size:0.9rem;margin-bottom:12px;line-height:1.9;font-variant-numeric:tabular-nums;">' +
+        '<div>زبان‌آموز: <strong>' + esc(data.student_name) + '</strong></div>' +
+        '<div>مبلغ قابل پرداخت: <strong style="color:#6ee7b7;">' + money(data.amount_toman) + ' تومان</strong></div>' +
+      '</div>' +
+      '<input type="text" readonly dir="ltr" value="' + esc(data.url) + '" style="width:100%;background:#090a10;border:1px solid rgba(255,255,255,0.18);color:#93c5fd;border-radius:10px;padding:10px;font-size:0.87rem;margin-bottom:14px;">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="gzg-btn gzg-btn-blue" id="gzgCopyUrl">کپی لینک</button>' +
+        '<button type="button" class="gzg-btn gzg-btn-green" id="gzgCopyMsg">کپی متن کامل برای ایتا/پیامک</button>' +
+        '<a href="' + esc(data.url) + '" target="_blank" class="gzg-btn gzg-btn-ghost" style="text-decoration:none;">پیش‌نمایش</a>' +
+      '</div>';
+    openModal(html, false, function (wrap) {
+      wrap.querySelector('#gzgCopyUrl').addEventListener('click', function () {
+        navigator.clipboard.writeText(data.url).then(function () { showToast('ok', 'لینک کپی شد'); });
+      });
+      wrap.querySelector('#gzgCopyMsg').addEventListener('click', function () {
+        navigator.clipboard.writeText(smsText).then(function () { showToast('ok', 'متن کامل پیام کپی شد'); });
+      });
+    });
+  }
+
+  function triggerPaylink(department, studentId) {
+    api('/german-api.php?action=create_paylink', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ department: department, student_id: Number(studentId), ttl_minutes: 20 })
+    }).then(function (res) {
+      showPaylinkModal(res);
+    }).catch(function (e) {
+      showToast('err', 'خطا در ساخت لینک: ' + e.message);
+    });
+  }
+
+  function refreshEnglishDebtorsAndInject() {
+    if (activeGerman) return;
+    var now = Date.now();
+    if (now - enDebtorsLoadedAt > 25000) {
+      enDebtorsLoadedAt = now;
+      api('/german-api.php?action=english_debtors').then(function (d) {
+        enDebtors = d.debtors || [];
+        injectEnglishPaylinkButtons();
+      }).catch(function () {});
+    } else {
+      injectEnglishPaylinkButtons();
+    }
+  }
+
+  function injectEnglishPaylinkButtons() {
+    if (!enDebtors.length || activeGerman) return;
+    var main = document.querySelector('#root main');
+    if (!main) return;
+    var debtorMap = {};
+    enDebtors.forEach(function (d) {
+      var full = ((d.firstName || '') + ' ' + (d.lastName || '')).replace(/\s+/g, ' ').trim();
+      if (full) debtorMap[full] = d;
+    });
+    main.querySelectorAll('tr').forEach(function (tr) {
+      if (tr.querySelector('.gzg-paylink-inline')) return;
+      var txt = (tr.textContent || '').replace(/\s+/g, ' ');
+      if (txt.indexOf('بدهکار') === -1 && txt.indexOf('unpaid') === -1) return;
+      var matched = null;
+      for (var name in debtorMap) {
+        if (txt.indexOf(name) !== -1) { matched = debtorMap[name]; break; }
+      }
+      if (!matched) return;
+      var lastTd = tr.querySelector('td:last-child');
+      if (!lastTd) return;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'gzg-paylink-inline';
+      btn.textContent = 'لینک پرداخت';
+      btn.title = 'ارسال لینک پرداخت ۲۰ دقیقه‌ای زیبال';
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerPaylink('english', matched.id);
+      });
+      lastTd.appendChild(btn);
+    });
+  }
+
+  function renderDynamicParts() {
+    var statsEl = document.getElementById('gzgStatsSlot');
+    if (statsEl) {
+      statsEl.innerHTML =
+        '<div class="gzg-stat"><small>تعداد زبان‌آموز آلمانی</small><strong>' + gSummary.count + ' نفر</strong></div>' +
+        '<div class="gzg-stat"><small>جمع کل شهریه</small><strong>' + money(gSummary.totalPayable) + ' تومان</strong></div>' +
+        '<div class="gzg-stat"><small>مجموع دریافتی</small><strong style="color:#6ee7b7">' + money(gSummary.amountPaid) + ' تومان</strong></div>' +
+        '<div class="gzg-stat"><small>مانده بدهی</small><strong style="color:#fcd34d">' + money(gSummary.debt) + ' تومان</strong></div>';
+    }
+    var searchInput = document.getElementById('gzgSearchInput');
+    var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    var rows = !q ? gStudents : gStudents.filter(function (s) {
+      return (String(s.firstName || '') + ' ' + String(s.lastName || '') + ' ' + String(s.phone || '') + ' ' + String(s.teacherName || '') + ' ' + String(s.level || '')).toLowerCase().indexOf(q) !== -1;
+    });
+    var tbody = document.getElementById('gzgTableBody');
+    if (tbody) {
+      tbody.innerHTML = rows.length ? rows.map(function (s) {
+        var stLabel = s.status === 'paid' ? 'تسویه شده' : (s.status === 'pending' ? 'ثبت اولیه' : 'بدهکار');
+        return '<tr>' +
+          '<td><strong>' + esc(s.firstName + ' ' + s.lastName) + '</strong></td>' +
+          '<td dir="ltr">' + esc(s.phone || '—') + '</td>' +
+          '<td>' + esc(s.level || '—') + ' <small style="color:#94a3b8">(' + esc(s.classType) + ')</small></td>' +
+          '<td>' + esc(s.teacherName || '—') + '</td>' +
+          '<td>' + esc(s.manualTerm || '—') + '</td>' +
+          '<td><strong>' + (Number(s.sessionsCount) || 0) + '</strong> جلسه <button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-act="add-sess" data-id="' + s.id + '">+ جلسه</button></td>' +
+          '<td>' + money(s.totalPayable) + '</td>' +
+          '<td style="color:#6ee7b7">' + money(s.amountPaid) + '</td>' +
+          '<td style="color:#fcd34d">' + money(s.debt) + '</td>' +
+          '<td><span class="gzg-chip ' + esc(s.status) + '">' + stLabel + '</span></td>' +
+          '<td style="display:flex;gap:6px;">' +
+            (Number(s.debt) > 0 ? '<button type="button" class="gzg-btn gzg-btn-blue gzg-btn-sm" data-act="paylink-g" data-id="' + s.id + '">لینک پرداخت</button>' : '') +
+            (Number(s.debt) > 0 ? '<button type="button" class="gzg-btn gzg-btn-green gzg-btn-sm" data-act="pay-manual" data-id="' + s.id + '">ثبت پرداخت</button>' : '') +
+            '<button type="button" class="gzg-btn gzg-btn-danger gzg-btn-sm" data-act="del-stu" data-id="' + s.id + '">حذف</button>' +
+          '</td></tr>';
+      }).join('') : '<tr><td colspan="11" style="text-align:center;color:#94a3b8;padding:28px;">هنوز دانش‌آموز آلمانی در این ترم ثبت نشده است.</td></tr>';
+
+      tbody.querySelectorAll('[data-act]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var act = btn.getAttribute('data-act');
+          var id = Number(btn.getAttribute('data-id') || 0);
+          var stu = gStudents.find(function (x) { return Number(x.id) === id; });
+          if (!stu) return;
+          if (act === 'paylink-g') triggerPaylink('german', id);
+          else if (act === 'add-sess') openAddSessionsModal(stu);
+          else if (act === 'pay-manual') openManualPayModal(stu);
+          else if (act === 'del-stu') openDeleteConfirmModal(stu);
+        });
+      });
+    }
+  }
+
+  function render() {
+    if (!activeGerman) return;
+    var el = ensureRoot();
+    if (document.getElementById('gzgTableBody') && gTerms.length > 0 && document.getElementById('gzgTermSelect') && document.getElementById('gzgTermSelect').options.length > 1) {
+      renderDynamicParts();
+      return;
+    }
+    el.innerHTML =
+      '<div class="gzg-head">' +
+        '<div><h2>German Registration — ثبت‌نام زبان آلمانی</h2><p>مدیریت مستقل دپارتمان آلمانی متصل به تقویم ترم‌ها، جلسات و لینک پرداخت ۲۰ دقیقه‌ای زیبال</p></div>' +
+        '<div class="gzg-head-acts">' +
+          '<select id="gzgTermSelect" style="background:#0f111a;border:1px solid rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:8px 12px;font-size:0.86rem;">' + termOptsHtml(true) + '</select>' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost" id="gzgReloadBtn">بروزرسانی</button>' +
+          '<button type="button" class="gzg-btn gzg-btn-primary" id="gzgNewStuBtn">+ ثبت‌نام جدید آلمانی</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="gzg-stats" id="gzgStatsSlot"></div>' +
+      '<div class="gzg-card">' +
+        '<div class="gzg-card-bar">' +
+          '<strong style="font-size:0.95rem;">لیست زبان‌آموزان آلمانی</strong>' +
+          '<input type="text" class="gzg-search" id="gzgSearchInput" placeholder="جستجو نام، موبایل، استاد یا سطح…">' +
+        '</div>' +
+        '<div class="gzg-table-wrap"><table class="gzg-table"><thead><tr>' +
+          '<th>نام و نام خانوادگی</th><th>موبایل</th><th>سطح / نوع</th><th>معلم</th><th>ترم</th><th>جلسات</th><th>کل شهریه</th><th>پرداختی</th><th>بدهی</th><th>وضعیت</th><th>عملیات</th>' +
+        '</tr></thead><tbody id="gzgTableBody"></tbody></table></div>' +
+      '</div>';
+
+    var termSel = document.getElementById('gzgTermSelect');
+    if (termSel) {
+      termSel.addEventListener('change', function () {
+        gTermId = termSel.value;
+        try {
+          if (gTermId && gTermId !== 'all') {
+            sessionStorage.setItem('gz-acc-term', gTermId);
+            localStorage.setItem('gz-acc-term', gTermId);
+          }
+        } catch (e) {}
+        loadGermanStudents();
+      });
+    }
+    var relBtn = document.getElementById('gzgReloadBtn');
+    if (relBtn) relBtn.addEventListener('click', loadGermanStudents);
+    var newBtn = document.getElementById('gzgNewStuBtn');
+    if (newBtn) newBtn.addEventListener('click', openNewStudentModal);
+    var sInput = document.getElementById('gzgSearchInput');
+    if (sInput) sInput.addEventListener('input', renderDynamicParts);
+
+    renderDynamicParts();
+  }
+
+  function sync() {
+    injectStyles();
+    injectGermanNav();
+    if (!document.documentElement.classList.contains('gz-german-open') && activeGerman) {
+      activeGerman = false;
+    }
+    refreshEnglishDebtorsAndInject();
+  }
+
+  function start() {
+    sync();
+    setInterval(sync, 900);
+    window.addEventListener('hashchange', function () {
+      var h = String(location.hash || '').replace(/^#\/?/, '').split('?')[0].toLowerCase();
+      if (h === 'german_registration') showGerman(true);
+      else if (activeGerman) showGerman(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modalWrap) closeModal();
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
