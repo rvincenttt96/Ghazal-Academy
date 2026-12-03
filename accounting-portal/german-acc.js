@@ -701,6 +701,8 @@
 
   function getActiveEnglishTermId() {
     try {
+      var m = String(location.hash || '').match(/[?&]term=([^&]+)/i);
+      if (m && m[1]) return decodeURIComponent(m[1]);
       return sessionStorage.getItem('gz-acc-term') || localStorage.getItem('gz-acc-term') || '';
     } catch (e) {
       return '';
@@ -958,6 +960,21 @@
     return !!(main && (main.textContent || '').indexOf('داشبورد') !== -1);
   }
 
+  function findOverviewAnchor(main) {
+    if (!main) return null;
+    var hs = main.querySelectorAll('h4, h3');
+    for (var i = 0; i < hs.length; i++) {
+      var t = (hs[i].textContent || '').replace(/\s+/g, ' ').trim();
+      if (t.indexOf('نمای کلی ثبت') !== -1) {
+        var box = hs[i].closest('.liquid-glass') || hs[i].parentElement;
+        if (box && box.parentElement) return { parent: box.parentElement, before: box };
+      }
+    }
+    var inner = main.querySelector('[dir="rtl"]') || main.firstElementChild;
+    if (inner) return { parent: inner, before: null };
+    return { parent: main, before: null };
+  }
+
   function renderBookstoreProfitCard() {
     var main = document.querySelector('#root main');
     var existing = document.getElementById('gzgBookProfitCard');
@@ -966,38 +983,43 @@
       return;
     }
 
+    var card = existing;
+    if (!card) {
+      var anchor = findOverviewAnchor(main);
+      if (!anchor) return;
+      card = document.createElement('section');
+      card.id = 'gzgBookProfitCard';
+      card.className = 'gzg-bk-ov';
+      if (anchor.before) anchor.parent.insertBefore(card, anchor.before);
+      else anchor.parent.appendChild(card);
+    }
+
     var curTerm = getActiveEnglishTermId();
     var now = Date.now();
     var needFetch = (curTerm !== bkProfitTermId) || (now - bkProfitLoadedAt > 45000);
     if (needFetch) {
       bkProfitTermId = curTerm;
       bkProfitLoadedAt = now;
-      if (existing) existing.setAttribute('data-loading', '1');
+      card.setAttribute('data-loading', '1');
+      if (!bkProfitData) {
+        card.innerHTML = '<div style="font-size:0.86rem;color:#94a3b8;">در حال محاسبه سود و فروش کتابفروشی این ترم…</div>';
+      }
       var q = curTerm && curTerm !== 'all' ? ('&termId=' + encodeURIComponent(curTerm)) : '';
       api('/german-api.php?action=bookstore_profit' + q).then(function (res) {
         bkProfitData = res;
         renderBookstoreProfitCard();
-      }).catch(function () {
-        if (existing) existing.removeAttribute('data-loading');
+      }).catch(function (err) {
+        card.removeAttribute('data-loading');
+        if (!bkProfitData) {
+          card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:0.84rem;color:#fca5a5;"><span>خطا در دریافت گزارش کتابفروشی: ' + esc(err && err.message ? err.message : 'نامشخص') + '</span><button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBkRetryBtn">تلاش مجدد</button></div>';
+          var rb = card.querySelector('#gzgBkRetryBtn');
+          if (rb) rb.addEventListener('click', function () { bkProfitLoadedAt = 0; renderBookstoreProfitCard(); });
+        }
       });
     }
 
     if (!bkProfitData) return;
     var d = bkProfitData;
-    var card = existing;
-    if (!card) {
-      card = document.createElement('section');
-      card.id = 'gzgBookProfitCard';
-      card.className = 'gzg-bk-ov';
-      var inner = main.firstElementChild;
-      if (inner && inner.children && inner.children.length >= 2) {
-        inner.insertBefore(card, inner.children[1]);
-      } else if (inner) {
-        inner.appendChild(card);
-      } else {
-        main.appendChild(card);
-      }
-    }
     card.removeAttribute('data-loading');
     var profitColor = Number(d.profit_total) >= 0 ? '#6ee7b7' : '#fca5a5';
     var dateTxt = 'از ' + esc(d.date_from_jalali || '—') + ' تا ' + esc(d.date_to_jalali || 'تا امروز');
