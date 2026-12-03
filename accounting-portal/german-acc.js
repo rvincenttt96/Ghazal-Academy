@@ -107,7 +107,22 @@
       '.gzg-toast[data-show="1"]{transform:translateY(0);opacity:1;pointer-events:auto;}' +
       '.gzg-toast.is-ok{border-color:rgba(16,185,129,0.5);color:#6ee7b7;}' +
       '.gzg-toast.is-err{border-color:rgba(239,68,68,0.5);color:#fca5a5;}' +
-      '@media(prefers-reduced-motion:reduce){.gzg-btn,.gzg-paylink-inline,.gzg-pill,.gzg-modal,.gzg-modal-bg,.gzg-toast{transition:none!important;}}';
+      '.gzg-en-bulk-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:rgba(37,99,235,0.1);border:1px solid rgba(59,130,246,0.32);border-radius:14px;padding:11px 16px;margin-bottom:14px;direction:rtl;color:#f8fafc;}' +
+      '.gzg-en-bulk-info{font-size:0.86rem;color:#cbd5e1;font-variant-numeric:tabular-nums;}' +
+      '.gzg-en-bulk-info strong{color:#93c5fd;}' +
+      '.gzg-bulk-list{max-height:280px;overflow-y:auto;border:1px solid rgba(255,255,255,0.09);border-radius:12px;background:rgba(0,0,0,0.22);margin:12px 0;}' +
+      '.gzg-bulk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:0.84rem;font-variant-numeric:tabular-nums;}' +
+      '.gzg-bulk-row:last-child{border-bottom:none;}' +
+      '.gzg-bulk-row label{display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;flex:1;min-width:0;}' +
+      '.gzg-bulk-row input[type="checkbox"]{width:16px;height:16px;accent-color:#3b82f6;cursor:pointer;flex-shrink:0;}' +
+      '.gzg-bulk-st{font-size:0.75rem;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;}' +
+      '.gzg-bulk-st.wait{background:rgba(148,163,184,0.14);color:#94a3b8;}' +
+      '.gzg-bulk-st.send{background:rgba(59,130,246,0.2);color:#93c5fd;}' +
+      '.gzg-bulk-st.ok{background:rgba(16,185,129,0.2);color:#6ee7b7;}' +
+      '.gzg-bulk-st.err{background:rgba(239,68,68,0.2);color:#fca5a5;}' +
+      '.gzg-prog-track{height:8px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;margin:10px 0 6px;}' +
+      '.gzg-prog-fill{height:100%;width:0%;background:linear-gradient(90deg,#2563eb,#10b981);border-radius:999px;transition:width 260ms var(--gz-ease-out);}' +
+      '@media(prefers-reduced-motion:reduce){.gzg-btn,.gzg-paylink-inline,.gzg-pill,.gzg-modal,.gzg-modal-bg,.gzg-toast,.gzg-prog-fill{transition:none!important;}}';
     document.head.appendChild(st);
   }
 
@@ -466,6 +481,178 @@
     });
   }
 
+  function openBulkSmsModal(department, list) {
+    var deptFa = department === 'german' ? 'دپارتمان آلمانی' : 'دپارتمان انگلیسی';
+    var valid = [];
+    var noPhoneCount = 0;
+    (list || []).forEach(function (d) {
+      if (Number(d.debt) <= 0 || String(d.status || '').toLowerCase() === 'paid') return;
+      if (normDigits(d.phone).length >= 10) valid.push(d);
+      else noPhoneCount++;
+    });
+
+    if (!valid.length) {
+      showToast('err', noPhoneCount > 0
+        ? ('بدهکاران این ترم (' + noPhoneCount + ' نفر) شماره موبایل معتبر ندارند.')
+        : 'بدهکاری برای ارسال پیامک در این ترم وجود ندارد.');
+      return;
+    }
+
+    var rowsHtml = valid.map(function (d, idx) {
+      var fullName = ((d.firstName || '') + ' ' + (d.lastName || '')).replace(/\s+/g, ' ').trim();
+      return '<div class="gzg-bulk-row" data-bidx="' + idx + '">' +
+        '<label>' +
+          '<input type="checkbox" class="gzg-bulk-chk" data-bidx="' + idx + '" checked>' +
+          '<span style="font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(fullName) + '</span>' +
+          '<span dir="ltr" style="color:#94a3b8;font-size:0.78rem;">' + esc(d.phone || '') + '</span>' +
+        '</label>' +
+        '<span style="color:#fcd34d;font-weight:700;font-size:0.8rem;">' + money(d.debt) + ' ت</span>' +
+        '<span class="gzg-bulk-st wait" data-bst="' + idx + '">آماده</span>' +
+      '</div>';
+    }).join('');
+
+    var html =
+      '<div class="gzg-modal-head">' +
+        '<h3>ارسال پیامک گروهی لینک پرداخت — ' + esc(deptFa) + '</h3>' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBulkClose">بستن</button>' +
+      '</div>' +
+      '<p style="margin:0 0 10px;color:#94a3b8;font-size:0.84rem;line-height:1.7;">برای هر بدهکار یک <strong>لینک پرداخت اختصاصی ۲۰ دقیقه‌ای زیبال</strong> ساخته شده و بلافاصله به موبایل او پیامک می‌شود.</p>' +
+      (noPhoneCount > 0 ? '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fcd34d;border-radius:10px;padding:8px 12px;font-size:0.8rem;margin-bottom:10px;">توجه: ' + noPhoneCount + ' بدهکار شماره موبایل معتبر ندارند و به‌طور خودکار رد می‌شوند.</div>' : '') +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+        '<span style="font-size:0.82rem;color:#cbd5e1;font-variant-numeric:tabular-nums;" id="gzgBulkSelectedTxt">انتخاب‌شده: <strong>' + valid.length + '</strong> از ' + valid.length + ' نفر</span>' +
+        '<div style="display:flex;gap:6px;">' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBulkSelAll">انتخاب همه</button>' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBulkSelNone">لغو انتخاب</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="gzg-bulk-list" id="gzgBulkList">' + rowsHtml + '</div>' +
+      '<div id="gzgBulkProgBox" style="display:none;">' +
+        '<div class="gzg-prog-track"><div class="gzg-prog-fill" id="gzgBulkProgFill"></div></div>' +
+        '<div style="display:flex;justify-content:space-between;font-size:0.8rem;color:#94a3b8;font-variant-numeric:tabular-nums;">' +
+          '<span id="gzgBulkProgLabel">در حال آماده‌سازی…</span>' +
+          '<span id="gzgBulkProgStats">۰ موفق • ۰ خطا</span>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">' +
+        '<button type="button" class="gzg-btn gzg-btn-danger" id="gzgBulkStopBtn" style="display:none;">توقف ارسال</button>' +
+        '<button type="button" class="gzg-btn gzg-btn-blue" id="gzgBulkStartBtn">شروع ارسال پیامک (' + valid.length + ' نفر)</button>' +
+      '</div>';
+
+    openModal(html, true, function (wrap) {
+      var sending = false;
+      var aborted = false;
+      var startBtn = wrap.querySelector('#gzgBulkStartBtn');
+      var stopBtn = wrap.querySelector('#gzgBulkStopBtn');
+      var closeBtn = wrap.querySelector('#gzgBulkClose');
+      var selTxt = wrap.querySelector('#gzgBulkSelectedTxt');
+      var progBox = wrap.querySelector('#gzgBulkProgBox');
+      var progFill = wrap.querySelector('#gzgBulkProgFill');
+      var progLabel = wrap.querySelector('#gzgBulkProgLabel');
+      var progStats = wrap.querySelector('#gzgBulkProgStats');
+
+      function getCheckedIndices() {
+        var out = [];
+        wrap.querySelectorAll('.gzg-bulk-chk:checked').forEach(function (c) {
+          out.push(Number(c.getAttribute('data-bidx')));
+        });
+        return out;
+      }
+
+      function syncSelCount() {
+        var cnt = getCheckedIndices().length;
+        if (selTxt) selTxt.innerHTML = 'انتخاب‌شده: <strong>' + cnt + '</strong> از ' + valid.length + ' نفر';
+        if (startBtn && !sending) {
+          startBtn.disabled = cnt === 0;
+          startBtn.textContent = 'شروع ارسال پیامک (' + cnt + ' نفر)';
+        }
+      }
+
+      wrap.querySelectorAll('.gzg-bulk-chk').forEach(function (c) {
+        c.addEventListener('change', syncSelCount);
+      });
+      wrap.querySelector('#gzgBulkSelAll').addEventListener('click', function () {
+        if (sending) return;
+        wrap.querySelectorAll('.gzg-bulk-chk').forEach(function (c) { c.checked = true; });
+        syncSelCount();
+      });
+      wrap.querySelector('#gzgBulkSelNone').addEventListener('click', function () {
+        if (sending) return;
+        wrap.querySelectorAll('.gzg-bulk-chk').forEach(function (c) { c.checked = false; });
+        syncSelCount();
+      });
+      closeBtn.addEventListener('click', function () {
+        aborted = true;
+        closeModal();
+      });
+      stopBtn.addEventListener('click', function () {
+        aborted = true;
+        stopBtn.disabled = true;
+        stopBtn.textContent = 'در حال توقف…';
+      });
+
+      startBtn.addEventListener('click', function () {
+        var targets = getCheckedIndices();
+        if (!targets.length || sending) return;
+        sending = true;
+        aborted = false;
+        startBtn.disabled = true;
+        startBtn.style.display = 'none';
+        stopBtn.style.display = '';
+        progBox.style.display = '';
+        wrap.querySelectorAll('.gzg-bulk-chk').forEach(function (c) { c.disabled = true; });
+
+        var total = targets.length;
+        var done = 0;
+        var okCount = 0;
+        var errCount = 0;
+
+        function setRowBadge(idx, cls, text) {
+          var b = wrap.querySelector('[data-bst="' + idx + '"]');
+          if (b) { b.className = 'gzg-bulk-st ' + cls; b.textContent = text; }
+        }
+
+        function step(pos) {
+          if (aborted || pos >= total) {
+            sending = false;
+            stopBtn.style.display = 'none';
+            progLabel.textContent = aborted ? ('ارسال متوقف شد (' + done + ' از ' + total + ')') : ('ارسال گروهی تکمیل شد (' + done + ' از ' + total + ')');
+            showToast(errCount === 0 ? 'ok' : 'err', 'ارسال گروهی: ' + okCount + ' موفق' + (errCount ? ('، ' + errCount + ' ناموفق') : ''));
+            return;
+          }
+          var idx = targets[pos];
+          var stu = valid[idx];
+          setRowBadge(idx, 'send', 'در حال ارسال…');
+          progLabel.textContent = 'در حال ارسال ' + (pos + 1) + ' از ' + total + '…';
+
+          api('/german-api.php?action=create_paylink', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ department: department, student_id: Number(stu.id), ttl_minutes: 20 })
+          }).then(function (linkRes) {
+            return api('/german-api.php?action=send_paylink_sms', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: linkRes.token, phone: linkRes.student_phone || stu.phone })
+            });
+          }).then(function () {
+            okCount++;
+            setRowBadge(idx, 'ok', '✓ ارسال شد');
+          }).catch(function () {
+            errCount++;
+            setRowBadge(idx, 'err', '✕ خطا');
+          }).finally(function () {
+            done++;
+            progFill.style.width = Math.round((done / total) * 100) + '%';
+            progStats.textContent = okCount + ' موفق • ' + errCount + ' خطا';
+            window.setTimeout(function () { step(pos + 1); }, 250);
+          });
+        }
+
+        step(0);
+      });
+    });
+  }
+
   function triggerPaylink(department, studentId) {
     api('/german-api.php?action=create_paylink', {
       method: 'POST',
@@ -585,6 +772,48 @@
       });
       host.appendChild(btn);
     });
+    injectEnglishBulkBar(main);
+  }
+
+  function injectEnglishBulkBar(main) {
+    if (!main || activeGerman || document.documentElement.classList.contains('gz-pay-open') || document.documentElement.classList.contains('gz-bk-open')) {
+      var oldBar = document.getElementById('gzgEnBulkBar');
+      if (oldBar) oldBar.remove();
+      return;
+    }
+    // Check if the English Registration student table is visible
+    var table = main.querySelector('table');
+    var hasStudentRows = false;
+    if (table) {
+      var ttxt = normStr(table.textContent || '');
+      if (ttxt.indexOf('unpaid') !== -1 || ttxt.indexOf('settled') !== -1 || ttxt.indexOf('بدهکار') !== -1 || ttxt.indexOf('تسویه') !== -1) {
+        hasStudentRows = true;
+      }
+    }
+    var existing = document.getElementById('gzgEnBulkBar');
+    if (!hasStudentRows || !enDebtors.length) {
+      if (existing) existing.remove();
+      return;
+    }
+    var count = enDebtors.length;
+    if (existing) {
+      var cntEl = existing.querySelector('#gzgEnBulkCnt');
+      if (cntEl && cntEl.textContent !== String(count)) cntEl.textContent = String(count);
+      return;
+    }
+    var bar = document.createElement('div');
+    bar.id = 'gzgEnBulkBar';
+    bar.className = 'gzg-en-bulk-bar';
+    bar.innerHTML =
+      '<div class="gzg-en-bulk-info">بدهکاران انگلیسی این ترم: <strong id="gzgEnBulkCnt">' + count + '</strong> نفر — ارسال لینک پرداخت ۲۰ دقیقه‌ای زیبال به همه بدهکاران</div>' +
+      '<button type="button" class="gzg-btn gzg-btn-blue gzg-btn-sm" id="gzgEnBulkBtn">ارسال پیامک گروهی به بدهکاران</button>';
+    bar.querySelector('#gzgEnBulkBtn').addEventListener('click', function () {
+      openBulkSmsModal('english', enDebtors);
+    });
+    var anchor = table.closest('.overflow-x-auto') || table.parentElement;
+    if (anchor && anchor.parentElement) {
+      anchor.parentElement.insertBefore(bar, anchor);
+    }
   }
 
   function renderDynamicParts() {
@@ -651,6 +880,7 @@
         '<div class="gzg-head-acts">' +
           '<select id="gzgTermSelect" style="background:#0f111a;border:1px solid rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:8px 12px;font-size:0.86rem;">' + termOptsHtml(true) + '</select>' +
           '<button type="button" class="gzg-btn gzg-btn-ghost" id="gzgReloadBtn">بروزرسانی</button>' +
+          '<button type="button" class="gzg-btn gzg-btn-blue" id="gzgBulkSmsBtn">پیامک گروهی بدهکاران</button>' +
           '<button type="button" class="gzg-btn gzg-btn-primary" id="gzgNewStuBtn">+ ثبت‌نام جدید آلمانی</button>' +
         '</div>' +
       '</div>' +
@@ -680,6 +910,8 @@
     }
     var relBtn = document.getElementById('gzgReloadBtn');
     if (relBtn) relBtn.addEventListener('click', loadGermanStudents);
+    var bulkBtn = document.getElementById('gzgBulkSmsBtn');
+    if (bulkBtn) bulkBtn.addEventListener('click', function () { openBulkSmsModal('german', gStudents); });
     var newBtn = document.getElementById('gzgNewStuBtn');
     if (newBtn) newBtn.addEventListener('click', openNewStudentModal);
     var sInput = document.getElementById('gzgSearchInput');
