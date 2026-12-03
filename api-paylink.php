@@ -32,6 +32,71 @@ if (!is_array($input)) {
     $input = $_POST;
 }
 
+$action = trim((string)($input['action'] ?? 'create'));
+
+if ($action === 'send_sms') {
+    $token = preg_replace('/[^a-zA-Z0-9]/', '', (string)($input['token'] ?? ''));
+    if ($token === '') {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'توکن لینک نامعتبر است.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    zibal_links_ensure_schema($pdo);
+    $st = $pdo->prepare("SELECT * FROM zibal_payment_links WHERE token = ? LIMIT 1");
+    $st->execute([$token]);
+    $link = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$link) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'لینک پرداخت یافت نشد.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $phone = function_exists('sms_normalize_phone')
+        ? sms_normalize_phone((string)($input['phone'] ?? $link['student_phone'] ?? ''))
+        : trim((string)($input['phone'] ?? $link['student_phone'] ?? ''));
+    if ($phone === '') {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'شماره موبایل معتبر برای این دانش‌آموز ثبت نشده است.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $cfg = zibal_config();
+    $pattern_code = trim((string)($cfg['sms_pattern_code'] ?? ''));
+    if ($pattern_code !== '' && function_exists('sendFarazSMS')) {
+        $sms_res = sendFarazSMS($phone, $pattern_code, [
+            'name' => (string)$link['student_name'],
+            'term' => (string)($link['term_label'] ?: 'شهریه'),
+            'amount' => number_format((int)$link['amount_toman']),
+            'code' => (string)$link['token'],
+        ]);
+        $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300);
+    } elseif (function_exists('sms_send_once')) {
+        $text = $link['student_name'] . " عزیز\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (" . ($link['term_label'] ?: 'شهریه') . ") به مبلغ " . number_format((int)$link['amount_toman']) . " تومان:\npanel.ghazalify.com/pay.php?c=" . $link['token'] . "\nمهلت اعتبار لینک: ۲۰ دقیقه";
+        $sms_res = sms_send_once($phone, $text);
+        $ok = !empty($sms_res['ok']);
+    } else {
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'سرویس پیامک فعال نیست.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($ok) {
+        $pdo->prepare("UPDATE zibal_payment_links SET sms_sent = 1 WHERE id = ?")->execute([(int)$link['id']]);
+        echo json_encode([
+            'ok' => true,
+            'phone' => $phone,
+            'mode' => $pattern_code !== '' ? 'pattern' : 'simple',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    http_response_code(400);
+    echo json_encode([
+        'ok' => false,
+        'error' => 'ارسال پیامک با خطا مواجه شد.',
+        'detail' => $sms_res['response'] ?? ($sms_res['curl_error'] ?? ''),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $dept = trim((string)($input['department'] ?? 'english'));
 $acc_student_id = (int)($input['student_id'] ?? 0);
 $custom_amount = (int)($input['amount'] ?? 0);

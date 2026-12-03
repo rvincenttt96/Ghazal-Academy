@@ -428,14 +428,35 @@
       '<div style="font-size:0.9rem;margin-bottom:12px;line-height:1.9;font-variant-numeric:tabular-nums;">' +
         '<div>زبان‌آموز: <strong>' + esc(data.student_name) + '</strong></div>' +
         '<div>مبلغ قابل پرداخت: <strong style="color:#6ee7b7;">' + money(data.amount_toman) + ' تومان</strong></div>' +
+        (data.student_phone ? '<div>شماره موبایل: <strong dir="ltr">' + esc(data.student_phone) + '</strong></div>' : '') +
       '</div>' +
       '<input type="text" readonly dir="ltr" value="' + esc(data.url) + '" style="width:100%;background:#090a10;border:1px solid rgba(255,255,255,0.18);color:#93c5fd;border-radius:10px;padding:10px;font-size:0.87rem;margin-bottom:14px;">' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="gzg-btn gzg-btn-primary" id="gzgSendSms">ارسال پیامک</button>' +
         '<button type="button" class="gzg-btn gzg-btn-blue" id="gzgCopyUrl">کپی لینک</button>' +
-        '<button type="button" class="gzg-btn gzg-btn-green" id="gzgCopyMsg">کپی متن کامل برای ایتا/پیامک</button>' +
+        '<button type="button" class="gzg-btn gzg-btn-green" id="gzgCopyMsg">کپی متن</button>' +
         '<a href="' + esc(data.url) + '" target="_blank" class="gzg-btn gzg-btn-ghost" style="text-decoration:none;">پیش‌نمایش</a>' +
       '</div>';
     openModal(html, false, function (wrap) {
+      var smsBtn = wrap.querySelector('#gzgSendSms');
+      if (smsBtn) {
+        smsBtn.addEventListener('click', function () {
+          smsBtn.disabled = true;
+          smsBtn.textContent = 'در حال ارسال…';
+          api('/german-api.php?action=send_paylink_sms', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: data.token, phone: data.student_phone || '' })
+          }).then(function (r) {
+            smsBtn.textContent = '✓ پیامک ارسال شد';
+            showToast('ok', 'لینک پرداخت به شماره ' + (r.phone || data.student_phone) + ' پیامک شد.');
+          }).catch(function (err) {
+            smsBtn.disabled = false;
+            smsBtn.textContent = 'ارسال پیامک';
+            showToast('err', err.message);
+          });
+        });
+      }
       wrap.querySelector('#gzgCopyUrl').addEventListener('click', function () {
         navigator.clipboard.writeText(data.url).then(function () { showToast('ok', 'لینک کپی شد'); });
       });

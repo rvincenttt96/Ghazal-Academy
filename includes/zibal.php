@@ -52,6 +52,7 @@ function zibal_config(): array
         'sandbox' => $sandbox,
         'base_url' => 'https://gateway.zibal.ir',
         'callback_url' => trim((string)($z['callback_url'] ?? 'https://panel.ghazalify.com/dashboard/student/tuition-callback.php')),
+        'sms_pattern_code' => trim((string)($z['sms_pattern_code'] ?? '')),
     ];
 }
 
