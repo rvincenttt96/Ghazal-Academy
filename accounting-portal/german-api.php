@@ -428,8 +428,8 @@ try {
         $dept = (($in['department'] ?? '') === 'german') ? 'german' : 'english';
         $student_id = (int)($in['student_id'] ?? 0);
         $amount = max(0, (int)($in['amount'] ?? 0));
-        $ttl = (int)($in['ttl_minutes'] ?? 20);
-        if ($ttl <= 0) $ttl = 20;
+        $ttl = (int)($in['ttl_minutes'] ?? 180);
+        if ($ttl <= 0) $ttl = 180;
 
         $payload = json_encode([
             'department' => $dept,

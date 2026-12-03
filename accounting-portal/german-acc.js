@@ -446,14 +446,14 @@
   }
 
   function showPaylinkModal(data) {
-    var smsText = 'سلام ' + (data.student_name || '') + ' عزیز،\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (' + (data.term_label || '') + ') به مبلغ ' + money(data.amount_toman) + ' تومان:\n' + data.url + '\nتوجه: این لینک تا ۲۰ دقیقه معتبر است.';
+    var smsText = 'سلام ' + (data.student_name || '') + ' عزیز،\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (' + (data.term_label || '') + ') به مبلغ ' + money(data.amount_toman) + ' تومان:\n' + data.url + '\nتوجه: این لینک تا ۳ ساعت معتبر است.';
     var html =
       '<div class="gzg-modal-head">' +
-        '<h3>لینک پرداخت اختصاصی زیبال (۲۰ دقیقه)</h3>' +
+        '<h3>لینک پرداخت اختصاصی زیبال (۳ ساعت)</h3>' +
         '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
       '</div>' +
       '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#fcd34d;border-radius:10px;padding:9px 12px;font-size:0.84rem;margin-bottom:14px;">' +
-        'مدت اعتبار لینک: <strong>۲۰ دقیقه</strong> — پس از پرداخت، شهریه خودکار تسویه می‌شود.' +
+        'مدت اعتبار لینک: <strong>۳ ساعت</strong> — پس از پرداخت، شهریه خودکار تسویه می‌شود.' +
       '</div>' +
       '<div style="font-size:0.9rem;margin-bottom:12px;line-height:1.9;font-variant-numeric:tabular-nums;">' +
         '<div>زبان‌آموز: <strong>' + esc(data.student_name) + '</strong></div>' +
@@ -531,7 +531,7 @@
         '<h3>ارسال پیامک گروهی لینک پرداخت — ' + esc(deptFa) + '</h3>' +
         '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBulkClose">بستن</button>' +
       '</div>' +
-      '<p style="margin:0 0 10px;color:#94a3b8;font-size:0.84rem;line-height:1.7;">برای هر بدهکار یک <strong>لینک پرداخت اختصاصی ۲۰ دقیقه‌ای زیبال</strong> ساخته شده و بلافاصله به موبایل او پیامک می‌شود.</p>' +
+      '<p style="margin:0 0 10px;color:#94a3b8;font-size:0.84rem;line-height:1.7;">برای هر بدهکار یک <strong>لینک پرداخت اختصاصی ۳ ساعته زیبال</strong> ساخته شده و بلافاصله به موبایل او پیامک می‌شود.</p>' +
       (noPhoneCount > 0 ? '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fcd34d;border-radius:10px;padding:8px 12px;font-size:0.8rem;margin-bottom:10px;">توجه: ' + noPhoneCount + ' بدهکار شماره موبایل معتبر ندارند و به‌طور خودکار رد می‌شوند.</div>' : '') +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
         '<span style="font-size:0.82rem;color:#cbd5e1;font-variant-numeric:tabular-nums;" id="gzgBulkSelectedTxt">انتخاب‌شده: <strong>' + valid.length + '</strong> از ' + valid.length + ' نفر</span>' +
@@ -642,7 +642,7 @@
           api('/german-api.php?action=create_paylink', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ department: department, student_id: Number(stu.id), ttl_minutes: 20 })
+            body: JSON.stringify({ department: department, student_id: Number(stu.id), ttl_minutes: 180 })
           }).then(function (linkRes) {
             return api('/german-api.php?action=send_paylink_sms', {
               method: 'POST',
@@ -672,7 +672,7 @@
     api('/german-api.php?action=create_paylink', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ department: department, student_id: Number(studentId), ttl_minutes: 20 })
+      body: JSON.stringify({ department: department, student_id: Number(studentId), ttl_minutes: 180 })
     }).then(function (res) {
       showPaylinkModal(res);
     }).catch(function (e) {
@@ -781,7 +781,7 @@
       btn.type = 'button';
       btn.className = 'gzg-paylink-inline';
       btn.textContent = 'لینک پرداخت';
-      btn.title = 'ساخت و ارسال پیامک لینک پرداخت ۲۰ دقیقه‌ای زیبال';
+      btn.title = 'ساخت و ارسال پیامک لینک پرداخت ۳ ساعته زیبال';
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -822,7 +822,7 @@
     bar.id = 'gzgEnBulkBar';
     bar.className = 'gzg-en-bulk-bar';
     bar.innerHTML =
-      '<div class="gzg-en-bulk-info">بدهکاران انگلیسی این ترم: <strong id="gzgEnBulkCnt">' + count + '</strong> نفر — ارسال لینک پرداخت ۲۰ دقیقه‌ای زیبال به همه بدهکاران</div>' +
+      '<div class="gzg-en-bulk-info">بدهکاران انگلیسی این ترم: <strong id="gzgEnBulkCnt">' + count + '</strong> نفر — ارسال لینک پرداخت ۳ ساعته زیبال به همه بدهکاران</div>' +
       '<button type="button" class="gzg-btn gzg-btn-blue gzg-btn-sm" id="gzgEnBulkBtn">ارسال پیامک گروهی به بدهکاران</button>';
     bar.querySelector('#gzgEnBulkBtn').addEventListener('click', function () {
       openBulkSmsModal('english', enDebtors);
@@ -893,7 +893,7 @@
     }
     el.innerHTML =
       '<div class="gzg-head">' +
-        '<div><h2>German Registration — ثبت‌نام زبان آلمانی</h2><p>مدیریت مستقل دپارتمان آلمانی متصل به تقویم ترم‌ها، جلسات و لینک پرداخت ۲۰ دقیقه‌ای زیبال</p></div>' +
+        '<div><h2>German Registration — ثبت‌نام زبان آلمانی</h2><p>مدیریت مستقل دپارتمان آلمانی متصل به تقویم ترم‌ها، جلسات و لینک پرداخت ۳ ساعته زیبال</p></div>' +
         '<div class="gzg-head-acts">' +
           '<select id="gzgTermSelect" style="background:#0f111a;border:1px solid rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:8px 12px;font-size:0.86rem;">' + termOptsHtml(true) + '</select>' +
           '<button type="button" class="gzg-btn gzg-btn-ghost" id="gzgReloadBtn">بروزرسانی</button>' +

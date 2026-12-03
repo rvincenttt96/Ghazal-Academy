@@ -239,7 +239,7 @@ if ($action === 'send_sms') {
         $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300);
     } elseif (function_exists('sms_send_once')) {
         $send_type = 'simple';
-        $text = $link['student_name'] . " عزیز\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (" . ($link['term_label'] ?: 'شهریه') . ") به مبلغ " . number_format((int)$link['amount_toman']) . " تومان:\npanel.ghazalify.com/pay.php?c=" . $link['token'] . "\nمهلت اعتبار لینک: ۲۰ دقیقه";
+        $text = $link['student_name'] . " عزیز\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (" . ($link['term_label'] ?: 'شهریه') . ") به مبلغ " . number_format((int)$link['amount_toman']) . " تومان:\npanel.ghazalify.com/pay.php?c=" . $link['token'] . "\nمهلت اعتبار لینک: ۳ ساعت";
         $sms_res = sms_send_once($phone, $text);
         $ok = !empty($sms_res['ok']);
     } else {
@@ -292,8 +292,8 @@ if ($action === 'send_sms') {
 $dept = trim((string)($input['department'] ?? 'english'));
 $acc_student_id = (int)($input['student_id'] ?? 0);
 $custom_amount = (int)($input['amount'] ?? 0);
-$ttl = (int)($input['ttl_minutes'] ?? 20);
-if ($ttl <= 0) $ttl = 20;
+$ttl = (int)($input['ttl_minutes'] ?? 180);
+if ($ttl <= 0) $ttl = 180;
 $created_by = trim((string)($input['created_by'] ?? 'accounting'));
 
 $res = zibal_link_create($pdo, $dept, $acc_student_id, $custom_amount, $ttl, $created_by);

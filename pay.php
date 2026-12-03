@@ -265,13 +265,14 @@ $display_total_toman = $display_base_toman + $display_fee_toman;
             var btn = document.getElementById('payBtn');
             function tick() {
                 if (sec <= 0) {
-                    el.textContent = '00:00';
+                    el.textContent = '00:00:00';
                     if (btn) { btn.disabled = true; btn.textContent = 'اعتبار لینک به پایان رسید'; }
                     return;
                 }
-                var m = Math.floor(sec / 60);
+                var h = Math.floor(sec / 3600);
+                var m = Math.floor((sec % 3600) / 60);
                 var s = sec % 60;
-                el.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+                el.textContent = (h > 0 ? ((h < 10 ? '0' : '') + h + ':') : '') + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
                 sec--;
                 setTimeout(tick, 1000);
             }
@@ -292,7 +293,7 @@ $display_total_toman = $display_base_toman + $display_fee_toman;
             <div class="state-icon err">⏱</div>
             <h3 style="margin:0 0 8px">اعتبار لینک پرداخت به پایان رسید</h3>
             <p style="color:#94a3b8; line-height:1.8; margin:0">
-                مهلت ۲۰ دقیقه‌ای این لینک پرداخت منقضی شده است. لطفاً برای دریافت لینک جدید با دفتر آموزشگاه تماس بگیرید.
+                مهلت ۳ ساعته این لینک پرداخت منقضی شده است. لطفاً برای دریافت لینک جدید با دفتر آموزشگاه تماس بگیرید.
             </p>
         </div>
     <?php else: ?>

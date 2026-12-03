@@ -183,7 +183,7 @@ function zibal_link_live_student_info(string $department, int $acc_student_id): 
 /**
  * Create a 20-minute payment link in panel DB.
  */
-function zibal_link_create(PDO $panel_pdo, string $department, int $acc_student_id, int $custom_amount = 0, int $ttl_minutes = 20, string $created_by = 'accounting'): array
+function zibal_link_create(PDO $panel_pdo, string $department, int $acc_student_id, int $custom_amount = 0, int $ttl_minutes = 180, string $created_by = 'accounting'): array
 {
     zibal_links_ensure_schema($panel_pdo);
     $department = ($department === 'german') ? 'german' : 'english';
