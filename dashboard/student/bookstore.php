@@ -3,13 +3,21 @@ $title = 'Book Store';
 $current_page = 'bookstore.php';
 require_once 'layout.php';
 require_once '../../includes/bookstore.php';
+require_once '../../includes/zibal.php';
+
+// Self-healing auto-inquiry for any unfinished Zibal bookstore session
+try {
+    $st_u = $pdo->prepare('SELECT id, full_name, username, phone FROM users WHERE id = ? LIMIT 1');
+    $st_u->execute([(int)$user_id]);
+    $stu_row = $st_u->fetch(PDO::FETCH_ASSOC) ?: ['id' => $user_id, 'full_name' => $display_name, 'username' => $username, 'phone' => ''];
+    zibal_reconcile_student_bookstore_orders($pdo, (int)$user_id, $stu_row);
+} catch (Throwable $e) {
+    // non-fatal
+}
 
 $catalog = bookstore_priced_catalog();
-$postage_fee = bookstore_postage_fee();
-$payment = bookstore_payment_info();
+$postage_fee = bookstore_postage_fee(); // 200,000 Tomans
 $orders = bookstore_student_orders((string)$username);
-$draft_code = trim((string)($_GET['draft'] ?? ''));
-$receipt_ok = trim((string)($_GET['receipt'] ?? '')) === '1';
 
 function student_bookstore_badge_class(string $status): string
 {
@@ -25,21 +33,20 @@ function student_bookstore_badge_class(string $status): string
 function student_bookstore_render_order(array $order): void
 {
     $status = (string)($order['status'] ?? '');
-    $awaiting = $status === 'awaiting_receipt';
     $tracking = (string)($order['tracking_code'] ?? '');
     $items = is_array($order['items'] ?? null) ? $order['items'] : [];
     ?>
-    <article class="bookstore-order <?= $awaiting ? 'is-wait' : '' ?>" id="order-<?= htmlspecialchars($tracking, ENT_QUOTES, 'UTF-8') ?>">
+    <article class="bookstore-order" id="order-<?= htmlspecialchars($tracking, ENT_QUOTES, 'UTF-8') ?>">
         <div class="bookstore-order-head">
             <h3><?= htmlspecialchars((string)($order['title'] ?? 'سفارش کتاب'), ENT_QUOTES, 'UTF-8') ?></h3>
             <span class="bookstore-badge <?= student_bookstore_badge_class($status) ?>"><?= htmlspecialchars(bookstore_student_status_label($status), ENT_QUOTES, 'UTF-8') ?></span>
         </div>
         <p class="bookstore-meta">
-            کد: <span><?= htmlspecialchars($tracking !== '' ? $tracking : '—', ENT_QUOTES, 'UTF-8') ?></span><br>
+            کد سفارش: <span><?= htmlspecialchars($tracking !== '' ? $tracking : '—', ENT_QUOTES, 'UTF-8') ?></span><br>
             تحویل: <?= htmlspecialchars((string)($order['delivery_label'] ?? ''), ENT_QUOTES, 'UTF-8') ?><br>
             کتاب‌ها: <span><?= htmlspecialchars((string)($order['sell_total_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span><br>
             هزینه پست: <span><?= htmlspecialchars((string)($order['postage_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span><br>
-            جمع واریز: <span><?= htmlspecialchars((string)($order['grand_total_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
+            جمع پرداختی: <span><?= htmlspecialchars((string)($order['grand_total_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
             <?php if (!empty($order['created_at'])): ?>
                 <br><?= htmlspecialchars((string)$order['created_at'], ENT_QUOTES, 'UTF-8') ?>
             <?php endif; ?>
@@ -51,70 +58,31 @@ function student_bookstore_render_order(array $order): void
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>
-        <?php if ($awaiting): ?>
-            <form class="bookstore-upload" data-receipt-form method="post" action="bookstore-order.php" enctype="multipart/form-data">
-                <input type="hidden" name="action" value="receipt">
-                <input type="hidden" name="tracking_code" value="<?= htmlspecialchars($tracking, ENT_QUOTES, 'UTF-8') ?>">
-                <label for="receipt-<?= htmlspecialchars($tracking, ENT_QUOTES, 'UTF-8') ?>">عکس یا PDF رسید واریز</label>
-                <input class="bookstore-file" id="receipt-<?= htmlspecialchars($tracking, ENT_QUOTES, 'UTF-8') ?>" type="file" name="receipt" accept="image/jpeg,image/png,image/webp,application/pdf" required>
-                <button class="bookstore-upload-btn" type="submit">بارگذاری رسید و ثبت سفارش</button>
-                <p class="bookstore-status" data-receipt-status hidden></p>
-            </form>
-        <?php elseif (!empty($order['has_receipt'])): ?>
-            <p class="bookstore-hint">رسید واریز ثبت شده و سفارش برای بررسی دفتر آمده است.</p>
-        <?php endif; ?>
     </article>
     <?php
 }
-
-$pay_note = trim((string)($payment['note'] ?? ''));
-if ($pay_note === '') {
-    $pay_note = 'بعد از پر کردن فرم، مبلغ را واریز کنید و عکس رسید را در تاریخچه همین صفحه بارگذاری کنید. تا وقتی رسید نیاید سفارش ثبت نمی‌شود.';
-}
 ?>
-<link href="../../assets/css/student/student-bookstore.css?v=bs2" rel="stylesheet">
+<link href="../../assets/css/student/student-bookstore.css?v=bs3" rel="stylesheet">
 
 <div class="bookstore-page">
-    <?php if ($draft_code !== ''): ?>
-        <div class="bookstore-banner">سفارش <?= htmlspecialchars($draft_code, ENT_QUOTES, 'UTF-8') ?> در انتظار رسید است. مبلغ را واریز کنید و رسید را از تاریخچه بارگذاری کنید.</div>
-    <?php elseif ($receipt_ok): ?>
-        <div class="bookstore-banner">رسید ثبت شد. سفارش برای بررسی دفتر کتاب‌فروشی ارسال شد.</div>
-    <?php endif; ?>
-
     <section class="bookstore-pay">
-        <h2>واریز کتاب</h2>
-        <p class="bookstore-lead"><?= htmlspecialchars($pay_note, ENT_QUOTES, 'UTF-8') ?></p>
+        <h2>خرید آنلاین کتاب</h2>
+        <p class="bookstore-lead">سطح کلاس و کتاب‌های مورد نیازتان را انتخاب کنید و مستقیم از طریق درگاه پرداخت آنلاین زیبال پرداخت کنید. نیازی به کارت‌به‌کارت یا ارسال عکس رسید نیست.</p>
         <dl>
-            <?php if (!empty($payment['card'])): ?>
-                <dt>شماره کارت</dt>
-                <dd dir="ltr"><?php
-                    $card_digits = preg_replace('/\D+/', '', (string)$payment['card']);
-                    echo htmlspecialchars($card_digits !== '' ? trim(chunk_split($card_digits, 4, ' ')) : (string)$payment['card'], ENT_QUOTES, 'UTF-8');
-                ?></dd>
-            <?php endif; ?>
-            <?php if (!empty($payment['bank'])): ?>
-                <dt>بانک</dt>
-                <dd><?= htmlspecialchars($payment['bank'], ENT_QUOTES, 'UTF-8') ?></dd>
-            <?php endif; ?>
-            <?php if (!empty($payment['holder'])): ?>
-                <dt>به نام</dt>
-                <dd><?= htmlspecialchars($payment['holder'], ENT_QUOTES, 'UTF-8') ?></dd>
-            <?php endif; ?>
-            <dt>هزینه پست</dt>
-            <dd><?= htmlspecialchars($postage_fee > 0 ? bookstore_format_toman($postage_fee) : 'رایگان', ENT_QUOTES, 'UTF-8') ?></dd>
+            <dt>تحویل از آموزشگاه</dt>
+            <dd>رایگان (فقط مبلغ کتاب‌ها)</dd>
+            <dt>ارسال با پست</dt>
+            <dd><?= htmlspecialchars(bookstore_format_toman($postage_fee), ENT_QUOTES, 'UTF-8') ?></dd>
         </dl>
-        <?php if (empty($payment['card'])): ?>
-            <p class="bookstore-hint">شماره کارت را از آموزشگاه بگیرید. بعد از واریز، رسید را همین‌جا بگذارید.</p>
-        <?php endif; ?>
     </section>
 
     <div class="bookstore-grid">
         <section class="bookstore-panel" aria-labelledby="bookstoreFormTitle">
-            <h2 id="bookstoreFormTitle">فرم سفارش</h2>
+            <h2 id="bookstoreFormTitle">فرم سفارش آنلاین</h2>
             <div class="bookstore-steps" aria-hidden="true">
                 <span class="bookstore-step is-on" data-step="1">۱. سطح</span>
                 <span class="bookstore-step" data-step="2">۲. کتاب‌ها</span>
-                <span class="bookstore-step" data-step="3">۳. تحویل</span>
+                <span class="bookstore-step" data-step="3">۳. تحویل و پرداخت</span>
             </div>
             <label for="bookstorePackageSelect">سطح کلاس</label>
             <select id="bookstorePackageSelect">
@@ -123,7 +91,6 @@ if ($pay_note === '') {
                     <option value="<?= htmlspecialchars($package_code, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($package_meta['title'], ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
             </select>
-            <p class="bookstore-hint">بعد از ثبت فرم، سفارش در حالت «در انتظار رسید» می‌ماند. مبلغ کتاب و در صورت ارسال پستی هزینه پست را واریز کنید، بعد رسید را بارگذاری کنید تا سفارش ثبت شود.</p>
             <div class="bookstore-mode" id="bookstoreMode" hidden>
                 <button type="button" class="bookstore-mode-btn is-active" data-mode="all" id="bookstoreModeAll">همه کتاب‌ها</button>
                 <button type="button" class="bookstore-mode-btn" data-mode="custom" id="bookstoreModeCustom">فقط بعضی‌ها</button>
@@ -141,14 +108,14 @@ if ($pay_note === '') {
                 <strong id="bookstorePostageValue">—</strong>
             </div>
             <div class="bookstore-total" id="bookstoreTotal" hidden>
-                <span>جمع قابل واریز</span>
+                <span>مبلغ قابل پرداخت آنلاین</span>
                 <strong id="bookstoreTotalValue">—</strong>
             </div>
             <div class="bookstore-delivery" id="bookstoreDelivery" hidden>
                 <span class="bookstore-books-label">چطور تحویل بگیرید؟</span>
                 <div class="bookstore-mode">
-                    <button type="button" class="bookstore-mode-btn is-active" data-delivery="pickup" id="bookstoreDeliveryPickup">از آموزشگاه</button>
-                    <button type="button" class="bookstore-mode-btn" data-delivery="post" id="bookstoreDeliveryPost">ارسال با پست</button>
+                    <button type="button" class="bookstore-mode-btn is-active" data-delivery="pickup" id="bookstoreDeliveryPickup">تحویل از آموزشگاه</button>
+                    <button type="button" class="bookstore-mode-btn" data-delivery="post" id="bookstoreDeliveryPost">ارسال با پست (+ ۲۰۰٬۰۰۰ تومان)</button>
                 </div>
             </div>
             <div class="bookstore-post-fields" id="bookstorePostFields" hidden>
@@ -157,7 +124,7 @@ if ($pay_note === '') {
                 <label for="bookstorePostal">کد پستی ده‌رقمی</label>
                 <input id="bookstorePostal" class="bookstore-input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1234567890" autocomplete="postal-code">
             </div>
-            <button type="button" class="bookstore-submit" id="bookstoreSubmitBtn" hidden>ثبت فرم سفارش</button>
+            <button type="button" class="bookstore-submit" id="bookstoreSubmitBtn" hidden>پرداخت آنلاین با درگاه زیبال</button>
             <p class="bookstore-status" id="bookstoreStatus" hidden></p>
         </section>
 
@@ -165,7 +132,7 @@ if ($pay_note === '') {
             <h2>تاریخچه سفارش‌ها</h2>
             <div class="bookstore-history" id="bookstoreHistory">
                 <?php if (!$orders): ?>
-                    <div class="bookstore-empty">هنوز سفارشی ندارید. فرم را پر کنید تا اینجا دیده شود.</div>
+                    <div class="bookstore-empty">هنوز سفارشی ندارید. فرم را پر کنید و آنلاین پرداخت کنید تا اینجا دیده شود.</div>
                 <?php else: ?>
                     <?php foreach ($orders as $order): ?>
                         <?php student_bookstore_render_order($order); ?>
@@ -280,13 +247,13 @@ if ($pay_note === '') {
             }
         });
         var postage = delivery === 'post' ? (Number(postageFee) || 0) : 0;
-        var postageText = delivery === 'post' ? (postage ? formatToman(postage) : 'رایگان') : 'ندارد (تحویل حضوری)';
+        var postageText = delivery === 'post' ? formatToman(postage) : 'رایگان (تحویل از آموزشگاه)';
         if (booksTotalBox) booksTotalBox.hidden = rows.length === 0;
         if (booksTotalValue) booksTotalValue.textContent = priced ? formatToman(sum) : '—';
         if (postageBox) postageBox.hidden = rows.length === 0;
         if (postageValue) postageValue.textContent = postageText;
         if (totalBox) totalBox.hidden = rows.length === 0;
-        if (totalValue) totalValue.textContent = (priced || postage) ? formatToman(sum + postage) : '—';
+        if (totalValue) totalValue.textContent = priced ? formatToman(sum + postage) : '—';
     }
 
     function syncChecks() {
@@ -363,7 +330,7 @@ if ($pay_note === '') {
         submitBtn.addEventListener('click', function () {
             var packageCode = (select.value || '').trim();
             if (!packageCode) {
-                setStatus('لطفاً یک پکیج انتخاب کنید.', 'is-err');
+                setStatus('لطفاً یک سطح انتخاب کنید.', 'is-err');
                 select.focus();
                 return;
             }
@@ -387,8 +354,8 @@ if ($pay_note === '') {
                 }
             }
             submitBtn.disabled = true;
-            setStatus('در حال ثبت فرم…', '');
-            fetch('bookstore-order.php', {
+            setStatus('در حال انتقال به درگاه پرداخت زیبال…', '');
+            fetch('bookstore-pay.php', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -409,12 +376,11 @@ if ($pay_note === '') {
                     return { ok: false, data: { error: 'پاسخ نامعتبر بود.' } };
                 });
             }).then(function (result) {
-                if (result.ok && result.data.ok) {
-                    var code = result.data.tracking_code || '';
-                    window.location.href = 'bookstore.php?draft=' + encodeURIComponent(code) + '#history';
+                if (result.ok && result.data.ok && result.data.redirect_url) {
+                    window.location.href = result.data.redirect_url;
                     return;
                 }
-                setStatus(result.data.error || 'ثبت فرم انجام نشد.', 'is-err');
+                setStatus(result.data.error || 'اتصال به درگاه انجام نشد.', 'is-err');
                 submitBtn.disabled = false;
             }).catch(function () {
                 setStatus('ارتباط با سرور برقرار نشد.', 'is-err');
@@ -422,48 +388,6 @@ if ($pay_note === '') {
             });
         });
     }
-
-    document.querySelectorAll('[data-receipt-form]').forEach(function (form) {
-        form.addEventListener('submit', function (e) {
-            e.preventDefault();
-            var btn = form.querySelector('button[type="submit"]');
-            var note = form.querySelector('[data-receipt-status]');
-            var data = new FormData(form);
-            if (btn) btn.disabled = true;
-            if (note) {
-                note.hidden = false;
-                note.textContent = 'در حال بارگذاری رسید…';
-                note.classList.remove('is-ok', 'is-err');
-            }
-            fetch('bookstore-order.php', {
-                method: 'POST',
-                credentials: 'same-origin',
-                body: data
-            }).then(function (res) {
-                return res.json().then(function (payload) {
-                    return { ok: res.ok, data: payload || {} };
-                }).catch(function () {
-                    return { ok: false, data: { error: 'پاسخ نامعتبر بود.' } };
-                });
-            }).then(function (result) {
-                if (result.ok && result.data.ok) {
-                    window.location.href = 'bookstore.php?receipt=1#history';
-                    return;
-                }
-                if (note) {
-                    note.classList.add('is-err');
-                    note.textContent = result.data.error || 'بارگذاری رسید انجام نشد.';
-                }
-                if (btn) btn.disabled = false;
-            }).catch(function () {
-                if (note) {
-                    note.classList.add('is-err');
-                    note.textContent = 'ارتباط با سرور برقرار نشد.';
-                }
-                if (btn) btn.disabled = false;
-            });
-        });
-    });
 })();
 </script>
 <?php require_once 'layout-end.php'; ?>

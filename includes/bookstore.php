@@ -235,7 +235,7 @@ function bookstore_fetch_packages(): ?array
 
 function bookstore_postage_fee(): int
 {
-    return (int)bookstore_shop_bundle()['postage_fee'];
+    return 200000;
 }
 
 function bookstore_payment_info(): array
@@ -467,7 +467,7 @@ function bookstore_submit_package(array $student, string $package_code, array $b
         'postal_code' => $deliveryCheck['postal_code'],
         'sell_total' => $sellTotal,
         'postage_fee' => $postage,
-        'status' => 'awaiting_receipt',
+        'status' => (string)($options['status'] ?? 'pending'),
     ];
 
     $hit = bookstore_http($url, [

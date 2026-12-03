@@ -43,4 +43,9 @@ return [
     'wordpress' => [
         'ensure_url' => 'https://ghazalify.com/wp-content/ghazal-identity-ensure.php',
     ],
+    'zibal' => [
+        'merchant' => '', // Set your real Zibal Merchant ID from panel.zibal.ir
+        'sandbox' => false,
+        'callback_url' => 'https://panel.ghazalify.com/dashboard/student/tuition-callback.php',
+    ],
 ];
