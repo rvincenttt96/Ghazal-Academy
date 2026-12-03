@@ -71,7 +71,7 @@ if ($track_id > 0) {
                     'delivery_type' => (string)$tx['delivery_type'],
                     'address' => (string)($tx['address'] ?? ''),
                     'postal_code' => (string)($tx['postal_code'] ?? ''),
-                    'status' => 'pending',
+                    'status' => 'approved',
                 ]);
 
                 $v_ref = (string)($ver['refNumber'] ?? '');

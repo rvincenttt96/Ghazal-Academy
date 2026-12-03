@@ -586,7 +586,7 @@ function zibal_reconcile_student_bookstore_orders(PDO $panel_pdo, int $user_id, 
                             'delivery_type' => (string)$tx['delivery_type'],
                             'address' => (string)($tx['address'] ?? ''),
                             'postal_code' => (string)($tx['postal_code'] ?? ''),
-                            'status' => 'pending',
+                            'status' => 'approved',
                         ]);
                         $panel_pdo->prepare("
                             UPDATE zibal_bookstore_orders
