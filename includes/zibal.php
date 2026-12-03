@@ -540,9 +540,10 @@ function zibal_student_acc_rows(array $panel_student): array
         }
     }
 
-    // Fallback: for active terms where studentCode wasn't synced yet, check phone/name match (read-only)
-    $active_terms = $acc->query("SELECT id, name, status FROM terms WHERE status = 'active' ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
-    foreach ($active_terms as $t) {
+    // Fallback: for ALL terms (active + completed past terms like Fall 2 / Fall 1 / Summer 2)
+    // where studentCode wasn't synced yet, check phone/name match (100% read-only)
+    $all_terms = $acc->query("SELECT id, name, status FROM terms ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($all_terms as $t) {
         $tid = (string)$t['id'];
         if (isset($by_term[$tid])) {
             continue;

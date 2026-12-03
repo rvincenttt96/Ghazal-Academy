@@ -82,9 +82,13 @@ $st_hist = $pdo->prepare("
 $st_hist->execute([$user_id]);
 $payment_history = $st_hist->fetchAll(PDO::FETCH_ASSOC);
 
-// Compute summary across ACTIVE accounting terms ONLY (or any term with positive debt)
-$active_debt_rows = [];
+// Separate current-term debts vs past-term overdue debts (بدهی معوقه ترم‌های گذشته)
+$current_debt_rows = [];
+$overdue_debt_rows = [];
 $settled_rows = [];
+$total_current_debt = 0;
+$total_overdue_debt = 0;
+
 foreach ($acc_rows as $tid => $r) {
     $st_str = strtolower(trim((string)($r['status'] ?? '')));
     $debt = (int)($r['debt'] ?? 0);
@@ -93,11 +97,19 @@ foreach ($acc_rows as $tid => $r) {
     if ($st_str === 'paid' || $debt <= 0) {
         $settled_rows[] = $r;
     } elseif ($st_str === 'unpaid' && $debt > 0) {
-        $active_debt_rows[] = $r;
+        if ($term_status === 'completed') {
+            $overdue_debt_rows[] = $r;
+            $total_overdue_debt += $debt;
+        } else {
+            $current_debt_rows[] = $r;
+            $total_current_debt += $debt;
+        }
     } elseif ($term_status === 'active') {
         $settled_rows[] = $r;
     }
 }
+$active_debt_rows = array_merge($current_debt_rows, $overdue_debt_rows);
+$grand_total_debt = $total_current_debt + $total_overdue_debt;
 
 $zibal_cfg = zibal_config();
 $err_banner = trim((string)($_GET['err'] ?? ''));
@@ -145,6 +157,18 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
     background: rgba(245, 158, 11, 0.2);
     border: 1px solid rgba(245, 158, 11, 0.6);
     color: #fcd34d;
+}
+.tuition-badge.is-overdue {
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.6);
+    color: #fca5a5;
+}
+.tuition-card.is-overdue-card {
+    border-color: rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.06);
+}
+.tuition-pay-btn.is-overdue-btn {
+    background: linear-gradient(135deg, #dc2626, #e11d48);
 }
 .tuition-badge.is-info {
     background: rgba(59, 130, 246, 0.2);
@@ -242,26 +266,57 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
         </div>
     <?php else: ?>
 
-        <!-- Section 1: Active Debts / Remaining Tuition Balance -->
+        <!-- Section 1: Active Debts & Past-Term Overdue Debts -->
         <?php if (!empty($active_debt_rows)): ?>
+            <?php if (!empty($overdue_debt_rows) && count($active_debt_rows) > 1): ?>
+                <div class="tuition-card is-overdue-card">
+                    <div class="tuition-card-head mb-2">
+                        <div>
+                            <h5 class="mb-1">جمع کل بدهی شما (ترم جاری + معوقه ترم‌های گذشته)</h5>
+                            <small style="color: rgba(255,255,255,0.75);">می‌توانید هر ترم را به صورت جداگانه از کارت‌های زیر تسویه کنید.</small>
+                        </div>
+                        <span class="tuition-badge is-overdue"><?= count($active_debt_rows) ?> ترم دارای مانده</span>
+                    </div>
+                    <div class="tuition-metrics mb-0">
+                        <div class="tuition-metric">
+                            <div class="tuition-metric-label">بدهی ترم جاری</div>
+                            <div class="tuition-metric-val" style="color: #fcd34d;"><?= htmlspecialchars(zibal_format_toman($total_current_debt), ENT_QUOTES, 'UTF-8') ?></div>
+                        </div>
+                        <div class="tuition-metric">
+                            <div class="tuition-metric-label">بدهی معوقه ترم‌های گذشته</div>
+                            <div class="tuition-metric-val" style="color: #fca5a5;"><?= htmlspecialchars(zibal_format_toman($total_overdue_debt), ENT_QUOTES, 'UTF-8') ?></div>
+                        </div>
+                        <div class="tuition-metric">
+                            <div class="tuition-metric-label">مجموع کل قابل پرداخت</div>
+                            <div class="tuition-metric-val" style="color: #fff;"><?= htmlspecialchars(zibal_format_toman($grand_total_debt), ENT_QUOTES, 'UTF-8') ?></div>
+                        </div>
+                    </div>
+                </div>
+            <?php endif; ?>
+
             <?php foreach ($active_debt_rows as $row): ?>
                 <?php
                 $row_debt = (int)$row['debt'];
                 $row_total = (int)$row['totalPayable'];
                 $row_paid = (int)$row['amountPaid'];
                 $row_term_name = (string)($row['term_name'] ?: ('ترم ' . $row['termId']));
+                $is_overdue = strtolower(trim((string)($row['term_status'] ?? ''))) === 'completed';
                 ?>
-                <div class="tuition-card">
+                <div class="tuition-card <?= $is_overdue ? 'is-overdue-card' : '' ?>">
                     <div class="tuition-card-head">
                         <div>
-                            <h5 class="mb-1">پرداخت مانده شهریه — <?= htmlspecialchars($row_term_name, ENT_QUOTES, 'UTF-8') ?></h5>
+                            <h5 class="mb-1">
+                                <?= $is_overdue ? 'بدهی معوقه ترم گذشته' : 'پرداخت مانده شهریه' ?> — <?= htmlspecialchars($row_term_name, ENT_QUOTES, 'UTF-8') ?>
+                            </h5>
                             <small style="color: rgba(255,255,255,0.72);">
                                 سطح: <strong><?= htmlspecialchars((string)$row['level'], ENT_QUOTES, 'UTF-8') ?></strong>
                                 &nbsp;|&nbsp;
                                 نوع کلاس: <strong><?= htmlspecialchars((string)$row['classType'], ENT_QUOTES, 'UTF-8') ?></strong>
                             </small>
                         </div>
-                        <span class="tuition-badge is-debt">مانده قابل پرداخت</span>
+                        <span class="tuition-badge <?= $is_overdue ? 'is-overdue' : 'is-debt' ?>">
+                            <?= $is_overdue ? 'بدهی معوقه (ترم گذشته)' : 'مانده ترم جاری' ?>
+                        </span>
                     </div>
 
                     <div class="tuition-metrics">
@@ -274,8 +329,8 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                             <div class="tuition-metric-val" style="color: #6ee7b7;"><?= htmlspecialchars(zibal_format_toman($row_paid), ENT_QUOTES, 'UTF-8') ?></div>
                         </div>
                         <div class="tuition-metric">
-                            <div class="tuition-metric-label">مانده بدهی</div>
-                            <div class="tuition-metric-val" style="color: #fcd34d;"><?= htmlspecialchars(zibal_format_toman($row_debt), ENT_QUOTES, 'UTF-8') ?></div>
+                            <div class="tuition-metric-label"><?= $is_overdue ? 'مانده بدهی معوقه' : 'مانده بدهی' ?></div>
+                            <div class="tuition-metric-val" style="color: <?= $is_overdue ? '#fca5a5' : '#fcd34d' ?>;"><?= htmlspecialchars(zibal_format_toman($row_debt), ENT_QUOTES, 'UTF-8') ?></div>
                         </div>
                     </div>
 
@@ -294,8 +349,8 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                                    value="<?= $row_debt ?>" required>
                         </div>
 
-                        <button type="submit" class="tuition-pay-btn">
-                            پرداخت آنلاین با درگاه زیبال
+                        <button type="submit" class="tuition-pay-btn <?= $is_overdue ? 'is-overdue-btn' : '' ?>">
+                            <?= $is_overdue ? 'تسویه بدهی معوقه با زیبال' : 'پرداخت آنلاین با درگاه زیبال' ?>
                         </button>
                     </form>
                 </div>
