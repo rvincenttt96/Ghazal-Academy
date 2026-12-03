@@ -86,7 +86,7 @@ if ($track_id > 0) {
 
                 $is_valid_result = ($v_result === 100 || $v_result === 201);
                 $is_valid_status = ($v_status === 1);
-                $is_valid_amount = ($v_amount === (int)$tx['amount_rial']);
+                $is_valid_amount = zibal_amount_matches($v_amount, (int)$tx['amount_rial']);
 
                 if ($is_valid_result && $is_valid_status && $is_valid_amount) {
                     // Fetch panel user info for accounting sync

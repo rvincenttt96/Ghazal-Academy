@@ -59,7 +59,7 @@ if ($track_id > 0) {
             $vs = (int)($ver['status'] ?? 0);
             $va = (int)($ver['amount'] ?? 0);
 
-            if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && $va === (int)$tx['amount_rial']) {
+            if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && zibal_amount_matches($va, (int)$tx['amount_rial'])) {
                 $ust = $pdo->prepare("SELECT id, full_name, username, phone FROM users WHERE id = ? LIMIT 1");
                 $ust->execute([(int)$user_id]);
                 $student = $ust->fetch(PDO::FETCH_ASSOC) ?: ['full_name' => $display_name, 'username' => $username, 'phone' => ''];

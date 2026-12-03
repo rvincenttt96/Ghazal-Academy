@@ -50,7 +50,7 @@ if ($token !== '' && $track_id > 0) {
             $vs = (int)($ver['status'] ?? 0);
             $va = (int)($ver['amount'] ?? 0);
 
-            if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && $va === (int)$link['amount_rial']) {
+            if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && zibal_amount_matches($va, (int)$link['amount_rial'])) {
                 $ref_number = (string)($ver['refNumber'] ?? $track_id);
                 $card_number = (string)($ver['cardNumber'] ?? '');
                 $paid_at = (string)($ver['paidAt'] ?? '');

@@ -324,7 +324,7 @@ function zibal_reconcile_student_payments(PDO $panel_pdo, int $user_id, array $p
                     $vr = (int)($ver['result'] ?? 0);
                     $vs = (int)($ver['status'] ?? 0);
                     $va = (int)($ver['amount'] ?? 0);
-                    if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && $va === (int)$tx_full['amount_rial']) {
+                    if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && zibal_amount_matches($va, (int)$tx_full['amount_rial'])) {
                         $v_ref = (string)($ver['refNumber'] ?? $track_id);
                         $v_card = (string)($ver['cardNumber'] ?? '');
                         $v_paid = (string)($ver['paidAt'] ?? '');
@@ -460,7 +460,7 @@ function zibal_reconcile_student_bookstore_orders(PDO $panel_pdo, int $user_id, 
                     $vr = (int)($ver['result'] ?? 0);
                     $vs = (int)($ver['status'] ?? 0);
                     $va = (int)($ver['amount'] ?? 0);
-                    if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && $va === (int)$tx['amount_rial']) {
+                    if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && zibal_amount_matches($va, (int)$tx['amount_rial'])) {
                         $books = json_decode((string)$tx['books_json'], true);
                         if (!is_array($books)) $books = [];
                         $sub = bookstore_submit_package($student, (string)$tx['package_code'], $books, [
@@ -506,6 +506,24 @@ function zibal_reconcile_student_bookstore_orders(PDO $panel_pdo, int $user_id, 
 function zibal_format_toman(int $amount): string
 {
     return number_format($amount) . ' تومان';
+}
+
+/**
+ * Verify that Zibal's returned Rial amount matches our expected Rial amount.
+ * Never allows underpayment. Allows exact match OR slight positive delta when
+ * "payer pays gateway fee" (کارمزد به عهده پرداخت‌کننده) is enabled in Zibal panel.
+ */
+function zibal_amount_matches(int $verified_rial, int $expected_rial): bool
+{
+    if ($expected_rial <= 0 || $verified_rial < $expected_rial) {
+        return false;
+    }
+    if ($verified_rial === $expected_rial) {
+        return true;
+    }
+    $diff = $verified_rial - $expected_rial;
+    $max_fee_rial = max(150000, (int)ceil($expected_rial * 0.02));
+    return $diff <= $max_fee_rial;
 }
 
 /**
