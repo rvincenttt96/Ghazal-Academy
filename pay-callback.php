@@ -65,6 +65,18 @@ if ($token !== '' && $track_id > 0) {
                         WHERE id = ?
                     ")->execute([$track_id, $ref_number, $card_number, $paid_at, (int)$apply['acc_receipt_id'], (int)$link['id']]);
                     $pdo->commit();
+                    zibal_notify_mattermost([
+                        'section' => (($link['department'] ?? '') === 'german') ? 'لینک پرداخت شهریه آلمانی' : 'لینک پرداخت شهریه انگلیسی',
+                        'payer' => (string)($link['student_name'] ?? '—'),
+                        'code' => (string)($link['student_phone'] ?? ''),
+                        'detail' => trim((string)($link['term_label'] ?? '')) . (!empty($link['level_name']) ? (' — ' . $link['level_name']) : ''),
+                        'base_toman' => (int)$link['amount_toman'],
+                        'paid_rial' => (int)($ver['amount'] ?? $link['amount_rial']),
+                        'track_id' => (string)$track_id,
+                        'ref_number' => $ref_number,
+                        'card_number' => $card_number,
+                        'new_debt' => (int)$apply['new_debt'],
+                    ]);
                     $ok = true;
                     $title = 'پرداخت با موفقیت انجام و ثبت شد';
                     $message = 'مبلغ شهریه با موفقیت تایید و در سیستم حسابداری آموزشگاه زبان غزال ثبت گردید.';
@@ -77,6 +89,18 @@ if ($token !== '' && $track_id > 0) {
                         WHERE id = ?
                     ")->execute([$track_id, $ref_number, $card_number, $paid_at, mb_substr($apply['error'], 0, 250, 'UTF-8'), (int)$link['id']]);
                     $pdo->commit();
+                    zibal_notify_mattermost([
+                        'section' => (($link['department'] ?? '') === 'german') ? 'لینک پرداخت شهریه آلمانی' : 'لینک پرداخت شهریه انگلیسی',
+                        'payer' => (string)($link['student_name'] ?? '—'),
+                        'code' => (string)($link['student_phone'] ?? ''),
+                        'detail' => trim((string)($link['term_label'] ?? '')) . (!empty($link['level_name']) ? (' — ' . $link['level_name']) : ''),
+                        'base_toman' => (int)$link['amount_toman'],
+                        'paid_rial' => (int)($ver['amount'] ?? $link['amount_rial']),
+                        'track_id' => (string)$track_id,
+                        'ref_number' => $ref_number,
+                        'card_number' => $card_number,
+                        'new_debt' => (int)$apply['new_debt'],
+                    ]);
                     $ok = true;
                     $title = 'پرداخت توسط بانک تایید شد';
                     $message = 'پرداخت شما انجام شد؛ لطفاً کد رهگیری زیر را به دفتر آموزشگاه ارائه دهید.';

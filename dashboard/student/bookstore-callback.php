@@ -97,6 +97,20 @@ if ($track_id > 0) {
                 ]);
                 $pdo->commit();
 
+                $books_arr = json_decode((string)($tx['books_json'] ?? '[]'), true);
+                $books_cnt = is_array($books_arr) ? count($books_arr) : 0;
+                zibal_notify_mattermost([
+                    'section' => 'کتابفروشی آنلاین',
+                    'payer' => (string)($student['full_name'] ?? $tx['student_code']),
+                    'code' => (string)($tx['student_code'] ?? ''),
+                    'detail' => 'پکیج ' . (string)($tx['package_code'] ?? '') . ' (' . $books_cnt . ' جلد — ' . (($tx['delivery_type'] ?? '') === 'post' ? 'ارسال پستی' : 'تحویل حضوری') . ')' . ($books_code !== '' ? (' | کد سفارش: ' . $books_code) : ''),
+                    'base_toman' => (int)$tx['amount_toman'],
+                    'paid_rial' => (int)($ver['amount'] ?? $tx['amount_rial']),
+                    'track_id' => (string)$track_id,
+                    'ref_number' => $v_ref,
+                    'card_number' => $v_card,
+                ]);
+
                 $view['ok'] = true;
                 $view['tx'] = $tx;
                 $view['ref_number'] = $v_ref;

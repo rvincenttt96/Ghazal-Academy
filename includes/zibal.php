@@ -47,12 +47,27 @@ function zibal_config(): array
     }
     $merchant = trim((string)($z['merchant'] ?? ''));
     $sandbox = !empty($z['sandbox']) || $merchant === '' || $merchant === 'zibal';
+    $mm_token = trim((string)($z['mm_bot_token'] ?? ''));
+    $mm_url = trim((string)($z['mm_url'] ?? 'https://co.ghazalify.com'));
+    $mm_channel = trim((string)($z['mm_channel_id'] ?? 'j89n6oqnm78bbew4sgmyeg6nyo'));
+    if ($mm_token === '' && is_file(__DIR__ . '/rollcall-config.php')) {
+        $rc = require __DIR__ . '/rollcall-config.php';
+        if (is_array($rc)) {
+            $mm_token = trim((string)($rc['mattermost_bot_token'] ?? ''));
+            if (!empty($rc['mattermost_url'])) {
+                $mm_url = trim((string)$rc['mattermost_url']);
+            }
+        }
+    }
     return [
         'merchant' => $merchant !== '' ? $merchant : 'zibal',
         'sandbox' => $sandbox,
         'base_url' => 'https://gateway.zibal.ir',
         'callback_url' => trim((string)($z['callback_url'] ?? 'https://panel.ghazalify.com/dashboard/student/tuition-callback.php')),
         'sms_pattern_code' => trim((string)($z['sms_pattern_code'] ?? '')),
+        'mm_url' => rtrim($mm_url, '/'),
+        'mm_bot_token' => $mm_token,
+        'mm_channel_id' => $mm_channel,
     ];
 }
 
@@ -77,6 +92,80 @@ function zibal_calc_gateway_fee_tomans(int $baseTomans): int
 function zibal_total_with_fee_tomans(int $baseTomans): int
 {
     return $baseTomans + zibal_calc_gateway_fee_tomans($baseTomans);
+}
+
+/**
+ * Report a verified Zibal payment to Mattermost channel as "Transaction Agent".
+ * Strictly non-blocking: never throws or disrupts payment settlement.
+ */
+function zibal_notify_mattermost(array $info): void
+{
+    try {
+        $cfg = zibal_config();
+        $url = trim((string)($cfg['mm_url'] ?? ''));
+        $token = trim((string)($cfg['mm_bot_token'] ?? ''));
+        $channel = trim((string)($cfg['mm_channel_id'] ?? ''));
+        if ($url === '' || $token === '' || $channel === '') {
+            return;
+        }
+
+        $section = trim((string)($info['section'] ?? 'پرداخت آنلاین زیبال'));
+        $payer = trim((string)($info['payer'] ?? '—'));
+        $code = trim((string)($info['code'] ?? ''));
+        $detail = trim((string)($info['detail'] ?? ''));
+        $base_toman = (int)($info['base_toman'] ?? 0);
+        $paid_rial = (int)($info['paid_rial'] ?? ($base_toman * 10));
+        $paid_toman = (int)round($paid_rial / 10);
+        $fee_toman = max(0, $paid_toman - $base_toman);
+        $track_id = trim((string)($info['track_id'] ?? '—'));
+        $ref_number = trim((string)($info['ref_number'] ?? '—'));
+        $card_number = trim((string)($info['card_number'] ?? '—'));
+        $new_debt = isset($info['new_debt']) ? (int)$info['new_debt'] : null;
+
+        $lines = [];
+        $lines[] = '💳 **پرداخت موفق درگاه زیبال — ' . $section . '**';
+        $lines[] = '- **پرداخت‌کننده:** ' . $payer . ($code !== '' ? (' (`' . $code . '`)') : '');
+        if ($detail !== '') {
+            $lines[] = '- **شرح / دوره:** ' . $detail;
+        }
+        $lines[] = '- **مبلغ خالص ثبت‌شده:** **' . number_format($base_toman) . ' تومان**'
+            . ($fee_toman > 0 ? (' (+ ' . number_format($fee_toman) . ' تومان کارمزد درگاه ← جمع واریزی: ' . number_format($paid_toman) . ' تومان)') : '');
+        if ($new_debt !== null) {
+            $lines[] = '- **مانده بدهی جدید:** ' . ($new_debt <= 0 ? '✅ تسویه کامل (۰ تومان)' : (number_format($new_debt) . ' تومان'));
+        }
+        $lines[] = '- **کد پیگیری زیبال:** `' . $track_id . '` | **مرجع بانکی:** `' . ($ref_number !== '' ? $ref_number : '—') . '`';
+        if ($card_number !== '' && $card_number !== '—') {
+            $lines[] = '- **شماره کارت:** `' . $card_number . '`';
+        }
+        $lines[] = '- **زمان:** ' . zibal_format_datetime_jalali(date('Y-m-d H:i:s'));
+
+        $payload = json_encode([
+            'channel_id' => $channel,
+            'message' => implode("\n", $lines),
+            'props' => [
+                'override_username' => 'Transaction Agent',
+                'from_bot' => 'true',
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $ch = curl_init($url . '/api/v4/posts');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . $token,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+        ]);
+        curl_exec($ch);
+        curl_close($ch);
+    } catch (Throwable $e) {
+        // Silent fail: never block payment flow
+    }
 }
 
 function zibal_result_message(int $code): string
@@ -754,6 +843,20 @@ function zibal_apply_payment_to_accounting(array $tx, array $panel_user, string 
         $acc_receipt_id = (int)$acc->lastInsertId();
 
         $acc->commit();
+
+        zibal_notify_mattermost([
+            'section' => (($tx['payment_type'] ?? '') === 'term_registration') ? 'ثبت‌نام آنلاین ترم (پنل دانش‌آموز)' : 'تسویه شهریه (پنل دانش‌آموز)',
+            'payer' => trim((string)($panel_user['full_name'] ?? $student_code)),
+            'code' => $student_code,
+            'detail' => trim((string)($tx['level_name'] ?? '')) . (($tx['class_type'] ?? '') !== '' ? (' — ' . $tx['class_type']) : '') . ' (ترم ' . $acc_term_id . ')',
+            'base_toman' => $amount_toman,
+            'paid_rial' => (int)($tx['amount_rial'] ?? ($amount_toman * 10)),
+            'track_id' => (string)($tx['track_id'] ?? ''),
+            'ref_number' => $ref_number,
+            'card_number' => (string)($tx['card_number'] ?? ''),
+            'new_debt' => $new_debt,
+        ]);
+
         return [
             'ok' => true,
             'acc_student_id' => $acc_student_id,
