@@ -61,15 +61,20 @@ if ($action === 'send_sms') {
 
     $cfg = zibal_config();
     $pattern_code = trim((string)($cfg['sms_pattern_code'] ?? ''));
+    $sms_vars = [
+        'name' => (string)$link['student_name'],
+        'term' => (string)($link['term_label'] ?: 'شهریه'),
+        'amount' => number_format((int)$link['amount_toman']),
+        'code' => (string)$link['token'],
+    ];
+    $log_text = 'لینک پرداخت شهریه (' . ($link['term_label'] ?: 'شهریه') . ') — ' . number_format((int)$link['amount_toman']) . ' تومان | panel.ghazalify.com/pay.php?c=' . $link['token'];
+
     if ($pattern_code !== '' && function_exists('sendFarazSMS')) {
-        $sms_res = sendFarazSMS($phone, $pattern_code, [
-            'name' => (string)$link['student_name'],
-            'term' => (string)($link['term_label'] ?: 'شهریه'),
-            'amount' => number_format((int)$link['amount_toman']),
-            'code' => (string)$link['token'],
-        ]);
+        $send_type = 'pattern';
+        $sms_res = sendFarazSMS($phone, $pattern_code, $sms_vars);
         $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300);
     } elseif (function_exists('sms_send_once')) {
+        $send_type = 'simple';
         $text = $link['student_name'] . " عزیز\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (" . ($link['term_label'] ?: 'شهریه') . ") به مبلغ " . number_format((int)$link['amount_toman']) . " تومان:\npanel.ghazalify.com/pay.php?c=" . $link['token'] . "\nمهلت اعتبار لینک: ۲۰ دقیقه";
         $sms_res = sms_send_once($phone, $text);
         $ok = !empty($sms_res['ok']);
@@ -78,6 +83,29 @@ if ($action === 'send_sms') {
         echo json_encode(['ok' => false, 'error' => 'سرویس پیامک فعال نیست.'], JSON_UNESCAPED_UNICODE);
         exit;
     }
+
+    // Record immediately in sms_manual_logs so Supervisor SMS Center displays it in real time
+    try {
+        if (function_exists('sms_ensure_schema')) {
+            sms_ensure_schema($pdo);
+        }
+        $pdo->prepare("
+            INSERT INTO sms_manual_logs (
+                sender_id, send_type, pattern_code, recipient_phone, recipient_name,
+                recipient_role, message_text, variables_json, status, response_info, created_at
+            ) VALUES (0, ?, ?, ?, ?, 'student', ?, ?, ?, ?, ?)
+        ")->execute([
+            $send_type,
+            $pattern_code !== '' ? $pattern_code : null,
+            $phone,
+            (string)$link['student_name'],
+            $log_text,
+            json_encode($sms_vars, JSON_UNESCAPED_UNICODE),
+            $ok ? 'sent' : 'failed',
+            mb_substr((string)($sms_res['response'] ?? ($sms_res['error'] ?? '')), 0, 500, 'UTF-8'),
+            date('Y-m-d H:i:s'),
+        ]);
+    } catch (Throwable $e) {}
 
     if ($ok) {
         $pdo->prepare("UPDATE zibal_payment_links SET sms_sent = 1 WHERE id = ?")->execute([(int)$link['id']]);
