@@ -1,0 +1,134 @@
+name: Auto-Deploy to DirectAdmin (Panel & Accounting)
+
+on:
+  push:
+    branches:
+      - education
+  workflow_dispatch:
+    inputs:
+      files:
+        description: 'Optional comma-separated repo file paths to deploy (leave empty to deploy latest commit)'
+        required: false
+        default: ''
+
+concurrency:
+  group: ghazal-directadmin-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup Node.js for JS syntax gate
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Collect changed files
+        id: changed
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.files }}" ]; then
+            echo "${{ github.event.inputs.files }}" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' > /tmp/deploy_files.txt
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            git diff --name-only --diff-filter=ACMR "${{ github.event.before }}" "${{ github.sha }}" > /tmp/deploy_files.txt
+          else
+            git diff --name-only --diff-filter=ACMR HEAD~1 HEAD > /tmp/deploy_files.txt
+          fi
+          echo "Raw changed files:"
+          cat /tmp/deploy_files.txt
+
+      - name: Pre-deploy syntax check (PHP & JS)
+        shell: bash
+        run: |
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            [ ! -f "$f" ] && continue
+            case "$f" in
+              *.php)
+                echo "Checking PHP syntax: $f"
+                php -l "$f"
+                ;;
+              *.js)
+                echo "Checking JS syntax: $f"
+                node -c "$f"
+                ;;
+            esac
+          done < /tmp/deploy_files.txt
+
+      - name: Deploy changed files to DirectAdmin
+        env:
+          DA_URL: ${{ secrets.DA_URL }}
+          DA_USER: ${{ secrets.DA_USER }}
+          DA_PASS: ${{ secrets.DA_PASS }}
+        shell: bash
+        run: |
+          if [ -z "$DA_URL" ] || [ -z "$DA_USER" ] || [ -z "$DA_PASS" ]; then
+            echo "::notice::DA_URL / DA_USER / DA_PASS secrets are not configured yet. Skipping upload."
+            exit 0
+          fi
+
+          DA_BASE="${DA_URL%/}"
+          UPLOADED=0
+
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            [ ! -f "$f" ] && continue
+
+            # Never deploy repo metadata, docs, temp files, or secret configs
+            case "$f" in
+              .github/*|.git*|GEMINI.md|README.md|LICENSE|*.bak*|*_tmp_*|.env*)
+                echo "SKIP (meta/temp): $f"
+                continue
+                ;;
+              *zibal-config.php|*rollcall-config.php|*config.php)
+                case "$f" in
+                  *.example.php) ;;
+                  *)
+                    echo "SKIP (secret config): $f"
+                    continue
+                    ;;
+                esac
+                ;;
+            esac
+
+            # Route accounting-portal/* -> acccounting.ghazalify.com, everything else -> panel.ghazalify.com
+            if [[ "$f" == accounting-portal/* ]]; then
+              REL="${f#accounting-portal/}"
+              DOMAIN_ROOT="/domains/acccounting.ghazalify.com/public_html"
+            else
+              REL="$f"
+              DOMAIN_ROOT="/domains/panel.ghazalify.com/public_html"
+            fi
+
+            SUBDIR="$(dirname "$REL")"
+            BASENAME="$(basename "$REL")"
+            if [ "$SUBDIR" = "." ]; then
+              REMOTE_DIR="$DOMAIN_ROOT"
+            else
+              REMOTE_DIR="$DOMAIN_ROOT/$SUBDIR"
+            fi
+
+            echo "Uploading $f -> $REMOTE_DIR/$BASENAME"
+            RESP=$(curl -sS --retry 3 --retry-delay 3 --max-time 30 \
+              -u "${DA_USER}:${DA_PASS}" \
+              -F "action=upload" \
+              -F "path=${REMOTE_DIR}" \
+              -F "file1=@${f};filename=${BASENAME}" \
+              "${DA_BASE}/CMD_API_FILE_MANAGER")
+
+            if echo "$RESP" | grep -q "error=0"; then
+              echo "  OK: $REMOTE_DIR/$BASENAME"
+              UPLOADED=$((UPLOADED + 1))
+            else
+              echo "::error::Failed uploading $f -> $RESP"
+              exit 1
+            fi
+          done < /tmp/deploy_files.txt
+
+          echo "Deployment complete. Total files uploaded: $UPLOADED"
