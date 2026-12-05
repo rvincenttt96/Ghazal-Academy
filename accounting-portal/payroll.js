@@ -10,6 +10,8 @@
   var GERMAN_A1_200K_TEACHERS = ['نیما طهرانی', 'مهران شاهین خو', 'طیبه میرزایی'];
   var GERMAN_ROSTER = ['هلیا پرتاجلی', 'نیما طهرانی', 'مهران شاهین خو', 'طیبه میرزایی'];
   var germanTeachersDb = [];
+  var germanClasses = [];
+  var germanAddClassTeacher = null;
   var germanDelConfirmId = null;
   var germanStudentRows = [];
   var germanDrafts = {};
@@ -325,6 +327,84 @@
       }).then(function () { loadGermanSalaries(); }).catch(function (err) { setNotice('err', err.message); });
       return;
     }
+    if (act === 'german-add-class-toggle') {
+      var tk = t.getAttribute('data-gkey') || '';
+      germanAddClassTeacher = (germanAddClassTeacher === tk) ? null : tk;
+      render();
+      return;
+    }
+    if (act === 'german-cls-step') {
+      var cid = Number(t.getAttribute('data-cid') || 0);
+      var delta = Number(t.getAttribute('data-delta') || 0);
+      if (cid > 0 && delta !== 0) {
+        api('/german-api.php?action=update_class_sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: cid, delta: delta })
+        }).then(function () { loadGermanSalaries(); }).catch(function (err) { setNotice('err', err.message); });
+      }
+      return;
+    }
+    if (act === 'german-cls-del') {
+      var delCid = Number(t.getAttribute('data-cid') || 0);
+      if (delCid > 0) {
+        api('/german-api.php?action=delete_class', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: delCid })
+        }).then(function () { loadGermanSalaries(); }).catch(function (err) { setNotice('err', err.message); });
+      }
+      return;
+    }
+    if (act === 'german-issue-classes') {
+      var gKeyC = t.getAttribute('data-gkey') || '';
+      var myCls = germanClasses.filter(function (c) { return normFa(c.teacherName) === gKeyC; });
+      if (!myCls.length) {
+        setNotice('err', 'ابتدا حداقل یک کلاس برای این استاد اضافه کنید.');
+        return;
+      }
+      var curTc = currentTerm();
+      var totSess = 0;
+      var totAmt = 0;
+      var parts = [];
+      myCls.forEach(function (c) {
+        var s = Number(c.sessionsCount) || 0;
+        var r = Number(c.ratePerSession) || resolveGermanRate(c.teacherName, c.classType, c.level).rate;
+        totSess += s;
+        totAmt += s * r;
+        var ctFa = c.classType === 'private' ? 'خصوصی' : 'گروهی';
+        parts.push(ctFa + ' ' + c.level + (c.title ? (' (' + c.title + ')') : '') + ': ' + s + 'ج');
+      });
+      if (totAmt <= 0) {
+        setNotice('err', 'جمع حقوق این استاد صفر است؛ تعداد جلسات کلاس‌ها را بررسی کنید.');
+        return;
+      }
+      submitting = true;
+      render();
+      api('/german-api.php?action=create_salary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          termId: termId || '',
+          teacherName: gKeyC,
+          manualTerm: curTc ? curTc.name : '',
+          role: 'استاد آلمانی (' + myCls.length + ' کلاس)',
+          sessionsCount: totSess,
+          ratePerSession: totSess > 0 ? Math.round(totAmt / totSess) : 0,
+          amount: totAmt,
+          status: 'unpaid',
+          note: parts.join(' + ')
+        })
+      }).then(function () {
+        submitting = false;
+        setNotice('ok', 'فیش حقوق ' + gKeyC + ' صادر شد.');
+        loadGermanSalaries();
+      }).catch(function (err) {
+        submitting = false;
+        setNotice('err', err.message || 'صدور فیش انجام نشد');
+      });
+      return;
+    }
     if (act === 'german-issue') {
       var gKey = t.getAttribute('data-gkey') || '';
       var draft = germanDrafts[gKey];
@@ -518,6 +598,14 @@
       updateGermanDraft(e.target.getAttribute('data-gkey'), e.target.getAttribute('data-gdraft'), e.target.value);
       return;
     }
+    if (e.target && e.target.form && e.target.form.getAttribute('data-pay') === 'german-class-form') {
+      var cf = e.target.form;
+      if (e.target.name === 'ct' || e.target.name === 'lv') {
+        var rObj = resolveGermanRate(cf.getAttribute('data-gkey') || '', cf.ct.value, cf.lv.value);
+        if (cf.rate && rObj.rate > 0) cf.rate.value = String(rObj.rate);
+      }
+      return;
+    }
     if (e.target && e.target.form && e.target.form.getAttribute('data-pay') === 'german-form') {
       syncGermanFormCalc(e.target.form, e.target.name);
       return;
@@ -541,6 +629,38 @@
   function onSubmit(e) {
     var form = e.target;
     if (!form) return;
+    if (form.getAttribute('data-pay') === 'german-class-form') {
+      e.preventDefault();
+      var tName = form.getAttribute('data-gkey') || '';
+      var ct = form.ct.value === 'private' ? 'private' : 'group';
+      var lv = String(form.lv.value || 'A1').toUpperCase();
+      var title = (form.ttl.value || '').trim();
+      var sess = digits(form.sess.value);
+      var rate = digits(form.rate.value) || resolveGermanRate(tName, ct, lv).rate;
+      submitting = true;
+      render();
+      api('/german-api.php?action=create_class', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          termId: termId || '',
+          teacherName: tName,
+          title: title,
+          classType: ct,
+          level: lv,
+          sessionsCount: sess,
+          ratePerSession: rate
+        })
+      }).then(function () {
+        submitting = false;
+        germanAddClassTeacher = null;
+        loadGermanSalaries();
+      }).catch(function (err) {
+        submitting = false;
+        setNotice('err', err.message || 'ثبت کلاس انجام نشد');
+      });
+      return;
+    }
     if (form.getAttribute('data-pay') === 'german-form') {
       e.preventDefault();
       submitGermanSalary(form);
@@ -1111,6 +1231,7 @@
     api('/german-api.php?action=salaries' + qTerm).then(function (data) {
       germanSalaries = (data && data.salaries) ? data.salaries : [];
       germanTeachersDb = (data && Array.isArray(data.teachers)) ? data.teachers : [];
+      germanClasses = (data && Array.isArray(data.classes)) ? data.classes : [];
       germanStudentRows = (data && data.student_rows) ? data.student_rows : [];
       loading = false;
       render();
@@ -1323,32 +1444,70 @@
     var rosterHtml = '<div class="gz-pay-cards">' + roster.map(function (item) {
       var d = item.draft;
       var kEsc = esc(item.key);
-      var liveAmt = digits(d.sessions) * digits(d.rate);
+      var myCls = germanClasses.filter(function (c) { return normFa(c.teacherName) === item.key; });
+      var clsTotal = myCls.reduce(function (sum, c) {
+        var r = Number(c.ratePerSession) || resolveGermanRate(c.teacherName, c.classType, c.level).rate;
+        return sum + ((Number(c.sessionsCount) || 0) * r);
+      }, 0);
+      var isAdding = germanAddClassTeacher === item.key;
+      var defAddRate = resolveGermanRate(d.teacherName, 'group', 'A1').rate;
+
+      var clsListHtml = myCls.length
+        ? '<div style="width:100%;margin-top:8px;border-top:1px solid rgba(255,255,255,0.07);padding-top:8px;display:flex;flex-direction:column;gap:6px;">' +
+            myCls.map(function (c) {
+              var r = Number(c.ratePerSession) || resolveGermanRate(c.teacherName, c.classType, c.level).rate;
+              var s = Number(c.sessionsCount) || 0;
+              var sub = s * r;
+              var ctFa = c.classType === 'private' ? 'خصوصی' : 'گروهی';
+              return (
+                '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.07);border-radius:10px;padding:7px 10px;font-size:0.81rem;font-variant-numeric:tabular-nums;">' +
+                  '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                    '<span style="color:#f8fafc;font-weight:700;">' + ctFa + ' <bdi>' + esc(c.level) + '</bdi></span>' +
+                    (c.title ? ('<span style="color:#94a3b8;">(' + esc(c.title) + ')</span>') : '') +
+                    '<span style="color:#64748b;">• نرخ ' + money(r) + ' ت</span>' +
+                  '</div>' +
+                  '<div style="display:flex;align-items:center;gap:6px;">' +
+                    '<button type="button" data-pay="german-cls-step" data-cid="' + esc(c.id) + '" data-delta="-1" style="' + ctlStyle + 'min-height:28px;padding:2px 9px;cursor:pointer;">−</button>' +
+                    '<strong style="min-width:56px;text-align:center;">' + s + ' جلسه</strong>' +
+                    '<button type="button" data-pay="german-cls-step" data-cid="' + esc(c.id) + '" data-delta="1" style="' + ctlStyle + 'min-height:28px;padding:2px 9px;cursor:pointer;">+</button>' +
+                    '<strong style="min-width:96px;text-align:left;color:#6ee7b7;">' + money(sub) + ' ت</strong>' +
+                    '<button type="button" data-pay="german-cls-del" data-cid="' + esc(c.id) + '" title="حذف کلاس" style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.3);color:#fca5a5;border-radius:7px;padding:3px 8px;font-size:0.75rem;cursor:pointer;">✕</button>' +
+                  '</div>' +
+                '</div>'
+              );
+            }).join('') +
+          '</div>'
+        : '';
+
+      var addFormHtml = isAdding
+        ? '<form data-pay="german-class-form" data-gkey="' + kEsc + '" style="width:100%;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.1);display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
+            '<select name="ct" style="' + ctlStyle + '"><option value="group" selected>گروهی</option><option value="private">خصوصی</option></select>' +
+            '<select name="lv" dir="ltr" style="' + ctlStyle + '"><option value="A1" selected>A1</option><option value="A2">A2</option><option value="B1">B1</option><option value="B2">B2</option></select>' +
+            '<input name="ttl" placeholder="نام کلاس (اختیاری)" style="' + ctlStyle + 'flex:1;min-width:120px;">' +
+            '<input name="sess" type="number" min="0" value="10" placeholder="جلسه" title="تعداد جلسات" style="' + ctlStyle + 'width:72px;text-align:center;">' +
+            '<input name="rate" type="number" min="0" value="' + defAddRate + '" placeholder="نرخ" title="نرخ هر جلسه" style="' + ctlStyle + 'width:108px;text-align:center;">' +
+            '<button type="submit" class="gz-pay-btn" style="padding:7px 12px;font-size:0.79rem;">ثبت کلاس</button>' +
+          '</form>'
+        : '';
+
       return (
-        '<article class="gz-pay-card" style="flex-wrap:wrap;gap:12px;">' +
-          '<div style="min-width:160px;">' +
-            '<strong>' + esc(d.teacherName) + '</strong>' +
-            '<p style="margin:3px 0 0;font-size:0.78rem;color:#94a3b8;">' +
-              (item.studentCount > 0 ? (item.studentCount + ' زبان‌آموز در این ترم') : 'دپارتمان آلمانی') +
-              (item.issued.length > 0 ? (' • ' + item.issued.length + ' فیش صادرشده') : '') +
-            '</p>' +
+        '<article class="gz-pay-card" style="flex-direction:column;align-items:stretch;gap:6px;">' +
+          '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;width:100%;">' +
+            '<div>' +
+              '<strong>' + esc(d.teacherName) + '</strong>' +
+              '<p style="margin:2px 0 0;font-size:0.78rem;color:#94a3b8;">' +
+                (myCls.length ? (myCls.length + ' کلاس در این ترم') : (item.studentCount > 0 ? (item.studentCount + ' زبان‌آموز • هنوز کلاسی تعریف نشده') : 'هنوز کلاسی تعریف نشده')) +
+                (item.issued.length > 0 ? (' • ' + item.issued.length + ' فیش صادرشده') : '') +
+              '</p>' +
+            '</div>' +
+            '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">' +
+              '<b style="font-variant-numeric:tabular-nums;">' + money(clsTotal) + ' <small>تومان</small></b>' +
+              '<button type="button" class="gz-pay-btn gz-pay-btn--ghost" data-pay="german-add-class-toggle" data-gkey="' + kEsc + '" style="padding:6px 11px;font-size:0.78rem;">' + (isAdding ? 'بستن' : '+ کلاس') + '</button>' +
+              (myCls.length ? '<button type="button" class="gz-pay-btn" data-pay="german-issue-classes" data-gkey="' + kEsc + '" style="padding:6px 12px;font-size:0.78rem;"' + (submitting ? ' disabled' : '') + '>صدور فیش</button>' : '') +
+            '</div>' +
           '</div>' +
-          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1;justify-content:flex-end;">' +
-            '<select data-gdraft="classType" data-gkey="' + kEsc + '" style="' + ctlStyle + '">' +
-              '<option value="group"' + (d.classType === 'group' ? ' selected' : '') + '>گروهی</option>' +
-              '<option value="private"' + (d.classType === 'private' ? ' selected' : '') + '>خصوصی</option>' +
-            '</select>' +
-            '<select data-gdraft="level" data-gkey="' + kEsc + '" dir="ltr" style="' + ctlStyle + '">' +
-              '<option value="A1"' + (d.level === 'A1' ? ' selected' : '') + '>A1</option>' +
-              '<option value="A2"' + (d.level === 'A2' ? ' selected' : '') + '>A2</option>' +
-              '<option value="B1"' + (d.level === 'B1' ? ' selected' : '') + '>B1</option>' +
-              '<option value="B2"' + (d.level === 'B2' ? ' selected' : '') + '>B2</option>' +
-            '</select>' +
-            '<input type="number" min="0" data-gdraft="sessions" data-gkey="' + kEsc + '" value="' + digits(d.sessions) + '" placeholder="جلسه" title="تعداد جلسات" style="' + ctlStyle + 'width:76px;text-align:center;">' +
-            '<input type="number" min="0" data-gdraft="rate" data-gkey="' + kEsc + '" value="' + digits(d.rate) + '" placeholder="نرخ" title="نرخ هر جلسه (تومان)" style="' + ctlStyle + 'width:112px;text-align:center;">' +
-            '<b style="min-width:105px;text-align:left;font-variant-numeric:tabular-nums;"><span data-gamt="' + kEsc + '">' + money(liveAmt) + '</span> <small>تومان</small></b>' +
-            '<button type="button" class="gz-pay-btn" data-pay="german-issue" data-gkey="' + kEsc + '" style="padding:7px 13px;font-size:0.8rem;"' + (submitting ? ' disabled' : '') + '>صدور فیش</button>' +
-          '</div>' +
+          clsListHtml +
+          addFormHtml +
         '</article>'
       );
     }).join('') + '</div>';

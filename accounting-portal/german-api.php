@@ -138,6 +138,21 @@ function ga_ensure_schema(PDO $pdo): void
             $insT->execute($row);
         }
     } catch (Throwable $e) {}
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS german_classes (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            termId VARCHAR(64) NOT NULL DEFAULT '',
+            teacherName VARCHAR(150) NOT NULL,
+            title VARCHAR(120) NOT NULL DEFAULT '',
+            classType ENUM('group','private') NOT NULL DEFAULT 'group',
+            level VARCHAR(16) NOT NULL DEFAULT 'A1',
+            sessionsCount INT NOT NULL DEFAULT 0,
+            ratePerSession INT NOT NULL DEFAULT 0,
+            createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_gc_term_teacher (termId, teacherName)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
 }
 
 function ga_status(int $total, int $paid): string
@@ -321,6 +336,49 @@ try {
         exit;
     }
 
+    if ($action === 'create_class' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $teacher = trim((string)($in['teacherName'] ?? ''));
+        if ($teacher === '') throw new RuntimeException('نام استاد الزامی است.');
+        $termId = trim((string)($in['termId'] ?? ''));
+        $title = trim((string)($in['title'] ?? ''));
+        $classType = (($in['classType'] ?? '') === 'private') ? 'private' : 'group';
+        $level = strtoupper(trim((string)($in['level'] ?? 'A1')));
+        if (!in_array($level, ['A1', 'A2', 'B1', 'B2'], true)) $level = 'A1';
+        $sessions = max(0, (int)($in['sessionsCount'] ?? 0));
+        $rate = max(0, (int)($in['ratePerSession'] ?? 0));
+        $pdo->prepare("
+            INSERT INTO german_classes (termId, teacherName, title, classType, level, sessionsCount, ratePerSession)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ")->execute([$termId, $teacher, $title, $classType, $level, $sessions, $rate]);
+        echo json_encode(['ok' => true, 'id' => (int)$pdo->lastInsertId()], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'update_class_sessions' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $id = (int)($in['id'] ?? 0);
+        if ($id <= 0) throw new RuntimeException('شناسه کلاس نامعتبر است.');
+        if (isset($in['delta'])) {
+            $delta = (int)$in['delta'];
+            $pdo->prepare("UPDATE german_classes SET sessionsCount = GREATEST(0, sessionsCount + ?) WHERE id = ?")->execute([$delta, $id]);
+        } else {
+            $sess = max(0, (int)($in['sessionsCount'] ?? 0));
+            $pdo->prepare("UPDATE german_classes SET sessionsCount = ? WHERE id = ?")->execute([$sess, $id]);
+        }
+        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'delete_class' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $id = (int)($in['id'] ?? 0);
+        if ($id <= 0) throw new RuntimeException('شناسه کلاس نامعتبر است.');
+        $pdo->prepare("DELETE FROM german_classes WHERE id = ?")->execute([$id]);
+        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'salaries') {
         $termId = trim((string)($_GET['termId'] ?? ''));
         $teachers = $pdo->query("SELECT * FROM german_teachers WHERE isActive = 1 ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
@@ -332,9 +390,14 @@ try {
             $stuSt = $pdo->prepare("SELECT teacherName, classType, level, sessionsCount FROM german_students WHERE termId = ? AND teacherName <> ''");
             $stuSt->execute([$termId]);
             $stuRows = $stuSt->fetchAll(PDO::FETCH_ASSOC);
+
+            $clsSt = $pdo->prepare("SELECT * FROM german_classes WHERE termId = ? ORDER BY id ASC");
+            $clsSt->execute([$termId]);
+            $clsRows = $clsSt->fetchAll(PDO::FETCH_ASSOC);
         } else {
             $rows = $pdo->query("SELECT * FROM german_salaries ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
             $stuRows = $pdo->query("SELECT teacherName, classType, level, sessionsCount FROM german_students WHERE teacherName <> ''")->fetchAll(PDO::FETCH_ASSOC);
+            $clsRows = $pdo->query("SELECT * FROM german_classes ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
         }
         $summary = ['count' => count($rows), 'total' => 0, 'paid' => 0, 'unpaid' => 0];
         foreach ($rows as $r) {
@@ -343,7 +406,7 @@ try {
             if ($r['status'] === 'paid') $summary['paid'] += $amt;
             else $summary['unpaid'] += $amt;
         }
-        echo json_encode(['ok' => true, 'salaries' => $rows, 'teachers' => $teachers, 'student_rows' => $stuRows, 'summary' => $summary], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'salaries' => $rows, 'teachers' => $teachers, 'classes' => $clsRows, 'student_rows' => $stuRows, 'summary' => $summary], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

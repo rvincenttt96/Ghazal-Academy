@@ -1337,6 +1337,9 @@
     if (!document.documentElement.classList.contains('gz-german-open') && activeGerman) {
       activeGerman = false;
     }
+    if (activeGerman && !gTerms.length && document.documentElement.classList.contains('gz-app-ready')) {
+      loadGermanTermsThenStudents();
+    }
     refreshEnglishDebtorsAndInject();
     renderBookstoreProfitCard();
   }
