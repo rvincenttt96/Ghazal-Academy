@@ -143,20 +143,20 @@
       '.gzg-table-wrap{-webkit-overflow-scrolling:touch;}' +
       '.gzg-paylink-inline{white-space:nowrap!important;flex-shrink:0!important;}' +
       '@media(max-width:768px){' +
-        /* Global Top Header & Mobile Search Bar Fix across ALL pages */
-        '#root header{position:sticky!important;top:0!important;z-index:60!important;min-height:60px!important;height:auto!important;overflow:visible!important;background:rgba(11,15,25,0.96)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;}' +
-        'html.gz-acc-search-open #root header div[class*="inset-x-4"][class*="absolute"]{position:fixed!important;top:0!important;right:0!important;left:0!important;bottom:auto!important;width:100%!important;height:60px!important;transform:none!important;margin:0!important;padding:9px 12px!important;background:#0b0f19!important;border-bottom:1px solid rgba(255,255,255,0.12)!important;z-index:9990!important;display:flex!important;align-items:center!important;gap:8px!important;box-sizing:border-box!important;opacity:1!important;visibility:visible!important;}' +
-        'html.gz-acc-search-open #root header div[class*="inset-x-4"][class*="absolute"] > div{flex:1!important;min-width:0!important;position:relative!important;}' +
-        'html.gz-acc-search-open #root header div[class*="inset-x-4"][class*="absolute"] input{width:100%!important;height:42px!important;min-height:42px!important;font-size:16px!important;line-height:1.4!important;padding:0 38px 0 12px!important;border-radius:12px!important;background:#141926!important;border:1px solid rgba(225,29,72,0.55)!important;color:#f8fafc!important;box-sizing:border-box!important;margin:0!important;opacity:1!important;}' +
-        'html.gz-acc-search-open #root header div[class*="inset-x-4"][class*="absolute"] .gz-search-close-btn{position:static!important;transform:none!important;flex-shrink:0!important;width:40px!important;height:40px!important;border-radius:11px!important;background:rgba(255,255,255,0.08)!important;border:1px solid rgba(255,255,255,0.14)!important;color:#f8fafc!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:16px!important;cursor:pointer!important;transition:transform 150ms var(--gz-ease-out)!important;}' +
-        'html.gz-acc-search-open #root header div[class*="inset-x-4"][class*="absolute"] .gz-search-close-btn:active{transform:scale(0.97)!important;}' +
-        /* Payroll Mobile Toolbar & Tabs Fix (no truncated term label) */
-        '.gz-pay__head{flex-direction:column!important;align-items:stretch!important;gap:12px!important;}' +
-        '.gz-pay__tools{flex-direction:column!important;align-items:stretch!important;gap:10px!important;width:100%!important;}' +
-        '.gz-pay-term{width:100%!important;display:flex!important;align-items:center!important;gap:8px!important;}' +
+        /* Global Top Header & Mobile Search Bar Fix across ALL pages (beats login.css specificity) */
+        'html.gz-app-ready #root header{position:relative!important;top:0!important;margin-top:0!important;z-index:70!important;height:58px!important;min-height:58px!important;max-height:58px!important;flex-shrink:0!important;overflow:hidden!important;background:#0a0a0e!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:8px 12px!important;box-sizing:border-box!important;}' +
+        'html.gz-app-ready.gz-acc-search-open #root header [class*="inset-x-4"][class*="absolute"],html.gz-app-ready #root header [class*="inset-x-4"][class*="absolute"]{position:absolute!important;top:0!important;right:0!important;bottom:0!important;left:0!important;inset:0!important;width:100%!important;height:58px!important;min-height:58px!important;max-height:58px!important;transform:none!important;margin:0!important;padding:8px 12px!important;background:#0a0a0e!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:none!important;border-bottom:1px solid rgba(244,63,94,0.4)!important;z-index:95!important;display:flex!important;align-items:center!important;gap:8px!important;box-sizing:border-box!important;}' +
+        'html.gz-app-ready #root header [class*="inset-x-4"][class*="absolute"] > div{flex:1!important;min-width:0!important;position:relative!important;height:40px!important;display:flex!important;align-items:center!important;}' +
+        'html.gz-app-ready #root header [class*="inset-x-4"][class*="absolute"] input{width:100%!important;height:40px!important;min-height:40px!important;font-size:16px!important;line-height:1.3!important;padding:0 36px 0 12px!important;border-radius:12px!important;background:#141926!important;border:1px solid rgba(225,29,72,0.55)!important;color:#f8fafc!important;box-sizing:border-box!important;margin:0!important;}' +
+        'html.gz-app-ready #root header [class*="inset-x-4"][class*="absolute"] .gz-search-close-btn{position:static!important;transform:none!important;flex-shrink:0!important;width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;border-radius:11px!important;background:rgba(255,255,255,0.08)!important;border:1px solid rgba(255,255,255,0.14)!important;color:#f8fafc!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:15px!important;cursor:pointer!important;transition:transform 150ms var(--gz-ease-out)!important;}' +
+        'html.gz-app-ready #root header [class*="inset-x-4"][class*="absolute"] .gz-search-close-btn:active{transform:scale(0.97)!important;}' +
+        /* Payroll Mobile Toolbar & Tabs Fix (compact height, no giant stretched bubble) */
+        '.gz-pay__head{flex-direction:column!important;align-items:stretch!important;gap:12px!important;height:auto!important;flex:0 0 auto!important;}' +
+        '.gz-pay__tools{flex-direction:column!important;align-items:stretch!important;gap:10px!important;width:100%!important;height:auto!important;flex:0 0 auto!important;}' +
+        '.gz-pay-term{width:100%!important;display:flex!important;align-items:center!important;gap:8px!important;height:auto!important;flex:0 0 auto!important;}' +
         '.gz-pay-term .gz-term-wrap,.gz-pay-term select{flex:1!important;width:100%!important;min-width:0!important;}' +
-        '.gz-pay-tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;width:100%!important;}' +
-        '.gz-pay-tabs button{padding:9px 6px!important;font-size:0.78rem!important;text-align:center!important;justify-content:center!important;white-space:nowrap!important;}' +
+        '.gz-pay-tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:center!important;width:100%!important;height:auto!important;min-height:0!important;flex:0 0 auto!important;border-radius:14px!important;padding:4px!important;gap:4px!important;}' +
+        '.gz-pay-tabs button{padding:9px 6px!important;font-size:0.78rem!important;line-height:1.3!important;height:auto!important;border-radius:10px!important;text-align:center!important;justify-content:center!important;white-space:nowrap!important;}' +
         '#root,#root main{max-width:100vw!important;overflow-x:clip!important;}' +
         '#root main{padding-bottom:calc(28px + env(safe-area-inset-bottom))!important;}' +
         '#root main .overflow-x-auto{-webkit-overflow-scrolling:touch;}' +
@@ -1169,6 +1169,26 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && modalWrap) closeModal();
     });
+    // Prevent iOS Safari / Chrome from leaving the outer viewport scrolled up after focusing header search
+    function resetOuterScroll() {
+      if (window.innerWidth <= 768 && (window.scrollY || document.documentElement.scrollTop)) {
+        window.scrollTo(0, 0);
+      }
+    }
+    document.addEventListener('focusin', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#root header')) {
+        window.setTimeout(resetOuterScroll, 60);
+        window.setTimeout(resetOuterScroll, 280);
+      }
+    });
+    document.addEventListener('focusout', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#root header')) {
+        window.setTimeout(resetOuterScroll, 80);
+      }
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', resetOuterScroll);
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
