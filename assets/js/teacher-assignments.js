@@ -43,7 +43,11 @@
             .replace(/"/g, '&quot;');
     }
 
-    function toast(msg) {
+    function toast(msg, kind) {
+        if (window.AsgUI && typeof window.AsgUI.toast === 'function') {
+            window.AsgUI.toast(msg, kind || 'ok');
+            return;
+        }
         let el = document.querySelector('.qb-toast');
         if (!el) {
             el = document.createElement('div');
@@ -244,7 +248,8 @@
             ? r.files
             : [{ id: 0, kind: 'doc', can_inline: false, name: r.file_name || 'file', size_label: r.file_size_label || '' }];
 
-        return '<div class="asg-sub-files">' + files.map(function (f) {
+        const grp = 'st-' + (r.student_id || r.submission_id || 0);
+        return '<div class="asg-sub-files" data-asg-lb-scope="' + grp + '">' + files.map(function (f) {
             const fid = parseInt(f.id || '0', 10);
             const dlUrl = fid > 0
                 ? (fileBase + '?kind=submission_file&id=' + fid)
@@ -253,11 +258,11 @@
 
             if (f.kind === 'image' && f.can_inline) {
                 return '<div class="asg-sub-file-item asg-sub-img-item">'
-                    + '<a href="' + inlineUrl + '" target="_blank" rel="noopener" class="asg-sub-thumb-link" title="مشاهده تصویر">'
+                    + '<a href="' + inlineUrl + '" data-asg-lb="' + inlineUrl + '" data-asg-lb-group="' + grp + '" data-asg-lb-name="' + esc((r.full_name ? r.full_name + ' · ' : '') + f.name) + '" data-asg-lb-dl="' + dlUrl + '" class="asg-sub-thumb-link" title="مشاهده تصویر (با چرخش و زوم)">'
                     + '<img src="' + inlineUrl + '" alt="' + esc(f.name) + '" loading="lazy" class="asg-sub-thumb">'
                     + '</a>'
                     + '<div class="asg-sub-file-info">'
-                    + '<a href="' + inlineUrl + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>'
+                    + '<a href="' + inlineUrl + '" data-asg-lb="' + inlineUrl + '" data-asg-lb-group="' + grp + '" data-asg-lb-name="' + esc((r.full_name ? r.full_name + ' · ' : '') + f.name) + '" data-asg-lb-dl="' + dlUrl + '">' + esc(f.name) + '</a>'
                     + ' <span>' + esc(f.size_label || '') + '</span>'
                     + ' · <a href="' + dlUrl + '">دانلود</a>'
                     + '</div></div>';
@@ -266,12 +271,12 @@
                 return '<div class="asg-sub-file-item asg-sub-aud-item">'
                     + '<audio class="asg-audio-player asg-audio-compact" controls preload="none" src="' + inlineUrl + '"></audio>'
                     + '<div class="asg-sub-file-info">'
-                    + '<a href="' + dlUrl + '">🎙️ دانلود ' + esc(f.name) + '</a>'
+                    + '<a href="' + dlUrl + '">دانلود ' + esc(f.name) + '</a>'
                     + ' <span>' + esc(f.size_label || '') + '</span>'
                     + '</div></div>';
             }
             return '<div class="asg-sub-file-item">'
-                + '<a href="' + dlUrl + '">📄 ' + esc(f.name) + '</a> <span>' + esc(f.size_label || '') + '</span>'
+                + '<a href="' + dlUrl + '">' + esc(f.name) + '</a> <span>' + esc(f.size_label || '') + '</span>'
                 + '</div>';
         }).join('') + '</div>';
     }
@@ -317,6 +322,9 @@
         if (detailEl) {
             detailEl.hidden = false;
             detailEl.innerHTML = html;
+            if (window.AsgUI && typeof window.AsgUI.bindGalleryClicks === 'function') {
+                window.AsgUI.bindGalleryClicks(detailEl);
+            }
         }
         if (asg && asg.id) {
             upsert(asg);
@@ -408,7 +416,7 @@
                 loadSubs(id);
             }
             if (act === 'del') {
-                if (!window.confirm('این تکلیف و فایل‌های تحویل‌شده حذف شود؟')) {
+                if (window.AsgUI && !window.AsgUI.confirmStep(btn, 'تأیید حذف؟', 'حذف')) {
                     return;
                 }
                 busy(true, 'در حال حذف…');

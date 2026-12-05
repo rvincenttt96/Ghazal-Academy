@@ -87,9 +87,61 @@
         alertBox.textContent = msg || '';
     }
 
+    let progFillEl = null;
+
+    function ensureDeterminateBar() {
+        if (!progress || progFillEl) {
+            return;
+        }
+        const track = document.createElement('div');
+        track.className = 'asg-prog-track';
+        progFillEl = document.createElement('div');
+        progFillEl.className = 'asg-prog-fill';
+        track.appendChild(progFillEl);
+        progress.insertBefore(track, progress.firstChild);
+    }
+
+    function setProgress(pct, text) {
+        if (!progress) {
+            return;
+        }
+        ensureDeterminateBar();
+        if (typeof pct === 'number' && !isNaN(pct)) {
+            const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+            progress.classList.add('is-determinate');
+            if (progFillEl) {
+                progFillEl.style.width = clamped + '%';
+            }
+            if (progressText && text) {
+                progressText.textContent = text + ' (' + clamped + '%)';
+            }
+        } else {
+            progress.classList.remove('is-determinate');
+            if (progFillEl) {
+                progFillEl.style.width = '0%';
+            }
+            if (progressText && text) {
+                progressText.textContent = text;
+            }
+        }
+    }
+
+    function notify(msg, ok) {
+        showAlert(msg, ok);
+        if (msg && window.AsgUI && typeof window.AsgUI.toast === 'function') {
+            window.AsgUI.toast(msg, ok ? 'ok' : 'err');
+        }
+    }
+
     function busy(on, text) {
         if (progress) {
             progress.hidden = !on;
+            if (!on) {
+                progress.classList.remove('is-determinate');
+                if (progFillEl) {
+                    progFillEl.style.width = '0%';
+                }
+            }
         }
         if (progressText) {
             progressText.textContent = on ? (text || 'در حال آپلود…') : '';
@@ -143,11 +195,16 @@
         }
         if (gradeBoxEl) {
             if (asg.graded) {
+                const revCls = asg.review_status === 'complete'
+                    ? ' is-complete'
+                    : (asg.review_status === 'incomplete' ? ' is-incomplete' : ' is-not-submitted');
+                gradeBoxEl.className = 'asg-grade-read' + revCls;
                 gradeBoxEl.hidden = false;
-                gradeBoxEl.innerHTML = '<strong>وضعیت تکلیف: ' + esc(asg.review_label || asg.score_label) + '</strong>'
+                gradeBoxEl.innerHTML = '<strong>نتیجه بررسی معلم: ' + esc(asg.review_label || asg.score_label) + '</strong>'
                     + (asg.graded_label ? '<span>' + esc(asg.graded_label) + '</span>' : '')
                     + (asg.feedback ? '<p>' + esc(asg.feedback).replace(/\n/g, '<br>') + '</p>' : '');
             } else {
+                gradeBoxEl.className = 'asg-grade-read';
                 gradeBoxEl.hidden = true;
                 gradeBoxEl.innerHTML = '';
             }
@@ -180,13 +237,13 @@
 
             html += '<div class="asg-file-card asg-kind-' + esc(f.kind || 'doc') + '">';
             if (f.kind === 'image' && f.can_inline) {
-                html += '<a class="asg-thumb-wrap" href="' + inlineUrl + '" target="_blank" rel="noopener" title="مشاهده تصویر کامل">'
+                html += '<a class="asg-thumb-wrap" href="' + inlineUrl + '" data-asg-lb="' + inlineUrl + '" data-asg-lb-name="' + esc(f.name) + '" data-asg-lb-dl="' + dlUrl + '" title="مشاهده تصویر کامل">'
                     + '<img class="asg-file-thumb" src="' + inlineUrl + '" alt="' + esc(f.name) + '" loading="lazy">'
                     + '</a>';
             }
             html += '<div class="asg-file-body">'
                 + '<div class="asg-file-meta">'
-                + '<span class="asg-file-badge">' + (f.kind === 'image' ? '🖼️ عکس' : (f.kind === 'audio' ? '🎙️ ویس' : '📄 فایل')) + '</span>'
+                + '<span class="asg-file-badge">' + (f.kind === 'image' ? 'عکس' : (f.kind === 'audio' ? 'ویس' : 'فایل')) + '</span>'
                 + '<span class="asg-file-name" title="' + esc(f.name) + '">' + esc(f.name) + '</span>'
                 + '<span class="qb-hint">' + esc(f.size_label || '') + '</span>'
                 + '</div>';
@@ -194,7 +251,7 @@
                 html += '<audio class="asg-audio-player" controls preload="metadata" src="' + inlineUrl + '"></audio>';
             }
             html += '<div class="asg-file-actions">'
-                + (f.kind === 'image' && f.can_inline ? '<a class="qb-btn qb-btn-ghost asg-mini-btn" href="' + inlineUrl + '" target="_blank" rel="noopener">بزرگ‌نمایی</a>' : '')
+                + (f.kind === 'image' && f.can_inline ? '<a class="qb-btn qb-btn-ghost asg-mini-btn" href="' + inlineUrl + '" data-asg-lb="' + inlineUrl + '" data-asg-lb-name="' + esc(f.name) + '" data-asg-lb-dl="' + dlUrl + '">بزرگ‌نمایی</a>' : '')
                 + '<a class="qb-btn qb-btn-ghost asg-mini-btn" href="' + dlUrl + '">دانلود</a>'
                 + '<button type="button" class="qb-btn qb-btn-danger asg-mini-btn" data-del-fid="' + fid + '">حذف</button>'
                 + '</div></div></div>';
@@ -202,23 +259,117 @@
 
         html += '</div>';
         current.innerHTML = html;
+        if (window.AsgUI && typeof window.AsgUI.bindGalleryClicks === 'function') {
+            window.AsgUI.bindGalleryClicks(current);
+        }
+    }
+
+    function compressImageFile(file) {
+        const ext = extOf(file && file.name);
+        const compressible = ['jpg', 'jpeg', 'png', 'webp'];
+        if (!file || compressible.indexOf(ext) === -1 || file.size <= 450 * 1024) {
+            return Promise.resolve(file);
+        }
+        return new Promise(function (resolve) {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = function () {
+                try {
+                    const maxSide = 1800;
+                    let w = img.naturalWidth || img.width;
+                    let h = img.naturalHeight || img.height;
+                    if (!w || !h) {
+                        URL.revokeObjectURL(url);
+                        resolve(file);
+                        return;
+                    }
+                    if (w > maxSide || h > maxSide) {
+                        if (w >= h) {
+                            h = Math.round(h * (maxSide / w));
+                            w = maxSide;
+                        } else {
+                            w = Math.round(w * (maxSide / h));
+                            h = maxSide;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) {
+                        URL.revokeObjectURL(url);
+                        resolve(file);
+                        return;
+                    }
+                    ctx.drawImage(img, 0, 0, w, h);
+                    URL.revokeObjectURL(url);
+                    canvas.toBlob(function (blob) {
+                        if (!blob || blob.size >= file.size) {
+                            resolve(file);
+                            return;
+                        }
+                        const baseName = String(file.name || 'photo').replace(/\.[^.]+$/, '');
+                        const outName = baseName + '.jpg';
+                        try {
+                            resolve(new File([blob], outName, { type: 'image/jpeg' }));
+                        } catch (e) {
+                            blob.name = outName;
+                            resolve(blob);
+                        }
+                    }, 'image/jpeg', 0.82);
+                } catch (err) {
+                    try { URL.revokeObjectURL(url); } catch (e) {}
+                    resolve(file);
+                }
+            };
+            img.onerror = function () {
+                try { URL.revokeObjectURL(url); } catch (e) {}
+                resolve(file);
+            };
+            img.src = url;
+        });
+    }
+
+    function postFormDataWithProgress(body, onPct) {
+        return new Promise(function (resolve, reject) {
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', ajax, true);
+            xhr.withCredentials = true;
+            if (xhr.upload && typeof onPct === 'function') {
+                xhr.upload.addEventListener('progress', function (ev) {
+                    if (ev.lengthComputable && ev.total > 0) {
+                        onPct((ev.loaded / ev.total) * 100);
+                    }
+                });
+            }
+            xhr.onload = function () {
+                const ct = xhr.getResponseHeader('content-type') || '';
+                if (ct.indexOf('json') === -1) {
+                    reject(new Error('نشست منقضی شده یا حجم فایل بیش از حد مجاز است. صفحه را رفرش کنید.'));
+                    return;
+                }
+                let data;
+                try {
+                    data = JSON.parse(xhr.responseText || '{}');
+                } catch (e) {
+                    reject(new Error('پاسخ سرور نامعتبر بود. دوباره تلاش کنید.'));
+                    return;
+                }
+                if (!data.success) {
+                    reject(new Error(data.message || 'عملیات انجام نشد.'));
+                    return;
+                }
+                resolve(data);
+            };
+            xhr.onerror = function () {
+                reject(new Error('اتصال به سرور برقرار نشد. اینترنت خود را بررسی کنید و دوباره بزنید.'));
+            };
+            xhr.send(body);
+        });
     }
 
     function postFormData(body) {
-        return fetch(ajax, { method: 'POST', body: body, credentials: 'same-origin' })
-            .then(function (r) {
-                const ct = r.headers.get('content-type') || '';
-                if (ct.indexOf('json') === -1) {
-                    throw new Error('نشست منقضی شده یا حجم فایل بیش از حد مجاز است. صفحه را رفرش کنید.');
-                }
-                return r.json();
-            })
-            .then(function (data) {
-                if (!data.success) {
-                    throw new Error(data.message || 'عملیات انجام نشد.');
-                }
-                return data;
-            });
+        return postFormDataWithProgress(body, null);
     }
 
     function uploadFilesSequential(files) {
@@ -229,22 +380,31 @@
             if (index >= total) {
                 return Promise.resolve();
             }
-            const f = files[index];
-            const stepLabel = total > 1
-                ? ('در حال آپلود فایل ' + (index + 1) + ' از ' + total + ' (' + f.name + ')…')
-                : ('در حال آپلود ' + f.name + '…');
-            busy(true, stepLabel);
-            const body = new FormData();
-            body.append('action', 'upload');
-            body.append('id', String(id));
-            body.append('file', f);
-            return postFormData(body).then(function (data) {
-                if (data.assignment) {
-                    state = data.assignment;
-                    renderState();
-                }
-                index += 1;
-                return next();
+            const rawFile = files[index];
+            const prefix = total > 1
+                ? ('فایل ' + (index + 1) + ' از ' + total)
+                : 'در حال آپلود';
+            busy(true, 'بهینه‌سازی ' + rawFile.name + '…');
+            setProgress(null, 'بهینه‌سازی ' + rawFile.name + '…');
+
+            return compressImageFile(rawFile).then(function (f) {
+                const stepLabel = prefix + ' · ' + f.name;
+                setProgress(0, stepLabel);
+                const body = new FormData();
+                body.append('action', 'upload');
+                body.append('id', String(id));
+                body.append('file', f, f.name || rawFile.name);
+                return postFormDataWithProgress(body, function (pct) {
+                    setProgress(pct, stepLabel);
+                }).then(function (data) {
+                    setProgress(100, stepLabel);
+                    if (data.assignment) {
+                        state = data.assignment;
+                        renderState();
+                    }
+                    index += 1;
+                    return next();
+                });
             });
         }
 
@@ -333,10 +493,10 @@
                     selectedHint.hidden = true;
                     selectedHint.textContent = '';
                 }
-                showAlert(list.length > 1 ? 'همه فایل‌ها با موفقیت تحویل شدند.' : 'فایل با موفقیت تحویل شد.', true);
+                notify(list.length > 1 ? 'همه فایل‌ها با موفقیت تحویل شدند.' : 'فایل با موفقیت تحویل شد.', true);
             })
             .catch(function (uploadErr) {
-                showAlert(uploadErr.message, false);
+                notify(uploadErr.message, false);
             })
             .then(function () {
                 busy(false);
@@ -350,7 +510,7 @@
                 return;
             }
             const fid = parseInt(delBtn.getAttribute('data-del-fid') || '0', 10);
-            if (!window.confirm('این فایل از تحویل شما حذف شود؟')) {
+            if (window.AsgUI && !window.AsgUI.confirmStep(delBtn, 'تأیید حذف؟', 'حذف')) {
                 return;
             }
             busy(true, 'در حال حذف فایل…');
@@ -364,10 +524,10 @@
                         state = data.assignment;
                         renderState();
                     }
-                    showAlert(data.message || 'فایل حذف شد.', true);
+                    notify(data.message || 'فایل حذف شد.', true);
                 })
                 .catch(function (delErr) {
-                    showAlert(delErr.message, false);
+                    notify(delErr.message, false);
                 })
                 .then(function () {
                     busy(false);
@@ -584,21 +744,25 @@
                 return;
             }
             busy(true, 'در حال ارسال ویس…');
+            setProgress(0, 'در حال ارسال ویس');
             const body = new FormData();
             body.append('action', 'upload');
             body.append('id', String(id));
             body.append('file', voiceFile, fname);
-            postFormData(body)
+            postFormDataWithProgress(body, function (pct) {
+                setProgress(pct, 'در حال ارسال ویس');
+            })
                 .then(function (data) {
+                    setProgress(100, 'در حال ارسال ویس');
                     if (data.assignment) {
                         state = data.assignment;
                         renderState();
                     }
                     clearRecPreview();
-                    showAlert('ویس با موفقیت ارسال شد.', true);
+                    notify('ویس با موفقیت ارسال شد.', true);
                 })
                 .catch(function (sendErr) {
-                    showAlert(sendErr.message, false);
+                    notify(sendErr.message, false);
                 })
                 .then(function () {
                     busy(false);

@@ -51,7 +51,7 @@ $boot = [
 ];
 ?>
 <link href="../../assets/css/quiz-builder.css?v=qb7" rel="stylesheet">
-<link href="../../assets/css/assignments.css?v=asg4" rel="stylesheet">
+<link href="../../assets/css/assignments.css?v=asg5" rel="stylesheet">
 <div class="qb-page asg-page" data-asg-teacher data-boot="<?= assignments_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>
@@ -154,5 +154,6 @@ $boot = [
         <article class="qb-exam-view asg-detail" id="asgDetail" hidden></article>
     <?php endif; ?>
 </div>
-<script src="../../assets/js/teacher-assignments.js?v=asg4"></script>
+<script src="../../assets/js/assignments-ui.js?v=asg5"></script>
+<script src="../../assets/js/teacher-assignments.js?v=asg5"></script>
 <?php require_once 'layout-end.php'; ?>

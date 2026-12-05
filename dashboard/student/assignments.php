@@ -22,7 +22,7 @@ try {
 }
 ?>
 <link href="../../assets/css/quiz-builder.css?v=qb7" rel="stylesheet">
-<link href="../../assets/css/assignments.css?v=asg3" rel="stylesheet">
+<link href="../../assets/css/assignments.css?v=asg5" rel="stylesheet">
 <div class="qb-page asg-page">
     <div class="qb-head">
         <div>
@@ -66,8 +66,12 @@ try {
                                     <?php if ($item['has_teacher_file']): ?>
                                         <span>پیوست معلم</span>
                                     <?php endif; ?>
-                                    <?php if (!empty($item['graded'])): ?>
-                                        <span class="qb-pill qb-pill-ready"><?= assignments_h($item['score_label']) ?></span>
+                                    <?php if (!empty($item['graded'])):
+                                        $revPill = ($item['review_status'] ?? '') === 'complete'
+                                            ? 'ready'
+                                            : ((($item['review_status'] ?? '') === 'incomplete') ? 'draft' : 'failed');
+                                    ?>
+                                        <span class="qb-pill qb-pill-<?= assignments_h($revPill) ?>">نتیجه معلم: <?= assignments_h($item['score_label']) ?></span>
                                     <?php endif; ?>
                                 </div>
                             </div>

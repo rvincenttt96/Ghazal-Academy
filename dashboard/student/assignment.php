@@ -46,7 +46,7 @@ $boot = [
 $pill = $item ? ($item['status_key'] === 'submitted' ? 'ready' : ($item['status_key'] === 'late' ? 'draft' : ($item['status_key'] === 'overdue' ? 'failed' : 'pending'))) : '';
 ?>
 <link href="../../assets/css/quiz-builder.css?v=qb7" rel="stylesheet">
-<link href="../../assets/css/assignments.css?v=asg3" rel="stylesheet">
+<link href="../../assets/css/assignments.css?v=asg5" rel="stylesheet">
 <div class="qb-page asg-page asg-student-detail" data-asg-student data-boot="<?= assignments_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>
@@ -104,9 +104,17 @@ $pill = $item ? ($item['status_key'] === 'submitted' ? 'ready' : ($item['status_
                     </p>
                 </div>
             <?php endif; ?>
-            <div id="asgGradeBox" class="asg-grade-read" <?= !empty($item['graded']) ? '' : 'hidden' ?>>
+            <?php
+                $revCls = '';
+                if (!empty($item['graded'])) {
+                    $revCls = ($item['review_status'] ?? '') === 'complete'
+                        ? ' is-complete'
+                        : ((($item['review_status'] ?? '') === 'incomplete') ? ' is-incomplete' : ' is-not-submitted');
+                }
+            ?>
+            <div id="asgGradeBox" class="asg-grade-read<?= $revCls ?>" <?= !empty($item['graded']) ? '' : 'hidden' ?>>
                 <?php if (!empty($item['graded'])): ?>
-                    <strong>نمره معلم: <?= assignments_h($item['score_label']) ?></strong>
+                    <strong>نتیجه بررسی معلم: <?= assignments_h($item['score_label']) ?></strong>
                     <?php if ($item['graded_label'] !== ''): ?>
                         <span><?= assignments_h($item['graded_label']) ?></span>
                     <?php endif; ?>
@@ -167,5 +175,6 @@ $pill = $item ? ($item['status_key'] === 'submitted' ? 'ready' : ($item['status_
         </section>
     <?php endif; ?>
 </div>
-<script src="../../assets/js/student-assignments.js?v=asg3"></script>
+<script src="../../assets/js/assignments-ui.js?v=asg5"></script>
+<script src="../../assets/js/student-assignments.js?v=asg5"></script>
 <?php require_once 'layout-end.php'; ?>

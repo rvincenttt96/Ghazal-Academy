@@ -1288,12 +1288,61 @@ function assignments_grade(PDO $pdo, $teacher_id, $submission_id, $review_raw, $
         }
     }
 
+    assignments_sync_homework_status($pdo, $asg, $student_id, $review);
+
     $fresh = assignments_find_teacher($pdo, (int)$asg['id'], $teacher_id);
     return [
         'assignment' => $fresh,
         'pack' => assignments_submissions($pdo, $fresh ?: $asg),
         'message' => $review === '' ? 'وضعیت تکلیف برداشته شد.' : ('وضعیت تکلیف ثبت شد: ' . assignments_review_status_label($review)),
     ];
+}
+
+/**
+ * Sync teacher assignment review_status (complete / incomplete / not_submitted) into homework_status
+ * so the student's "وضعیت تکالیف" (homework.php) and supervisor reports update automatically.
+ */
+function assignments_sync_homework_status(PDO $pdo, array $asg, $student_id, $review) {
+    try {
+        $class_id = (int)($asg['class_id'] ?? 0);
+        $session_no = (int)($asg['session_no'] ?? 0);
+        $student_id = (int)$student_id;
+        if ($class_id <= 0 || $student_id <= 0 || $session_no <= 0) {
+            return;
+        }
+        $st = $pdo->prepare("
+            SELECT DISTINCT class_date
+            FROM attendance
+            WHERE class_date != '0000-00-00'
+              AND class_date IS NOT NULL
+              AND class_date >= '1900-01-01'
+              AND class_id = ?
+            ORDER BY class_date ASC
+            LIMIT 14
+        ");
+        $st->execute([$class_id]);
+        $dates = $st->fetchAll(PDO::FETCH_COLUMN);
+        $hw_date = isset($dates[$session_no - 1]) ? (string)$dates[$session_no - 1] : '';
+        if ($hw_date === '') {
+            return;
+        }
+        if ($review === '') {
+            $pdo->prepare("DELETE FROM homework_status WHERE class_id = ? AND user_id = ? AND homework_date = ?")
+                ->execute([$class_id, $student_id, $hw_date]);
+            return;
+        }
+        $chk = $pdo->prepare("SELECT id FROM homework_status WHERE class_id = ? AND user_id = ? AND homework_date = ? LIMIT 1");
+        $chk->execute([$class_id, $student_id, $hw_date]);
+        $existing_id = $chk->fetchColumn();
+        if ($existing_id) {
+            $pdo->prepare("UPDATE homework_status SET status = ? WHERE id = ?")->execute([$review, (int)$existing_id]);
+        } else {
+            $pdo->prepare("INSERT INTO homework_status (class_id, user_id, homework_date, status) VALUES (?, ?, ?, ?)")
+                ->execute([$class_id, $student_id, $hw_date, $review]);
+        }
+    } catch (Throwable $e) {
+        // Non-fatal: never break assignment grading if homework_status schema differs
+    }
 }
 
 function assignments_student_list_sql($with_sub) {
@@ -1307,7 +1356,7 @@ function assignments_student_list_sql($with_sub) {
                s.id AS submission_id, s.stored_name AS sub_stored_name,
                s.original_name AS sub_original_name, s.mime AS sub_mime, s.file_size AS sub_file_size,
                s.submitted_at, s.score AS sub_score, s.feedback AS sub_feedback,
-               s.graded_at AS sub_graded_at, s.review_status AS sub_review_status, s.review_status AS sub_review_status,
+               s.graded_at AS sub_graded_at, s.review_status AS sub_review_status,
                (SELECT COUNT(*) FROM assignment_submission_files sf WHERE sf.submission_id = s.id) AS sub_file_count";
     } else {
         $select .= ",
@@ -1508,6 +1557,7 @@ function assignments_submit(PDO $pdo, $student_id, $assignment_id, array $rawFil
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE
                 submitted_at = VALUES(submitted_at),
+                review_status = NULL,
                 score = NULL,
                 feedback = NULL,
                 graded_at = NULL,
@@ -1593,7 +1643,7 @@ function assignments_delete_student_file(PDO $pdo, $student_id, $assignment_id, 
     } else {
         $pdo->prepare("
             UPDATE assignment_submissions
-            SET submitted_at = ?, score = NULL, feedback = NULL, graded_at = NULL, graded_by = NULL
+            SET submitted_at = ?, review_status = NULL, score = NULL, feedback = NULL, graded_at = NULL, graded_by = NULL
             WHERE id = ? AND student_id = ?
         ")->execute([assignments_now(), $subId, (int)$student_id]);
         assignments_sync_submission_primary($pdo, $subId);
