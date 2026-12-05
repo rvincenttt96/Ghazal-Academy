@@ -262,8 +262,13 @@ try {
             $st = $pdo->prepare("SELECT * FROM german_salaries WHERE termId = ? ORDER BY id DESC");
             $st->execute([$termId]);
             $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+
+            $stuSt = $pdo->prepare("SELECT teacherName, classType, level, sessionsCount FROM german_students WHERE termId = ? AND teacherName <> ''");
+            $stuSt->execute([$termId]);
+            $stuRows = $stuSt->fetchAll(PDO::FETCH_ASSOC);
         } else {
             $rows = $pdo->query("SELECT * FROM german_salaries ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+            $stuRows = $pdo->query("SELECT teacherName, classType, level, sessionsCount FROM german_students WHERE teacherName <> ''")->fetchAll(PDO::FETCH_ASSOC);
         }
         $summary = ['count' => count($rows), 'total' => 0, 'paid' => 0, 'unpaid' => 0];
         foreach ($rows as $r) {
@@ -272,7 +277,7 @@ try {
             if ($r['status'] === 'paid') $summary['paid'] += $amt;
             else $summary['unpaid'] += $amt;
         }
-        echo json_encode(['ok' => true, 'salaries' => $rows, 'summary' => $summary], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'salaries' => $rows, 'student_rows' => $stuRows, 'summary' => $summary], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
