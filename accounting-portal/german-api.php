@@ -417,7 +417,15 @@ try {
         }
         $dec = json_decode((string)$raw, true);
         if (!is_array($dec) || empty($dec['ok'])) {
-            throw new RuntimeException((string)($dec['error'] ?? ('خطای ارسال پیامک (HTTP ' . $http . ')')));
+            $detail = '';
+            if (is_array($dec['detail'] ?? null)) {
+                $detail = (string)($dec['detail']['message'] ?? json_encode($dec['detail'], JSON_UNESCAPED_UNICODE));
+            } elseif (!empty($dec['detail'])) {
+                $detail = (string)$dec['detail'];
+            }
+            $msg = (string)($dec['error'] ?? ('خطای ارسال پیامک (HTTP ' . $http . ')'));
+            if ($detail !== '') $msg .= ' — ' . $detail;
+            throw new RuntimeException($msg);
         }
         echo json_encode($dec, JSON_UNESCAPED_UNICODE);
         exit;

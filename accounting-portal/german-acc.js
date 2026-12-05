@@ -861,9 +861,11 @@
           }).then(function () {
             okCount++;
             setRowBadge(idx, 'ok', '✓ ارسال شد');
-          }).catch(function () {
+          }).catch(function (err) {
             errCount++;
             setRowBadge(idx, 'err', '✕ خطا');
+            var b = wrap.querySelector('[data-bst="' + idx + '"]');
+            if (b && err && err.message) b.title = err.message;
           }).finally(function () {
             done++;
             progFill.style.width = Math.round((done / total) * 100) + '%';

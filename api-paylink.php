@@ -240,19 +240,24 @@ if ($action === 'send_sms') {
     $details_var = !empty($breakdown_inline)
         ? implode(' + ', $breakdown_inline)
         : (string)($link['term_label'] ?: 'شهریه');
+
+    // Pattern Oe0yh2ExaG expects exact 4 variables: name (<=30), term (<=25), amount (<=25), code (<=20).
+    $term_var = (is_array($items_dec) && count($items_dec) > 1)
+        ? ('تجمیعی ' . count($items_dec) . ' ترم')
+        : (string)($link['term_label'] ?: 'شهریه');
     $sms_vars = [
-        'name' => (string)$link['student_name'],
-        'amount' => number_format((int)$link['amount_toman']),
-        'details' => $details_var,
-        'code' => (string)$link['token'],
-        'ttl' => $ttl_label,
+        'name' => mb_substr((string)$link['student_name'], 0, 30, 'UTF-8'),
+        'term' => mb_substr($term_var, 0, 25, 'UTF-8'),
+        'amount' => mb_substr(number_format((int)$link['amount_toman']), 0, 25, 'UTF-8'),
+        'code' => mb_substr((string)$link['token'], 0, 20, 'UTF-8'),
     ];
     $log_text = 'لینک پرداخت شهریه (' . $details_var . ') — ' . number_format((int)$link['amount_toman']) . ' تومان | مهلت: ' . $ttl_label . ' | panel.ghazalify.com/pay.php?c=' . $link['token'];
 
     if ($pattern_code !== '' && function_exists('sendFarazSMS')) {
         $send_type = 'pattern';
         $sms_res = sendFarazSMS($phone, $pattern_code, $sms_vars);
-        $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300);
+        $api_status = is_array($sms_res['response'] ?? null) ? (string)($sms_res['response']['status'] ?? '') : '';
+        $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300 && ($api_status === '' || $api_status === 'success'));
     } elseif (function_exists('sms_send_once')) {
         $send_type = 'simple';
         if (!empty($breakdown_lines)) {
@@ -289,7 +294,14 @@ if ($action === 'send_sms') {
             $log_text,
             json_encode($sms_vars, JSON_UNESCAPED_UNICODE),
             $ok ? 'sent' : 'failed',
-            mb_substr((string)($sms_res['response'] ?? ($sms_res['error'] ?? '')), 0, 500, 'UTF-8'),
+            mb_substr(
+                is_array($sms_res['response'] ?? null)
+                    ? (string)json_encode($sms_res['response'], JSON_UNESCAPED_UNICODE)
+                    : (string)($sms_res['response'] ?? ($sms_res['error'] ?? '')),
+                0,
+                500,
+                'UTF-8'
+            ),
             date('Y-m-d H:i:s'),
         ]);
     } catch (Throwable $e) {}
