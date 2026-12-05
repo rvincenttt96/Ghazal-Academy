@@ -228,22 +228,28 @@ if ($action === 'send_sms') {
     $ttl_label = zibal_link_ttl_label((int)($link['ttl_minutes'] ?? 180));
     $items_dec = !empty($link['items_json']) ? json_decode((string)$link['items_json'], true) : [];
     $breakdown_lines = [];
+    $breakdown_inline = [];
     if (is_array($items_dec) && count($items_dec) > 1) {
         foreach ($items_dec as $it) {
             $tl = trim((string)($it['term_label'] ?? 'ترم'));
             $am = number_format((int)($it['amount_toman'] ?? 0));
             $breakdown_lines[] = $tl . ': ' . $am . ' تومان';
+            $breakdown_inline[] = $tl . ': ' . $am;
         }
     }
+    $details_var = !empty($breakdown_inline)
+        ? implode(' + ', $breakdown_inline)
+        : (string)($link['term_label'] ?: 'شهریه');
     $sms_vars = [
         'name' => (string)$link['student_name'],
-        'term' => (string)($link['term_label'] ?: 'شهریه'),
         'amount' => number_format((int)$link['amount_toman']),
+        'details' => $details_var,
         'code' => (string)$link['token'],
+        'ttl' => $ttl_label,
     ];
-    $log_text = 'لینک پرداخت شهریه (' . ($link['term_label'] ?: 'شهریه') . ') — ' . number_format((int)$link['amount_toman']) . ' تومان | مهلت: ' . $ttl_label . ' | panel.ghazalify.com/pay.php?c=' . $link['token'];
+    $log_text = 'لینک پرداخت شهریه (' . $details_var . ') — ' . number_format((int)$link['amount_toman']) . ' تومان | مهلت: ' . $ttl_label . ' | panel.ghazalify.com/pay.php?c=' . $link['token'];
 
-    if ($pattern_code !== '' && empty($breakdown_lines) && function_exists('sendFarazSMS')) {
+    if ($pattern_code !== '' && function_exists('sendFarazSMS')) {
         $send_type = 'pattern';
         $sms_res = sendFarazSMS($phone, $pattern_code, $sms_vars);
         $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300);
