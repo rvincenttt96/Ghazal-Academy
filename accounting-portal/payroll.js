@@ -3,6 +3,36 @@
   var TAB_GERMAN = 'german';
   var TAB_STAFF = 'staff';
   var tab = TAB_TEACHERS;
+  var GERMAN_BASE_RATES = {
+    private: { A1: 520000, A2: 550000, B1: 600000, B2: 730000 },
+    group: { A1: 330000, A2: 400000, B1: 500000, B2: 600000 }
+  };
+  var GERMAN_A1_200K_TEACHERS = ['نیما طهرانی', 'مهران شاهین خو', 'طیبه میرزایی'];
+  var germanDelConfirmId = null;
+
+  function normFa(s) {
+    return String(s || '')
+      .replace(/[\u200c\u200f]/g, ' ')
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function resolveGermanRate(teacherName, classType, level) {
+    var tNorm = normFa(teacherName);
+    var lvl = String(level || 'A1').toUpperCase();
+    var cType = classType === 'private' ? 'private' : 'group';
+    if (lvl === 'A1' && tNorm) {
+      for (var i = 0; i < GERMAN_A1_200K_TEACHERS.length; i++) {
+        if (tNorm.indexOf(normFa(GERMAN_A1_200K_TEACHERS[i])) !== -1) {
+          return { rate: 200000, special: true };
+        }
+      }
+    }
+    var table = GERMAN_BASE_RATES[cType] || GERMAN_BASE_RATES.group;
+    return { rate: Number(table[lvl]) || 0, special: false };
+  }
   var terms = [];
   var termId = '';
   var stats = null;
@@ -280,11 +310,17 @@
       return;
     }
     if (act === 'german-del') {
-      if (!window.confirm('این فیش حقوق آلمانی حذف شود؟')) return;
+      var delId = String(t.getAttribute('data-id') || '');
+      if (germanDelConfirmId !== delId) {
+        germanDelConfirmId = delId;
+        render();
+        return;
+      }
+      germanDelConfirmId = null;
       api('/german-api.php?action=delete_salary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: Number(t.getAttribute('data-id')) })
+        body: JSON.stringify({ id: Number(delId) })
       }).then(function () { setNotice('ok', 'فیش حقوق آلمانی حذف شد.'); loadGermanSalaries(); }).catch(function (err) { setNotice('err', err.message); });
       return;
     }
@@ -390,6 +426,10 @@
 
   function onInput(e) {
     var input = e.target;
+    if (input && input.form && input.form.getAttribute('data-pay') === 'german-form') {
+      syncGermanFormCalc(input.form, input.name);
+      return;
+    }
     if (!input.classList || !input.classList.contains('gz-pay-rate')) return;
     var idx = Number(input.getAttribute('data-i'));
     var field = input.getAttribute('data-f');
@@ -414,6 +454,10 @@
   }
 
   function onChange(e) {
+    if (e.target && e.target.form && e.target.form.getAttribute('data-pay') === 'german-form') {
+      syncGermanFormCalc(e.target.form, e.target.name);
+      return;
+    }
     if (e.target && e.target.classList && e.target.classList.contains('gz-pay-rate')) {
       onRateBlur(e);
       return;
@@ -1012,15 +1056,29 @@
 
   function submitGermanSalary(form) {
     var curT = currentTerm();
+    var cType = form.gct ? form.gct.value : 'group';
+    var lvl = form.glv ? form.glv.value : 'A1';
+    var cTypeFa = cType === 'private' ? 'خصوصی' : 'گروهی';
+    var autoRole = 'استاد آلمانی • ' + cTypeFa + ' ' + lvl;
+    var sess = digits(form.gs.value);
+    var rate = digits(form.gr.value);
+    var amt = digits(form.ga.value);
+    if (amt <= 0 && sess > 0 && rate > 0) amt = sess * rate;
+    var rawNote = form.gn.value.trim();
+    var spec = resolveGermanRate(form.gt.value.trim(), cType, lvl);
+    if (!rawNote) {
+      rawNote = cTypeFa + ' ' + lvl + (spec.special ? ' (نرخ اختصاصی ۹۰ دقیقه)' : '');
+    }
     var payload = {
       termId: termId || '',
       teacherName: form.gt.value.trim(),
       manualTerm: form.gm.value.trim() || (curT ? curT.name : ''),
-      sessionsCount: digits(form.gs.value),
-      ratePerSession: digits(form.gr.value),
-      amount: digits(form.ga.value),
+      role: autoRole,
+      sessionsCount: sess,
+      ratePerSession: rate,
+      amount: amt,
       status: form.gst.value || 'unpaid',
-      note: form.gn.value.trim()
+      note: rawNote
     };
     if (!payload.teacherName) {
       setNotice('err', 'نام استاد آلمانی لازم است.');
@@ -1043,27 +1101,92 @@
     });
   }
 
+  function syncGermanFormCalc(form, changedName) {
+    if (!form || form.getAttribute('data-pay') !== 'german-form') return;
+    var teacher = form.gt ? form.gt.value : '';
+    var cType = form.gct ? form.gct.value : 'group';
+    var lvl = form.glv ? form.glv.value : 'A1';
+    var hintEl = form.querySelector('#gz-german-rate-hint');
+
+    if (changedName === 'gt' || changedName === 'gct' || changedName === 'glv') {
+      var res = resolveGermanRate(teacher, cType, lvl);
+      if (form.gr && res.rate > 0) {
+        form.gr.value = String(res.rate);
+      }
+      if (hintEl) {
+        hintEl.textContent = res.special
+          ? 'نرخ اختصاصی ۹۰ دقیقه (گروهی/خصوصی) سطح A1 اعمال شد: ۲۰۰,۰۰۰ تومان'
+          : ('نرخ پایه ' + (cType === 'private' ? 'خصوصی' : 'گروهی') + ' سطح ' + lvl + ': ' + money(res.rate) + ' تومان');
+        hintEl.style.color = res.special ? '#6ee7b7' : '#93c5fd';
+      }
+    }
+    if (changedName !== 'ga' && form.gs && form.gr && form.ga) {
+      var s = digits(form.gs.value);
+      var r = digits(form.gr.value);
+      form.ga.value = String(Math.max(0, s * r));
+    }
+  }
+
   function germanFormHtml() {
     if (!germanFormOpen) return '';
+    var curT = currentTerm();
+    var defaultTerm = curT ? curT.name : '';
+    var teacherNames = GERMAN_A1_200K_TEACHERS.slice();
+    germanSalaries.forEach(function (s) {
+      var nm = normFa(s.teacherName);
+      if (nm && teacherNames.indexOf(nm) === -1) teacherNames.push(nm);
+    });
+    var datalistHtml = '<datalist id="gz-german-teachers">' +
+      teacherNames.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') +
+    '</datalist>';
+    var defRate = GERMAN_BASE_RATES.group.A1;
     return (
       '<form class="gz-pay-form" data-pay="german-form">' +
+        datalistHtml +
         '<div class="gz-pay-form__grid">' +
-          '<label>نام استاد آلمانی<input name="gt" required placeholder="نام استاد"></label>' +
-          '<label>ترم / ماه (دستی)<input name="gm" required placeholder="مثلاً آذر ۱۴۰۵"></label>' +
-          '<label>تعداد جلسات<input name="gs" type="number" min="0" value="0"></label>' +
-          '<label>نرخ هر جلسه (تومان)<input name="gr" type="number" min="0" value="0"></label>' +
-          '<label>مبلغ کل (خالی=خودکار)<input name="ga" type="number" min="0" value="0"></label>' +
-          '<label>توضیحات<input name="gn" placeholder="اختیاری"></label>' +
+          '<label>نام استاد آلمانی<input name="gt" list="gz-german-teachers" required placeholder="مثلاً نیما طهرانی"></label>' +
+          '<label>نوع کلاس<select name="gct">' +
+            '<option value="group" selected>گروهی</option>' +
+            '<option value="private">خصوصی</option>' +
+          '</select></label>' +
+          '<label>سطح<select name="glv">' +
+            '<option value="A1" selected>A1</option>' +
+            '<option value="A2">A2</option>' +
+            '<option value="B1">B1</option>' +
+            '<option value="B2">B2</option>' +
+          '</select></label>' +
+          '<label>تعداد جلسات<input name="gs" type="number" min="0" value="1" style="font-variant-numeric:tabular-nums;"></label>' +
+          '<label>نرخ هر جلسه (تومان)<input name="gr" type="number" min="0" value="' + defRate + '" style="font-variant-numeric:tabular-nums;"></label>' +
+          '<label>مبلغ کل (تومان)<input name="ga" type="number" min="0" value="' + defRate + '" style="font-variant-numeric:tabular-nums;"></label>' +
+          '<label>ترم / ماه<input name="gm" required value="' + esc(defaultTerm) + '" placeholder="مثلاً Fall 3"></label>' +
+          '<label>توضیحات<input name="gn" placeholder="اختیاری (خالی=نوع کلاس و سطح)"></label>' +
           '<label>وضعیت<select name="gst">' +
             '<option value="unpaid" selected>در انتظار پرداخت</option>' +
             '<option value="paid">پرداخت شده</option>' +
           '</select></label>' +
         '</div>' +
+        '<div id="gz-german-rate-hint" style="margin:8px 0 4px;font-size:0.8rem;color:#93c5fd;font-variant-numeric:tabular-nums;">نرخ پایه گروهی سطح <bdi>A1</bdi>: ۳۳۰,۰۰۰ تومان</div>' +
         '<div class="gz-pay-actions">' +
           '<button type="button" class="gz-pay-btn gz-pay-btn--ghost" data-pay="german-cancel">انصراف</button>' +
           '<button type="submit" class="gz-pay-btn"' + (submitting ? ' disabled' : '') + '>' + (submitting ? 'در حال ذخیره...' : 'ذخیره فیش آلمانی') + '</button>' +
         '</div>' +
       '</form>'
+    );
+  }
+
+  function germanRatesStripHtml() {
+    return (
+      '<div style="background:rgba(15,23,42,0.72);border:1px solid rgba(255,255,255,0.09);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06);border-radius:14px;padding:11px 14px;margin-bottom:14px;font-size:0.79rem;line-height:1.85;color:#cbd5e1;font-variant-numeric:tabular-nums;">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;">' +
+          '<strong style="color:#f8fafc;">نرخ هر جلسه آلمانی:</strong>' +
+          '<span>خصوصی: <bdi>A1</bdi> <strong>۵۲۰</strong> • <bdi>A2</bdi> <strong>۵۵۰</strong> • <bdi>B1</bdi> <strong>۶۰۰</strong> • <bdi>B2</bdi> <strong>۷۳۰</strong> هزار ت</span>' +
+          '<span style="color:#475569;">|</span>' +
+          '<span>گروهی: <bdi>A1</bdi> <strong>۳۳۰</strong> • <bdi>A2</bdi> <strong>۴۰۰</strong> • <bdi>B1</bdi> <strong>۵۰۰</strong> • <bdi>B2</bdi> <strong>۶۰۰</strong> هزار ت</span>' +
+        '</div>' +
+        '<div style="margin-top:4px;color:#6ee7b7;font-size:0.77rem;">' +
+          'نرخ اختصاصی ۹۰ دقیقه (<bdi>A1</bdi> گروهی یا خصوصی): <strong>نیما طهرانی</strong>، <strong>مهران شاهین خو</strong>، <strong>طیبه میرزایی</strong> ← <strong>۲۰۰,۰۰۰ تومان</strong>' +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -1082,16 +1205,19 @@
           '</div>' +
           '<button type="button" class="gz-pay-btn" data-pay="german-new">فیش جدید استاد آلمانی</button>' +
         '</div>' +
+        germanRatesStripHtml() +
         germanFormHtml() +
         '<div class="gz-pay-scroll">' +
         (rows.length
           ? '<div class="gz-pay-cards">' + rows.map(function (s) {
+              var isDelConfirm = germanDelConfirmId === String(s.id);
               return (
                 '<article class="gz-pay-card">' +
                   '<div>' +
                     '<strong>' + esc(s.teacherName) + '</strong>' +
                     '<p>' + esc(s.manualTerm || 'دپارتمان آلمانی') +
                       (Number(s.sessionsCount) > 0 ? ' • ' + s.sessionsCount + ' جلسه' : '') +
+                      (Number(s.ratePerSession) > 0 ? ' × ' + money(s.ratePerSession) + ' ت' : '') +
                       (s.note ? ' • ' + esc(s.note) : '') + '</p>' +
                   '</div>' +
                   '<div class="gz-pay-card__end">' +
@@ -1099,7 +1225,7 @@
                     statusChip(s.status) +
                     '<div class="gz-pay-mini">' +
                       '<button type="button" data-pay="german-toggle" data-id="' + esc(s.id) + '">' + (s.status === 'paid' ? 'برگشت به انتظار' : 'پرداخت شد') + '</button>' +
-                      '<button type="button" data-pay="german-del" data-id="' + esc(s.id) + '">حذف</button>' +
+                      '<button type="button" data-pay="german-del" data-id="' + esc(s.id) + '"' + (isDelConfirm ? ' style="background:rgba(220,38,38,0.28);color:#fca5a5;border-color:rgba(239,68,68,0.5);"' : '') + '>' + (isDelConfirm ? 'تأیید حذف؟' : 'حذف') + '</button>' +
                     '</div>' +
                   '</div>' +
                 '</article>'
