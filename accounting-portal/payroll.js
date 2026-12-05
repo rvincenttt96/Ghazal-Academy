@@ -8,7 +8,8 @@
     group: { A1: 330000, A2: 400000, B1: 500000, B2: 600000 }
   };
   var GERMAN_A1_200K_TEACHERS = ['نیما طهرانی', 'مهران شاهین خو', 'طیبه میرزایی'];
-  var GERMAN_ROSTER = ['پرتاجلی', 'نیما طهرانی', 'مهران شاهین خو', 'طیبه میرزایی'];
+  var GERMAN_ROSTER = ['هلیا پرتاجلی', 'نیما طهرانی', 'مهران شاهین خو', 'طیبه میرزایی'];
+  var germanTeachersDb = [];
   var germanDelConfirmId = null;
   var germanStudentRows = [];
   var germanDrafts = {};
@@ -26,6 +27,18 @@
     var tNorm = normFa(teacherName);
     var lvl = String(level || 'A1').toUpperCase();
     var cType = classType === 'private' ? 'private' : 'group';
+    if (tNorm && germanTeachersDb.length) {
+      for (var k = 0; k < germanTeachersDb.length; k++) {
+        var row = germanTeachersDb[k];
+        if (normFa(row.fullName) === tNorm) {
+          var col = (cType === 'private' ? 'ratePrivate' : 'rateGroup') + lvl;
+          var dbRate = Number(row[col]) || 0;
+          if (dbRate > 0) {
+            return { rate: dbRate, special: dbRate !== (Number((GERMAN_BASE_RATES[cType] || {})[lvl]) || 0) };
+          }
+        }
+      }
+    }
     if (lvl === 'A1' && tNorm) {
       for (var i = 0; i < GERMAN_A1_200K_TEACHERS.length; i++) {
         if (tNorm.indexOf(normFa(GERMAN_A1_200K_TEACHERS[i])) !== -1) {
@@ -1097,6 +1110,7 @@
     var qTerm = termId ? ('&termId=' + encodeURIComponent(termId)) : '';
     api('/german-api.php?action=salaries' + qTerm).then(function (data) {
       germanSalaries = (data && data.salaries) ? data.salaries : [];
+      germanTeachersDb = (data && Array.isArray(data.teachers)) ? data.teachers : [];
       germanStudentRows = (data && data.student_rows) ? data.student_rows : [];
       loading = false;
       render();
@@ -1129,7 +1143,10 @@
         else if (lv.indexOf('A1') !== -1) byKey[clean].level = 'A1';
       }
     }
-    GERMAN_ROSTER.forEach(function (nm) { ensureTeacher(nm, null); });
+    var baseNames = germanTeachersDb.length
+      ? germanTeachersDb.map(function (t) { return t.fullName; })
+      : GERMAN_ROSTER;
+    baseNames.forEach(function (nm) { ensureTeacher(nm, null); });
     germanStudentRows.forEach(function (sr) { ensureTeacher(sr.teacherName, sr); });
 
     return order.map(function (k) {

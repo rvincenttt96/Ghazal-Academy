@@ -8,6 +8,7 @@
   var gStudents = [];
   var gSummary = { count: 0, totalPayable: 0, amountPaid: 0, debt: 0, paidCount: 0, unpaidCount: 0 };
   var gTerms = [];
+  var gTeachers = [];
   var gTermId = '';
   var enDebtors = [];
   var enDebtorsLoadedAt = 0;
@@ -357,7 +358,16 @@
         }
         return gTerms;
       }).catch(function () { return []; });
-    fetchTerms.then(loadGermanStudents);
+    fetchTerms.then(function () {
+      loadGermanTeachers();
+      loadGermanStudents();
+    });
+  }
+
+  function loadGermanTeachers() {
+    api('/german-api.php?action=teachers').then(function (d) {
+      gTeachers = Array.isArray(d.teachers) ? d.teachers : [];
+    }).catch(function () {});
   }
 
   function loadGermanStudents() {
@@ -381,6 +391,12 @@
   }
 
   function openNewStudentModal() {
+    var teacherList = gTeachers.length
+      ? gTeachers.map(function (t) { return t.fullName; })
+      : ['هلیا پرتاجلی', 'نیما طهرانی', 'مهران شاهین خو', 'طیبه میرزایی'];
+    var teacherOpts = '<option value="">— انتخاب استاد آلمانی —</option>' +
+      teacherList.map(function (nm) { return '<option value="' + esc(nm) + '">' + esc(nm) + '</option>'; }).join('') +
+      '<option value="__custom__">+ استاد جدید…</option>';
     var html =
       '<div class="gzg-modal-head">' +
         '<h3>ثبت‌نام جدید زبان آلمانی</h3>' +
@@ -392,7 +408,7 @@
         '<div class="gzg-field"><label>شماره موبایل</label><input name="phone" dir="ltr" placeholder="09..."></div>' +
         '<div class="gzg-field"><label>سطح (مثلاً A1.1)</label><input name="level" placeholder="A1.1"></div>' +
         '<div class="gzg-field"><label>نوع کلاس</label><select name="classType"><option value="حضوری">حضوری</option><option value="آنلاین">آنلاین</option><option value="خصوصی">خصوصی</option></select></div>' +
-        '<div class="gzg-field"><label>نام معلم (دستی) *</label><input name="teacherName" required placeholder="نام استاد آلمانی"></div>' +
+        '<div class="gzg-field"><label>استاد آلمانی *</label><select name="teacherSelect" id="gzgTeacherSelect" required>' + teacherOpts + '</select><input name="teacherCustom" id="gzgTeacherCustom" placeholder="نام استاد جدید را وارد کنید" style="display:none;margin-top:6px;"></div>' +
         '<div class="gzg-field"><label>ترم تقویمی *</label><select name="termId" required>' + termOptsHtml(false) + '</select></div>' +
         '<div class="gzg-field"><label>توضیح ترم (اختیاری)</label><input name="manualTerm" placeholder="خالی = نام ترم"></div>' +
         '<div class="gzg-field"><label>تعداد جلسات</label><input name="sessionsCount" type="number" min="0" value="10"></div>' +
@@ -406,15 +422,42 @@
       '</form>';
     openModal(html, true, function (wrap) {
       var form = wrap.querySelector('#gzgModalStuForm');
+      var tSel = wrap.querySelector('#gzgTeacherSelect');
+      var tCus = wrap.querySelector('#gzgTeacherCustom');
+      if (tSel && tCus) {
+        tSel.addEventListener('change', function () {
+          var isCustom = tSel.value === '__custom__';
+          tCus.style.display = isCustom ? 'block' : 'none';
+          tCus.required = isCustom;
+          if (isCustom) tCus.focus();
+        });
+      }
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var fd = new FormData(form);
         var payload = {};
         fd.forEach(function (v, k) { payload[k] = v; });
-        api('/german-api.php?action=create_student', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+        var chosenTeacher = (payload.teacherSelect === '__custom__') ? String(payload.teacherCustom || '').trim() : String(payload.teacherSelect || '').trim();
+        if (!chosenTeacher) {
+          showToast('err', 'لطفاً استاد آلمانی را انتخاب کنید.');
+          return;
+        }
+        payload.teacherName = chosenTeacher;
+        delete payload.teacherSelect;
+        delete payload.teacherCustom;
+        var ensureTeacher = (tSel && tSel.value === '__custom__')
+          ? api('/german-api.php?action=create_teacher', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ fullName: chosenTeacher })
+            }).then(function (r) { if (r && Array.isArray(r.teachers)) gTeachers = r.teachers; }).catch(function () {})
+          : Promise.resolve();
+        ensureTeacher.then(function () {
+          return api('/german-api.php?action=create_student', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
         }).then(function () {
           closeModal();
           showToast('ok', 'دانش‌آموز آلمانی با موفقیت ثبت شد.');

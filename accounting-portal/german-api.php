@@ -104,6 +104,40 @@ function ga_ensure_schema(PDO $pdo): void
             $pdo->exec("ALTER TABLE german_salaries ADD COLUMN termId VARCHAR(64) NOT NULL DEFAULT '' AFTER id");
         }
     } catch (Throwable $e) {}
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS german_teachers (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            fullName VARCHAR(150) NOT NULL,
+            ratePrivateA1 INT NOT NULL DEFAULT 520000,
+            ratePrivateA2 INT NOT NULL DEFAULT 550000,
+            ratePrivateB1 INT NOT NULL DEFAULT 600000,
+            ratePrivateB2 INT NOT NULL DEFAULT 730000,
+            rateGroupA1 INT NOT NULL DEFAULT 330000,
+            rateGroupA2 INT NOT NULL DEFAULT 400000,
+            rateGroupB1 INT NOT NULL DEFAULT 500000,
+            rateGroupB2 INT NOT NULL DEFAULT 600000,
+            isActive TINYINT(1) NOT NULL DEFAULT 1,
+            createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uniq_gt_name (fullName)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    try {
+        $seed = [
+            ['هلیا پرتاجلی', 520000, 550000, 600000, 730000, 330000, 400000, 500000, 600000],
+            ['نیما طهرانی', 200000, 550000, 600000, 730000, 200000, 400000, 500000, 600000],
+            ['مهران شاهین خو', 200000, 550000, 600000, 730000, 200000, 400000, 500000, 600000],
+            ['طیبه میرزایی', 200000, 550000, 600000, 730000, 200000, 400000, 500000, 600000],
+        ];
+        $insT = $pdo->prepare("
+            INSERT IGNORE INTO german_teachers
+                (fullName, ratePrivateA1, ratePrivateA2, ratePrivateB1, ratePrivateB2, rateGroupA1, rateGroupA2, rateGroupB1, rateGroupB2)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        foreach ($seed as $row) {
+            $insT->execute($row);
+        }
+    } catch (Throwable $e) {}
 }
 
 function ga_status(int $total, int $paid): string
@@ -256,8 +290,40 @@ try {
         exit;
     }
 
+    if ($action === 'teachers') {
+        $teachers = $pdo->query("SELECT * FROM german_teachers WHERE isActive = 1 ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+        echo json_encode(['ok' => true, 'teachers' => $teachers], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'create_teacher' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $name = trim((string)($in['fullName'] ?? ''));
+        if ($name === '') throw new RuntimeException('نام استاد الزامی است.');
+        $pdo->prepare("
+            INSERT INTO german_teachers
+                (fullName, ratePrivateA1, ratePrivateA2, ratePrivateB1, ratePrivateB2, rateGroupA1, rateGroupA2, rateGroupB1, rateGroupB2)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE isActive = 1
+        ")->execute([
+            $name,
+            max(0, (int)($in['ratePrivateA1'] ?? 520000)),
+            max(0, (int)($in['ratePrivateA2'] ?? 550000)),
+            max(0, (int)($in['ratePrivateB1'] ?? 600000)),
+            max(0, (int)($in['ratePrivateB2'] ?? 730000)),
+            max(0, (int)($in['rateGroupA1'] ?? 330000)),
+            max(0, (int)($in['rateGroupA2'] ?? 400000)),
+            max(0, (int)($in['rateGroupB1'] ?? 500000)),
+            max(0, (int)($in['rateGroupB2'] ?? 600000)),
+        ]);
+        $teachers = $pdo->query("SELECT * FROM german_teachers WHERE isActive = 1 ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+        echo json_encode(['ok' => true, 'teachers' => $teachers], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'salaries') {
         $termId = trim((string)($_GET['termId'] ?? ''));
+        $teachers = $pdo->query("SELECT * FROM german_teachers WHERE isActive = 1 ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
         if ($termId !== '' && $termId !== 'all') {
             $st = $pdo->prepare("SELECT * FROM german_salaries WHERE termId = ? ORDER BY id DESC");
             $st->execute([$termId]);
@@ -277,7 +343,7 @@ try {
             if ($r['status'] === 'paid') $summary['paid'] += $amt;
             else $summary['unpaid'] += $amt;
         }
-        echo json_encode(['ok' => true, 'salaries' => $rows, 'student_rows' => $stuRows, 'summary' => $summary], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'salaries' => $rows, 'teachers' => $teachers, 'student_rows' => $stuRows, 'summary' => $summary], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
