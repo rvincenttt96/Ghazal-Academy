@@ -1,4 +1,3 @@
-// Auto-deploy verified via GitHub Actions
 (function () {
   var pendingClass = 'gz-login-pending';
   var handoffClass = 'gz-auth-handoff';
@@ -14,7 +13,7 @@
   var authSettled = false;
   var APP_CSS = '/assets/index-BzoE7TQo.css?v=acc-yekan2';
   var APP_JS = '/assets/index-DMmAISFC.js?v=clock-fix1';
-  var APP_EXTRAS = ['/term-menu.js?v=term-tags-9', '/payroll.js?v=pay-boot8', '/acc-ui.js?v=mobi8', '/bookstore.js?v=books5', '/german-acc.js?v=gacc18'];
+  var APP_EXTRAS = ['/term-menu.js?v=term-tags-9', '/payroll.js?v=pay-boot8', '/acc-ui.js?v=mobi8', '/bookstore.js?v=books5', '/german-acc.js?v=gacc19'];
 
   function rtlTabTitle() {
     var el = document.querySelector("title");
@@ -321,8 +320,7 @@
       header.appendChild(el);
     }
     if (clockTimer) window.clearInterval(clockTimer);
-    clockTimer = window.setInterval// Auto-deploy verified via GitHub Actions
-(function () {
+    clockTimer = window.setInterval(function () {
       var node = document.getElementById('gz-tehran-clock');
       if (!node) {
         mountClock();
@@ -395,16 +393,14 @@
       if (obs) obs.disconnect();
     }
 
-    var obs = new MutationObserver// Auto-deploy verified via GitHub Actions
-(function () {
+    var obs = new MutationObserver(function () {
       if (panelLooksReady()) finishApp();
     });
     var obsTarget = document.body || root;
     if (obsTarget) obs.observe(obsTarget, { childList: true, subtree: true, characterData: true });
     if (panelLooksReady()) finishApp();
     if (handoffPoll) window.clearInterval(handoffPoll);
-    handoffPoll = window.setInterval// Auto-deploy verified via GitHub Actions
-(function () {
+    handoffPoll = window.setInterval(function () {
       if (done) {
         window.clearInterval(handoffPoll);
         handoffPoll = 0;
@@ -414,8 +410,7 @@
     }, 80);
 
     if (handoffTimer) window.clearTimeout(handoffTimer);
-    handoffTimer = window.setTimeout// Auto-deploy verified via GitHub Actions
-(function () {
+    handoffTimer = window.setTimeout(function () {
       if (done) return;
       if (panelLooksReady() || hasSessionHint() || authSettled || window.__ghazalAccTookAuth) {
         finishApp();
@@ -441,8 +436,7 @@
         clearUser();
         showLoginNow();
       })
-      .catch// Auto-deploy verified via GitHub Actions
-(function () {
+      .catch(function () {
         if (hasSessionHint() || authSettled) return;
         showLoginNow();
       });
@@ -467,8 +461,7 @@
               if (authSettled || hasSessionHint()) return;
               clearUser();
               showLoginNow();
-            }).catch// Auto-deploy verified via GitHub Actions
-(function () {});
+            }).catch(function () {});
           }
         }
       } catch (err) {}
@@ -478,8 +471,7 @@
 
   if (hasSessionHint()) loadApp();
 
-  ready// Auto-deploy verified via GitHub Actions
-(function () {
+  ready(function () {
     var shell = loginEl();
     var form = document.getElementById('gz-login-form');
     var leftover = document.getElementById('ghazal-live-clock');
@@ -549,8 +541,7 @@
             authSettled = true;
             window.dispatchEvent(new CustomEvent('ghazal-acc-login', { detail: pack.json.user }));
             beginHandoff();
-            window.setTimeout// Auto-deploy verified via GitHub Actions
-(function () {
+            window.setTimeout(function () {
               if (panelLooksReady() || window.__ghazalAccTookAuth) return;
               window.location.replace(window.location.pathname || '/');
             }, 800);

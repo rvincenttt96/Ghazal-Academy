@@ -102,6 +102,16 @@
       '.gzg-pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}' +
       '.gzg-pill{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;border-radius:999px;padding:6px 14px;font-size:0.82rem;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums;transition:transform 150ms var(--gz-ease-out),background-color 140ms ease,border-color 140ms ease;}' +
       '.gzg-pill.is-on{background:rgba(225,29,72,0.22);border-color:#e11d48;color:#fff;}' +
+      '.gzg-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:rgba(11,15,25,0.85);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:4px;margin-bottom:12px;}' +
+      '.gzg-seg button{border:none;background:transparent;color:#94a3b8;border-radius:9px;padding:8px 10px;font-size:0.82rem;font-weight:700;cursor:pointer;transition:transform 150ms var(--gz-ease-out),background-color 150ms ease,color 150ms ease;}' +
+      '.gzg-seg button:active{transform:scale(0.97);}' +
+      '.gzg-seg button.is-on{background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,0.3);}' +
+      '.gzg-ttl-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding:8px 12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06);border-radius:12px;}' +
+      '.gzg-ttl-bar > span{font-size:0.8rem;color:#cbd5e1;font-weight:600;}' +
+      '.gzg-ttl-bar .gzg-pills{margin:0;gap:6px;}' +
+      '.gzg-term-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;width:100%;}' +
+      '.gzg-term-chip{font-size:0.72rem;color:#cbd5e1;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:7px;padding:2px 7px;font-variant-numeric:tabular-nums;}' +
+      '.gzg-term-chip.is-past{background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.3);color:#fca5a5;}' +
       /* Sonner-style interruptible bottom toast */
       '.gzg-toast{position:fixed;bottom:22px;left:22px;z-index:100000;min-width:260px;max-width:400px;background:#151823;border:1px solid rgba(255,255,255,0.14);border-radius:14px;padding:12px 16px;color:#f8fafc;font-size:0.87rem;font-weight:600;box-shadow:0 16px 40px rgba(0,0,0,0.55);direction:rtl;transform:translateY(140%);opacity:0;pointer-events:none;transition:transform 360ms var(--gz-ease-out),opacity 260ms ease;}' +
       '.gzg-toast[data-show="1"]{transform:translateY(0);opacity:1;pointer-events:auto;}' +
@@ -519,20 +529,55 @@
     });
   }
 
-  function showPaylinkModal(data) {
-    var smsText = 'سلام ' + (data.student_name || '') + ' عزیز،\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (' + (data.term_label || '') + ') به مبلغ ' + money(data.amount_toman) + ' تومان:\n' + data.url + '\nتوجه: این لینک تا ۳ ساعت معتبر است.';
+  function ttlLabel(mins) {
+    if (mins >= 2880) return '۴۸ ساعت';
+    if (mins >= 1440) return '۲۴ ساعت';
+    return '۳ ساعت';
+  }
+
+  function showPaylinkModal(data, ctx) {
+    var curTtl = Number(data.ttl_minutes) || 180;
+    var tLabel = data.ttl_label || ttlLabel(curTtl);
+    var items = Array.isArray(data.items) ? data.items : [];
+    var itemsHtml = '';
+    var smsBreakdown = '';
+    if (items.length > 1) {
+      itemsHtml = '<div style="background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px 10px;margin:8px 0;">' +
+        items.map(function (it) {
+          return '<div style="display:flex;justify-content:space-between;font-size:0.82rem;padding:3px 0;font-variant-numeric:tabular-nums;">' +
+            '<span style="color:#cbd5e1;"><bdi>' + esc(it.term_label || 'ترم') + '</bdi></span>' +
+            '<strong style="color:#fcd34d;">' + money(it.amount_toman) + ' تومان</strong>' +
+          '</div>';
+        }).join('') +
+      '</div>';
+      smsBreakdown = '\n' + items.map(function (it) { return (it.term_label || 'ترم') + ': ' + money(it.amount_toman) + ' تومان'; }).join('\n');
+    }
+    var smsText = 'سلام ' + (data.student_name || '') + ' عزیز،\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال' +
+      (items.length > 1 ? (' به مبلغ کل ' + money(data.amount_toman) + ' تومان:' + smsBreakdown) : (' (' + (data.term_label || '') + ') به مبلغ ' + money(data.amount_toman) + ' تومان:')) +
+      '\n' + data.url + '\nمهلت اعتبار لینک: ' + tLabel;
+
+    var ttlBtnsHtml = ctx ? (
+      '<div class="gzg-ttl-bar">' +
+        '<span>مهلت انقضای لینک:</span>' +
+        '<div class="gzg-pills">' +
+          '<button type="button" class="gzg-pill' + (curTtl === 180 ? ' is-on' : '') + '" data-sttl="180">۳ ساعت</button>' +
+          '<button type="button" class="gzg-pill' + (curTtl === 1440 ? ' is-on' : '') + '" data-sttl="1440">۲۴ ساعت</button>' +
+          '<button type="button" class="gzg-pill' + (curTtl === 2880 ? ' is-on' : '') + '" data-sttl="2880">۴۸ ساعت</button>' +
+        '</div>' +
+      '</div>'
+    ) : '';
+
     var html =
       '<div class="gzg-modal-head">' +
-        '<h3>لینک پرداخت اختصاصی زیبال (۳ ساعت)</h3>' +
+        '<h3>لینک پرداخت اختصاصی زیبال (' + esc(tLabel) + ')</h3>' +
         '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
       '</div>' +
-      '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#fcd34d;border-radius:10px;padding:9px 12px;font-size:0.84rem;margin-bottom:14px;">' +
-        'مدت اعتبار لینک: <strong>۳ ساعت</strong> — پس از پرداخت، شهریه خودکار تسویه می‌شود.' +
-      '</div>' +
-      '<div style="font-size:0.9rem;margin-bottom:12px;line-height:1.9;font-variant-numeric:tabular-nums;">' +
+      ttlBtnsHtml +
+      '<div style="font-size:0.9rem;margin-bottom:12px;line-height:1.85;font-variant-numeric:tabular-nums;">' +
         '<div>زبان‌آموز: <strong>' + esc(data.student_name) + '</strong></div>' +
-        '<div>مبلغ قابل پرداخت: <strong style="color:#6ee7b7;">' + money(data.amount_toman) + ' تومان</strong></div>' +
-        (data.student_phone ? '<div>شماره موبایل: <strong dir="ltr">' + esc(data.student_phone) + '</strong></div>' : '') +
+        itemsHtml +
+        '<div>جمع قابل پرداخت: <strong style="color:#6ee7b7;">' + money(data.amount_toman) + ' تومان</strong></div>' +
+        (data.student_phone ? '<div>شماره موبایل: <strong dir="ltr"><bdi>' + esc(data.student_phone) + '</bdi></strong></div>' : '') +
       '</div>' +
       '<input type="text" readonly dir="ltr" value="' + esc(data.url) + '" style="width:100%;background:#090a10;border:1px solid rgba(255,255,255,0.18);color:#93c5fd;border-radius:10px;padding:10px;font-size:0.87rem;margin-bottom:14px;">' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
@@ -542,6 +587,15 @@
         '<a href="' + esc(data.url) + '" target="_blank" class="gzg-btn gzg-btn-ghost" style="text-decoration:none;">پیش‌نمایش</a>' +
       '</div>';
     openModal(html, false, function (wrap) {
+      if (ctx) {
+        wrap.querySelectorAll('[data-sttl]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var nextTtl = Number(b.getAttribute('data-sttl')) || 180;
+            if (nextTtl === curTtl) return;
+            triggerPaylink(ctx.department, ctx.studentId, nextTtl);
+          });
+        });
+      }
       var smsBtn = wrap.querySelector('#gzgSendSms');
       if (smsBtn) {
         smsBtn.addEventListener('click', function () {
@@ -570,51 +624,52 @@
     });
   }
 
-  function openBulkSmsModal(department, list) {
+  function openBulkSmsModal(department, currentList) {
     var deptFa = department === 'german' ? 'دپارتمان آلمانی' : 'دپارتمان انگلیسی';
-    var valid = [];
-    var noPhoneCount = 0;
-    (list || []).forEach(function (d) {
-      if (Number(d.debt) <= 0 || String(d.status || '').toLowerCase() === 'paid') return;
-      if (normDigits(d.phone).length >= 10) valid.push(d);
-      else noPhoneCount++;
-    });
+    var mode = 'term'; // 'term' | 'consolidated'
+    var selectedTtl = 180; // 180 (3h) | 1440 (24h) | 2880 (48h)
+    var consolidatedCache = null;
+    var activeValid = [];
+    var sending = false;
+    var aborted = false;
 
-    if (!valid.length) {
-      showToast('err', noPhoneCount > 0
-        ? ('بدهکاران این ترم (' + noPhoneCount + ' نفر) شماره موبایل معتبر ندارند.')
-        : 'بدهکاری برای ارسال پیامک در این ترم وجود ندارد.');
-      return;
+    function filterValid(rawList) {
+      var v = [];
+      var noPh = 0;
+      (rawList || []).forEach(function (d) {
+        if (Number(d.debt) <= 0 || String(d.status || '').toLowerCase() === 'paid') return;
+        if (normDigits(d.phone).length >= 10) v.push(d);
+        else noPh++;
+      });
+      return { valid: v, noPhone: noPh };
     }
-
-    var rowsHtml = valid.map(function (d, idx) {
-      var fullName = ((d.firstName || '') + ' ' + (d.lastName || '')).replace(/\s+/g, ' ').trim();
-      return '<div class="gzg-bulk-row" data-bidx="' + idx + '">' +
-        '<label>' +
-          '<input type="checkbox" class="gzg-bulk-chk" data-bidx="' + idx + '" checked>' +
-          '<span style="font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(fullName) + '</span>' +
-          '<span dir="ltr" style="color:#94a3b8;font-size:0.78rem;">' + esc(d.phone || '') + '</span>' +
-        '</label>' +
-        '<span style="color:#fcd34d;font-weight:700;font-size:0.8rem;">' + money(d.debt) + ' ت</span>' +
-        '<span class="gzg-bulk-st wait" data-bst="' + idx + '">آماده</span>' +
-      '</div>';
-    }).join('');
 
     var html =
       '<div class="gzg-modal-head">' +
-        '<h3>ارسال پیامک گروهی لینک پرداخت — ' + esc(deptFa) + '</h3>' +
+        '<h3>ارسال پیامک به بدهکاران — ' + esc(deptFa) + '</h3>' +
         '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBulkClose">بستن</button>' +
       '</div>' +
-      '<p style="margin:0 0 10px;color:#94a3b8;font-size:0.84rem;line-height:1.7;">برای هر بدهکار یک <strong>لینک پرداخت اختصاصی ۳ ساعته زیبال</strong> ساخته شده و بلافاصله به موبایل او پیامک می‌شود.</p>' +
-      (noPhoneCount > 0 ? '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fcd34d;border-radius:10px;padding:8px 12px;font-size:0.8rem;margin-bottom:10px;">توجه: ' + noPhoneCount + ' بدهکار شماره موبایل معتبر ندارند و به‌طور خودکار رد می‌شوند.</div>' : '') +
+      '<div class="gzg-seg" role="tablist">' +
+        '<button type="button" class="is-on" data-bmode="term">بدهکاران همین ترم</button>' +
+        '<button type="button" data-bmode="consolidated">بدهی تجمیعی (معوقه‌ها + ترم جاری)</button>' +
+      '</div>' +
+      '<div class="gzg-ttl-bar">' +
+        '<span>مهلت انقضای لینک پرداخت:</span>' +
+        '<div class="gzg-pills">' +
+          '<button type="button" class="gzg-pill is-on" data-bttl="180">۳ ساعت</button>' +
+          '<button type="button" class="gzg-pill" data-bttl="1440">۲۴ ساعت</button>' +
+          '<button type="button" class="gzg-pill" data-bttl="2880">۴۸ ساعت</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="gzgBulkWarnSlot"></div>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-        '<span style="font-size:0.82rem;color:#cbd5e1;font-variant-numeric:tabular-nums;" id="gzgBulkSelectedTxt">انتخاب‌شده: <strong>' + valid.length + '</strong> از ' + valid.length + ' نفر</span>' +
+        '<span style="font-size:0.82rem;color:#cbd5e1;font-variant-numeric:tabular-nums;" id="gzgBulkSelectedTxt">—</span>' +
         '<div style="display:flex;gap:6px;">' +
           '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBulkSelAll">انتخاب همه</button>' +
           '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" id="gzgBulkSelNone">لغو انتخاب</button>' +
         '</div>' +
       '</div>' +
-      '<div class="gzg-bulk-list" id="gzgBulkList">' + rowsHtml + '</div>' +
+      '<div class="gzg-bulk-list" id="gzgBulkList"></div>' +
       '<div id="gzgBulkProgBox" style="display:none;">' +
         '<div class="gzg-prog-track"><div class="gzg-prog-fill" id="gzgBulkProgFill"></div></div>' +
         '<div style="display:flex;justify-content:space-between;font-size:0.8rem;color:#94a3b8;font-variant-numeric:tabular-nums;">' +
@@ -622,14 +677,14 @@
           '<span id="gzgBulkProgStats">۰ موفق • ۰ خطا</span>' +
         '</div>' +
       '</div>' +
-      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">' +
         '<button type="button" class="gzg-btn gzg-btn-danger" id="gzgBulkStopBtn" style="display:none;">توقف ارسال</button>' +
-        '<button type="button" class="gzg-btn gzg-btn-blue" id="gzgBulkStartBtn">شروع ارسال پیامک (' + valid.length + ' نفر)</button>' +
+        '<button type="button" class="gzg-btn gzg-btn-blue" id="gzgBulkStartBtn">شروع ارسال پیامک</button>' +
       '</div>';
 
     openModal(html, true, function (wrap) {
-      var sending = false;
-      var aborted = false;
+      var listEl = wrap.querySelector('#gzgBulkList');
+      var warnSlot = wrap.querySelector('#gzgBulkWarnSlot');
       var startBtn = wrap.querySelector('#gzgBulkStartBtn');
       var stopBtn = wrap.querySelector('#gzgBulkStopBtn');
       var closeBtn = wrap.querySelector('#gzgBulkClose');
@@ -649,16 +704,92 @@
 
       function syncSelCount() {
         var cnt = getCheckedIndices().length;
-        if (selTxt) selTxt.innerHTML = 'انتخاب‌شده: <strong>' + cnt + '</strong> از ' + valid.length + ' نفر';
+        if (selTxt) selTxt.innerHTML = 'انتخاب‌شده: <strong>' + cnt + '</strong> از ' + activeValid.length + ' نفر';
         if (startBtn && !sending) {
           startBtn.disabled = cnt === 0;
-          startBtn.textContent = 'شروع ارسال پیامک (' + cnt + ' نفر)';
+          startBtn.textContent = 'شروع ارسال (' + cnt + ' نفر • ' + ttlLabel(selectedTtl) + ')';
         }
       }
 
-      wrap.querySelectorAll('.gzg-bulk-chk').forEach(function (c) {
-        c.addEventListener('change', syncSelCount);
+      function renderList(rawList) {
+        var f = filterValid(rawList);
+        activeValid = f.valid;
+        warnSlot.innerHTML = f.noPhone > 0
+          ? '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fcd34d;border-radius:10px;padding:7px 11px;font-size:0.79rem;margin-bottom:8px;">توجه: ' + f.noPhone + ' بدهکار شماره موبایل معتبر ندارند و به‌طور خودکار رد می‌شوند.</div>'
+          : '';
+        if (!activeValid.length) {
+          listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#94a3b8;font-size:0.86rem;">بدهکاری با شماره موبایل معتبر در این حالت یافت نشد.</div>';
+          syncSelCount();
+          return;
+        }
+        listEl.innerHTML = activeValid.map(function (d, idx) {
+          var fullName = ((d.firstName || '') + ' ' + (d.lastName || '')).replace(/\s+/g, ' ').trim();
+          var chips = '';
+          if (mode === 'consolidated' && Array.isArray(d.items) && d.items.length) {
+            chips = '<div class="gzg-term-chips">' + d.items.map(function (it) {
+              return '<span class="gzg-term-chip' + (it.isPast ? ' is-past' : '') + '"><bdi>' + esc(it.termName) + '</bdi>: ' + money(it.debt) + ' ت</span>';
+            }).join('') + '</div>';
+          }
+          return '<div class="gzg-bulk-row" style="flex-wrap:wrap;" data-bidx="' + idx + '">' +
+            '<label>' +
+              '<input type="checkbox" class="gzg-bulk-chk" data-bidx="' + idx + '" checked>' +
+              '<span style="font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(fullName) + '</span>' +
+              '<span dir="ltr" style="color:#94a3b8;font-size:0.78rem;"><bdi>' + esc(d.phone || '') + '</bdi></span>' +
+            '</label>' +
+            '<span style="color:#fcd34d;font-weight:700;font-size:0.82rem;">' + money(d.debt) + ' ت</span>' +
+            '<span class="gzg-bulk-st wait" data-bst="' + idx + '">آماده</span>' +
+            chips +
+          '</div>';
+        }).join('');
+        listEl.querySelectorAll('.gzg-bulk-chk').forEach(function (c) {
+          c.addEventListener('change', syncSelCount);
+        });
+        syncSelCount();
+      }
+
+      function setTtl(mins) {
+        selectedTtl = mins;
+        wrap.querySelectorAll('[data-bttl]').forEach(function (b) {
+          b.classList.toggle('is-on', Number(b.getAttribute('data-bttl')) === mins);
+        });
+        syncSelCount();
+      }
+
+      wrap.querySelectorAll('[data-bttl]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (sending) return;
+          setTtl(Number(b.getAttribute('data-bttl')) || 180);
+        });
       });
+
+      wrap.querySelectorAll('[data-bmode]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (sending) return;
+          var next = b.getAttribute('data-bmode');
+          if (next === mode) return;
+          mode = next;
+          wrap.querySelectorAll('[data-bmode]').forEach(function (x) {
+            x.classList.toggle('is-on', x.getAttribute('data-bmode') === mode);
+          });
+          if (mode === 'consolidated') {
+            if (selectedTtl === 180) setTtl(1440); // Sensible default 24h for overdue consolidated SMS
+            if (consolidatedCache) {
+              renderList(consolidatedCache);
+            } else {
+              listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#94a3b8;font-size:0.85rem;">در حال جمع‌آوری بدهی‌های معوقه و ترم جاری…</div>';
+              api('/german-api.php?action=consolidated_debtors&department=' + encodeURIComponent(department)).then(function (r) {
+                consolidatedCache = r.debtors || [];
+                if (mode === 'consolidated') renderList(consolidatedCache);
+              }).catch(function (err) {
+                listEl.innerHTML = '<div style="padding:20px;text-align:center;color:#fca5a5;font-size:0.84rem;">خطا: ' + esc(err.message) + '</div>';
+              });
+            }
+          } else {
+            renderList(currentList);
+          }
+        });
+      });
+
       wrap.querySelector('#gzgBulkSelAll').addEventListener('click', function () {
         if (sending) return;
         wrap.querySelectorAll('.gzg-bulk-chk').forEach(function (c) { c.checked = true; });
@@ -709,14 +840,18 @@
             return;
           }
           var idx = targets[pos];
-          var stu = valid[idx];
+          var stu = activeValid[idx];
           setRowBadge(idx, 'send', 'در حال ارسال…');
           progLabel.textContent = 'در حال ارسال ' + (pos + 1) + ' از ' + total + '…';
+
+          var reqBody = (mode === 'consolidated' && Array.isArray(stu.student_ids) && stu.student_ids.length)
+            ? { department: department, student_ids: stu.student_ids, ttl_minutes: selectedTtl }
+            : { department: department, student_id: Number(stu.id), ttl_minutes: selectedTtl };
 
           api('/german-api.php?action=create_paylink', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ department: department, student_id: Number(stu.id), ttl_minutes: 180 })
+            body: JSON.stringify(reqBody)
           }).then(function (linkRes) {
             return api('/german-api.php?action=send_paylink_sms', {
               method: 'POST',
@@ -739,16 +874,19 @@
 
         step(0);
       });
+
+      renderList(currentList);
     });
   }
 
-  function triggerPaylink(department, studentId) {
+  function triggerPaylink(department, studentId, ttlMinutes) {
+    var ttl = Number(ttlMinutes) || 180;
     api('/german-api.php?action=create_paylink', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ department: department, student_id: Number(studentId), ttl_minutes: 180 })
+      body: JSON.stringify({ department: department, student_id: Number(studentId), ttl_minutes: ttl })
     }).then(function (res) {
-      showPaylinkModal(res);
+      showPaylinkModal(res, { department: department, studentId: studentId });
     }).catch(function (e) {
       showToast('err', 'خطا در ساخت لینک: ' + e.message);
     });

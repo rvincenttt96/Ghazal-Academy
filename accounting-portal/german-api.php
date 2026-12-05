@@ -423,10 +423,96 @@ try {
         exit;
     }
 
+    if ($action === 'consolidated_debtors') {
+        $dept = (trim((string)($_GET['department'] ?? 'english')) === 'german') ? 'german' : 'english';
+        $normPhone = static function ($raw) {
+            $d = strtr((string)$raw, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
+            $d = preg_replace('/\D+/', '', $d);
+            return strlen($d) >= 10 ? substr($d, -10) : '';
+        };
+        $normName = static function ($f, $l) {
+            $s = trim(preg_replace('/\s+/u', ' ', (string)$f . ' ' . (string)$l));
+            return mb_strtolower(strtr($s, ['ي' => 'ی', 'ك' => 'ک']), 'UTF-8');
+        };
+
+        if ($dept === 'german') {
+            $rows = $pdo->query("
+                SELECT g.id, g.firstName, g.lastName, g.phone, g.debt, g.status, g.termId, g.manualTerm, g.level,
+                       t.name AS termName, t.status AS termStatus
+                FROM german_students g
+                LEFT JOIN terms t ON t.id = g.termId
+                WHERE g.status <> 'paid' AND g.debt > 0
+                ORDER BY CAST(COALESCE(g.termId, 0) AS UNSIGNED) ASC, g.id ASC
+            ")->fetchAll(PDO::FETCH_ASSOC);
+        } else {
+            $rows = $pdo->query("
+                SELECT s.id, s.firstName, s.lastName, s.phone, s.debt, s.status, s.termId, s.level, s.studentCode,
+                       t.name AS termName, t.status AS termStatus
+                FROM students s
+                LEFT JOIN terms t ON t.id = s.termId
+                WHERE s.status <> 'paid' AND s.debt > 0
+                ORDER BY CAST(COALESCE(s.termId, 0) AS UNSIGNED) ASC, s.id ASC
+            ")->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        $groups = [];
+        foreach ($rows as $r) {
+            $p10 = $normPhone($r['phone'] ?? '');
+            $code = trim((string)($r['studentCode'] ?? ''));
+            $nm = $normName($r['firstName'] ?? '', $r['lastName'] ?? '');
+            if ($dept === 'english' && $code !== '') {
+                $key = 'code:' . mb_strtolower($code, 'UTF-8');
+            } elseif ($p10 !== '') {
+                $key = 'ph:' . $p10;
+            } else {
+                $key = 'nm:' . $nm . ':' . (int)$r['id'];
+            }
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'firstName' => (string)($r['firstName'] ?? ''),
+                    'lastName' => (string)($r['lastName'] ?? ''),
+                    'phone' => (string)($r['phone'] ?? ''),
+                    'studentCode' => $code,
+                    'debt' => 0,
+                    'status' => 'unpaid',
+                    'student_ids' => [],
+                    'items' => [],
+                ];
+            }
+            if ($groups[$key]['phone'] === '' && !empty($r['phone'])) {
+                $groups[$key]['phone'] = (string)$r['phone'];
+            }
+            $tLabel = trim((string)($r['termName'] ?? ($r['manualTerm'] ?? '')));
+            if ($tLabel === '') $tLabel = 'ترم ' . (string)($r['termId'] ?? '');
+            $dVal = (int)$r['debt'];
+            $groups[$key]['debt'] += $dVal;
+            $groups[$key]['student_ids'][] = (int)$r['id'];
+            $groups[$key]['items'][] = [
+                'id' => (int)$r['id'],
+                'termId' => (string)($r['termId'] ?? ''),
+                'termName' => $tLabel,
+                'level' => (string)($r['level'] ?? ''),
+                'debt' => $dVal,
+                'isPast' => strtolower((string)($r['termStatus'] ?? '')) !== 'active',
+            ];
+        }
+
+        $out = array_values($groups);
+        usort($out, static function ($a, $b) {
+            $ca = count($a['items']);
+            $cb = count($b['items']);
+            if ($ca !== $cb) return $cb <=> $ca;
+            return (int)$b['debt'] <=> (int)$a['debt'];
+        });
+        echo json_encode(['ok' => true, 'debtors' => $out], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'create_paylink' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $in = ga_json_input();
         $dept = (($in['department'] ?? '') === 'german') ? 'german' : 'english';
         $student_id = (int)($in['student_id'] ?? 0);
+        $student_ids = is_array($in['student_ids'] ?? null) ? array_values(array_filter(array_map('intval', $in['student_ids']))) : [];
         $amount = max(0, (int)($in['amount'] ?? 0));
         $ttl = (int)($in['ttl_minutes'] ?? 180);
         if ($ttl <= 0) $ttl = 180;
@@ -434,6 +520,7 @@ try {
         $payload = json_encode([
             'department' => $dept,
             'student_id' => $student_id,
+            'student_ids' => $student_ids,
             'amount' => $amount,
             'ttl_minutes' => $ttl,
             'created_by' => (string)($user['username'] ?? 'accounting'),

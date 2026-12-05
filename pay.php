@@ -17,19 +17,21 @@ $live_info = null;
 $state = 'invalid'; // invalid | expired | paid | ready
 $remaining_sec = 0;
 
+$live_bundle = ['items' => [], 'total_toman' => 0, 'all_paid' => false];
+
 if ($token !== '') {
     $st = $pdo->prepare("SELECT * FROM zibal_payment_links WHERE token = ? LIMIT 1");
     $st->execute([$token]);
     $link = $st->fetch(PDO::FETCH_ASSOC) ?: null;
 
     if ($link) {
-        $live_info = zibal_link_live_student_info((string)$link['department'], (int)$link['acc_student_id']);
+        $live_bundle = zibal_link_live_items($link);
         $expires_ts = strtotime((string)$link['expires_at']);
         $remaining_sec = max(0, $expires_ts - time());
 
         if ($link['status'] === 'paid' || (int)$link['applied_to_acc'] === 1) {
             $state = 'paid';
-        } elseif ($live_info && ($live_info['status'] === 'paid' || (int)$live_info['debt'] <= 0)) {
+        } elseif (!empty($live_bundle['all_paid'])) {
             $state = 'paid';
         } elseif ($link['status'] !== 'active' || $remaining_sec <= 0) {
             if ($link['status'] === 'active' && $remaining_sec <= 0) {
@@ -45,9 +47,10 @@ if ($token !== '') {
 
 // Handle POST: start Zibal payment session
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $state === 'ready' && $link) {
-    $amount_toman = (int)$link['amount_toman'];
-    if ($live_info && (int)$live_info['debt'] > 0 && $amount_toman > (int)$live_info['debt']) {
-        $amount_toman = (int)$live_info['debt'];
+    $live_items = $live_bundle['items'];
+    $amount_toman = (int)$live_bundle['total_toman'];
+    if ($amount_toman <= 0) {
+        $amount_toman = (int)$link['amount_toman'];
     }
     $fee_toman = zibal_calc_gateway_fee_tomans($amount_toman);
     $amount_rial = ($amount_toman + $fee_toman) * 10;
@@ -59,8 +62,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $state === 'ready' && $link) {
     $res = zibal_request($amount_rial, $callback_url, $order_id, $desc, (string)($link['student_phone'] ?? ''));
     if (!empty($res['ok']) && (int)($res['result'] ?? 0) === 100 && !empty($res['trackId'])) {
         $track_id = (int)$res['trackId'];
-        $pdo->prepare("UPDATE zibal_payment_links SET track_id = ?, amount_toman = ?, amount_rial = ? WHERE id = ?")
-            ->execute([$track_id, $amount_toman, $amount_rial, (int)$link['id']]);
+        $pdo->prepare("UPDATE zibal_payment_links SET track_id = ?, amount_toman = ?, amount_rial = ?, items_json = ? WHERE id = ?")
+            ->execute([$track_id, $amount_toman, $amount_rial, json_encode($live_items, JSON_UNESCAPED_UNICODE), (int)$link['id']]);
         header('Referrer-Policy: origin-when-cross-origin');
         header('Location: ' . zibal_start_url($track_id));
         exit;
@@ -69,12 +72,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $state === 'ready' && $link) {
 }
 
 $dept_label = ($link && $link['department'] === 'german') ? 'دپارتمان زبان آلمانی' : 'دپارتمان زبان انگلیسی';
-$display_base_toman = $link ? (int)$link['amount_toman'] : 0;
-if ($live_info && (int)$live_info['debt'] > 0 && $display_base_toman > (int)$live_info['debt']) {
-    $display_base_toman = (int)$live_info['debt'];
+$display_items = $live_bundle['items'] ?: [];
+$display_base_toman = (int)$live_bundle['total_toman'];
+if ($display_base_toman <= 0 && $link) {
+    $display_base_toman = (int)$link['amount_toman'];
 }
 $display_fee_toman = zibal_calc_gateway_fee_tomans($display_base_toman);
 $display_total_toman = $display_base_toman + $display_fee_toman;
+$ttl_label = zibal_link_ttl_label((int)($link['ttl_minutes'] ?? 180));
 ?>
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -226,22 +231,40 @@ $display_total_toman = $display_base_toman + $display_fee_toman;
                 <span class="lbl">نام زبان‌آموز</span>
                 <span class="val"><?= htmlspecialchars((string)$link['student_name'], ENT_QUOTES, 'UTF-8') ?></span>
             </div>
-            <?php if (!empty($link['term_label'])): ?>
+            <?php if (count($display_items) > 1): ?>
+                <?php foreach ($display_items as $it): ?>
+                    <div class="row">
+                        <span class="lbl">
+                            <bdi><?= htmlspecialchars((string)($it['term_label'] ?: 'ترم'), ENT_QUOTES, 'UTF-8') ?></bdi>
+                            <?php if (!empty($it['level_name'])): ?>
+                                <small style="color:#64748b;">(<bdi><?= htmlspecialchars((string)$it['level_name'], ENT_QUOTES, 'UTF-8') ?></bdi>)</small>
+                            <?php endif; ?>
+                        </span>
+                        <span class="val" style="font-variant-numeric: tabular-nums;"><?= htmlspecialchars(zibal_format_toman((int)$it['amount_toman']), ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                <?php endforeach; ?>
                 <div class="row">
-                    <span class="lbl">ترم / دوره</span>
-                    <span class="val"><?= htmlspecialchars((string)$link['term_label'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="lbl" style="color:#cbd5e1;font-weight:700;">جمع کل شهریه (<?= count($display_items) ?> ترم)</span>
+                    <span class="val" style="font-variant-numeric: tabular-nums;"><?= htmlspecialchars(zibal_format_toman($display_base_toman), ENT_QUOTES, 'UTF-8') ?></span>
+                </div>
+            <?php else: ?>
+                <?php if (!empty($link['term_label'])): ?>
+                    <div class="row">
+                        <span class="lbl">ترم / دوره</span>
+                        <span class="val"><bdi><?= htmlspecialchars((string)$link['term_label'], ENT_QUOTES, 'UTF-8') ?></bdi></span>
+                    </div>
+                <?php endif; ?>
+                <?php if (!empty($link['level_name'])): ?>
+                    <div class="row">
+                        <span class="lbl">سطح</span>
+                        <span class="val"><bdi><?= htmlspecialchars((string)$link['level_name'], ENT_QUOTES, 'UTF-8') ?></bdi></span>
+                    </div>
+                <?php endif; ?>
+                <div class="row">
+                    <span class="lbl">مبلغ شهریه</span>
+                    <span class="val" style="font-variant-numeric: tabular-nums;"><?= htmlspecialchars(zibal_format_toman($display_base_toman), ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
             <?php endif; ?>
-            <?php if (!empty($link['level_name'])): ?>
-                <div class="row">
-                    <span class="lbl">سطح</span>
-                    <span class="val"><?= htmlspecialchars((string)$link['level_name'], ENT_QUOTES, 'UTF-8') ?></span>
-                </div>
-            <?php endif; ?>
-            <div class="row">
-                <span class="lbl">مبلغ شهریه</span>
-                <span class="val" style="font-variant-numeric: tabular-nums;"><?= htmlspecialchars(zibal_format_toman($display_base_toman), ENT_QUOTES, 'UTF-8') ?></span>
-            </div>
             <div class="row">
                 <span class="lbl">کارمزد درگاه بانکی زیبال</span>
                 <span class="val" style="color: #cbd5e1; font-variant-numeric: tabular-nums;"><?= htmlspecialchars(zibal_format_toman($display_fee_toman), ENT_QUOTES, 'UTF-8') ?></span>
@@ -269,10 +292,12 @@ $display_total_toman = $display_base_toman + $display_fee_toman;
                     if (btn) { btn.disabled = true; btn.textContent = 'اعتبار لینک به پایان رسید'; }
                     return;
                 }
-                var h = Math.floor(sec / 3600);
+                var d = Math.floor(sec / 86400);
+                var h = Math.floor((sec % 86400) / 3600);
                 var m = Math.floor((sec % 3600) / 60);
                 var s = sec % 60;
-                el.textContent = (h > 0 ? ((h < 10 ? '0' : '') + h + ':') : '') + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+                var hms = ((h > 0 || d > 0) ? ((h < 10 ? '0' : '') + h + ':') : '') + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+                el.textContent = d > 0 ? (d + 'd ' + hms) : hms;
                 sec--;
                 setTimeout(tick, 1000);
             }
@@ -293,7 +318,7 @@ $display_total_toman = $display_base_toman + $display_fee_toman;
             <div class="state-icon err">⏱</div>
             <h3 style="margin:0 0 8px">اعتبار لینک پرداخت به پایان رسید</h3>
             <p style="color:#94a3b8; line-height:1.8; margin:0">
-                مهلت ۳ ساعته این لینک پرداخت منقضی شده است. لطفاً برای دریافت لینک جدید با دفتر آموزشگاه تماس بگیرید.
+                مهلت <?= htmlspecialchars($ttl_label, ENT_QUOTES, 'UTF-8') ?> این لینک پرداخت منقضی شده است. لطفاً برای دریافت لینک جدید با دفتر آموزشگاه تماس بگیرید.
             </p>
         </div>
     <?php else: ?>

@@ -225,21 +225,38 @@ if ($action === 'send_sms') {
 
     $cfg = zibal_config();
     $pattern_code = trim((string)($cfg['sms_pattern_code'] ?? ''));
+    $ttl_label = zibal_link_ttl_label((int)($link['ttl_minutes'] ?? 180));
+    $items_dec = !empty($link['items_json']) ? json_decode((string)$link['items_json'], true) : [];
+    $breakdown_lines = [];
+    if (is_array($items_dec) && count($items_dec) > 1) {
+        foreach ($items_dec as $it) {
+            $tl = trim((string)($it['term_label'] ?? 'ترم'));
+            $am = number_format((int)($it['amount_toman'] ?? 0));
+            $breakdown_lines[] = $tl . ': ' . $am . ' تومان';
+        }
+    }
     $sms_vars = [
         'name' => (string)$link['student_name'],
         'term' => (string)($link['term_label'] ?: 'شهریه'),
         'amount' => number_format((int)$link['amount_toman']),
         'code' => (string)$link['token'],
     ];
-    $log_text = 'لینک پرداخت شهریه (' . ($link['term_label'] ?: 'شهریه') . ') — ' . number_format((int)$link['amount_toman']) . ' تومان | panel.ghazalify.com/pay.php?c=' . $link['token'];
+    $log_text = 'لینک پرداخت شهریه (' . ($link['term_label'] ?: 'شهریه') . ') — ' . number_format((int)$link['amount_toman']) . ' تومان | مهلت: ' . $ttl_label . ' | panel.ghazalify.com/pay.php?c=' . $link['token'];
 
-    if ($pattern_code !== '' && function_exists('sendFarazSMS')) {
+    if ($pattern_code !== '' && empty($breakdown_lines) && function_exists('sendFarazSMS')) {
         $send_type = 'pattern';
         $sms_res = sendFarazSMS($phone, $pattern_code, $sms_vars);
         $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300);
     } elseif (function_exists('sms_send_once')) {
         $send_type = 'simple';
-        $text = $link['student_name'] . " عزیز\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (" . ($link['term_label'] ?: 'شهریه') . ") به مبلغ " . number_format((int)$link['amount_toman']) . " تومان:\npanel.ghazalify.com/pay.php?c=" . $link['token'] . "\nمهلت اعتبار لینک: ۳ ساعت";
+        if (!empty($breakdown_lines)) {
+            $text = $link['student_name'] . " عزیز\nلینک پرداخت تجمیعی شهریه آموزشگاه زبان غزال به مبلغ کل " . number_format((int)$link['amount_toman']) . " تومان:\n"
+                . implode("\n", $breakdown_lines)
+                . "\npanel.ghazalify.com/pay.php?c=" . $link['token']
+                . "\nمهلت اعتبار لینک: " . $ttl_label;
+        } else {
+            $text = $link['student_name'] . " عزیز\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (" . ($link['term_label'] ?: 'شهریه') . ") به مبلغ " . number_format((int)$link['amount_toman']) . " تومان:\npanel.ghazalify.com/pay.php?c=" . $link['token'] . "\nمهلت اعتبار لینک: " . $ttl_label;
+        }
         $sms_res = sms_send_once($phone, $text);
         $ok = !empty($sms_res['ok']);
     } else {
@@ -290,13 +307,18 @@ if ($action === 'send_sms') {
 }
 
 $dept = trim((string)($input['department'] ?? 'english'));
+$student_ids = is_array($input['student_ids'] ?? null) ? $input['student_ids'] : [];
 $acc_student_id = (int)($input['student_id'] ?? 0);
 $custom_amount = (int)($input['amount'] ?? 0);
 $ttl = (int)($input['ttl_minutes'] ?? 180);
 if ($ttl <= 0) $ttl = 180;
 $created_by = trim((string)($input['created_by'] ?? 'accounting'));
 
-$res = zibal_link_create($pdo, $dept, $acc_student_id, $custom_amount, $ttl, $created_by);
+if (!empty($student_ids)) {
+    $res = zibal_link_create_consolidated($pdo, $dept, $student_ids, $ttl, $created_by);
+} else {
+    $res = zibal_link_create($pdo, $dept, $acc_student_id, $custom_amount, $ttl, $created_by);
+}
 if (empty($res['ok'])) {
     http_response_code(400);
     echo json_encode($res, JSON_UNESCAPED_UNICODE);
