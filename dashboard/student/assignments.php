@@ -72,8 +72,13 @@ try {
                                             : ((($item['review_status'] ?? '') === 'incomplete') ? 'draft' : 'failed');
                                     ?>
                                         <span class="qb-pill qb-pill-<?= assignments_h($revPill) ?>">نتیجه معلم: <?= assignments_h($item['score_label']) ?></span>
+                                    <?php elseif (!empty($item['submitted'])): ?>
+                                        <span class="qb-pill qb-pill-pending">در انتظار بررسی معلم</span>
                                     <?php endif; ?>
                                 </div>
+                                <?php if (!empty($item['graded']) && trim((string)($item['feedback'] ?? '')) !== ''): ?>
+                                    <p class="qb-hint" style="margin:6px 0 0;color:#cbd5e1;">توضیح معلم: <?= assignments_h($item['feedback']) ?></p>
+                                <?php endif; ?>
                             </div>
                             <span class="qb-card-go"><?= assignments_h($item['cta']) ?> ←</span>
                         </a>

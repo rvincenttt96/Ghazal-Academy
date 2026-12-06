@@ -1331,17 +1331,13 @@ function assignments_sync_homework_status(PDO $pdo, array $asg, $student_id, $re
                 ->execute([$class_id, $student_id, $hw_date]);
             return;
         }
-        $chk = $pdo->prepare("SELECT id FROM homework_status WHERE class_id = ? AND user_id = ? AND homework_date = ? LIMIT 1");
-        $chk->execute([$class_id, $student_id, $hw_date]);
-        $existing_id = $chk->fetchColumn();
-        if ($existing_id) {
-            $pdo->prepare("UPDATE homework_status SET status = ? WHERE id = ?")->execute([$review, (int)$existing_id]);
-        } else {
-            $pdo->prepare("INSERT INTO homework_status (class_id, user_id, homework_date, status) VALUES (?, ?, ?, ?)")
-                ->execute([$class_id, $student_id, $hw_date, $review]);
-        }
+        $pdo->prepare("
+            INSERT INTO homework_status (class_id, user_id, homework_date, status)
+            VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE status = VALUES(status)
+        ")->execute([$class_id, $student_id, $hw_date, $review]);
     } catch (Throwable $e) {
-        // Non-fatal: never break assignment grading if homework_status schema differs
+        error_log('assignments_sync_homework_status: ' . $e->getMessage());
     }
 }
 
