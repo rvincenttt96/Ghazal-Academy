@@ -28,7 +28,7 @@ $st_v = $pdo->prepare("SELECT * FROM term_plan_voice WHERE class_id = ? AND IFNU
 $st_v->execute([(int)$class['id']]);
 $tp_voice = $st_v->fetch(PDO::FETCH_ASSOC);
 ?>
-<link href="../../assets/css/term-plan.css?v=tp2" rel="stylesheet">
+<link href="../../assets/css/term-plan.css?v=tp3" rel="stylesheet">
 <style>
 .tp-voice-card {
     background: rgba(255, 255, 255, 0.04);
@@ -246,7 +246,7 @@ $tp_voice = $st_v->fetch(PDO::FETCH_ASSOC);
         <?php endforeach; ?>
     </div>
 </div>
-<script src="../../assets/js/term-plan.js?v=tp2"></script>
+<script src="../../assets/js/term-plan.js?v=tp3"></script>
 <script>
 let mediaRecorder = null;
 let audioChunks = [];
