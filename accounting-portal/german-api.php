@@ -155,6 +155,44 @@ function ga_ensure_schema(PDO $pdo): void
     ");
 }
 
+function ga_seed_default_classes(PDO $pdo, string $termId = ''): void
+{
+    try {
+        $targetTerm = trim($termId);
+        if ($targetTerm === '' || $targetTerm === 'all') {
+            $tRow = $pdo->query("SELECT id FROM terms ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+            $targetTerm = $tRow ? (string)$tRow['id'] : '';
+        }
+        $chk = $pdo->query("SELECT COUNT(*) FROM german_classes")->fetchColumn();
+        if ((int)$chk > 0) {
+            return;
+        }
+        $defaults = [
+            ['هلیا پرتاجلی', 'زوج ۹:۳۰ تا ۱۱', 'group', 'A1', 12, 330000],
+            ['هلیا پرتاجلی', 'شنبه و دوشنبه ۱۱ تا ۱۲:۳۰ (وحید غلامعلی)', 'private', 'A2', 8, 550000],
+            ['هلیا پرتاجلی', 'زوج ۱۲:۴۵ تا ۱۴:۱۵', 'group', 'A2', 12, 400000],
+            ['هلیا پرتاجلی', 'دوشنبه و چهارشنبه ۱۴:۳۰ تا ۱۶ (کیمیا محمدی)', 'private', 'A1', 8, 520000],
+            ['هلیا پرتاجلی', 'زوج ۱۶:۱۵ تا ۱۷:۱۵ (تمنا سلمانزاده)', 'private', 'A1', 12, 520000],
+            ['هلیا پرتاجلی', 'دوشنبه و چهارشنبه ۱۹:۳۰ تا ۲۱ (جواد احمدی)', 'private', 'A1', 8, 520000],
+            ['نیما طهرانی', 'فرد ۱۶:۱۵ تا ۱۷:۴۵', 'group', 'A1', 12, 200000],
+            ['نیما طهرانی', 'فرد ۱۸ تا ۱۹:۳۰ (نیمه‌گروهی)', 'group', 'A1', 12, 200000],
+            ['نیما طهرانی', 'فرد ۱۹:۳۰ تا ۲۱ (نیمه‌گروهی)', 'group', 'A1', 12, 200000],
+            ['مهران شاهین خو', 'زوج ۱۸:۱۵ تا ۱۹:۴۵', 'group', 'A1', 12, 200000],
+            ['مهران شاهین خو', 'زوج ۲۰ تا ۲۱:۳۰ (ریحانه تکلو)', 'group', 'A1', 12, 200000],
+            ['طیبه میرزایی', 'شنبه (۱۱–۱۲:۳۰ و ۱۲:۴۵–۱۴:۱۵) + چهارشنبه ۱۱–۱۲:۳۰', 'group', 'A1', 12, 200000],
+        ];
+        $ins = $pdo->prepare("
+            INSERT INTO german_classes (termId, teacherName, title, classType, level, sessionsCount, ratePerSession)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ");
+        foreach ($defaults as $d) {
+            $ins->execute([$targetTerm, $d[0], $d[1], $d[2], $d[3], $d[4], $d[5]]);
+        }
+    } catch (Throwable $e) {
+        // Non-fatal
+    }
+}
+
 function ga_status(int $total, int $paid): string
 {
     if ($total <= 0 && $paid <= 0) return 'pending';
@@ -381,6 +419,7 @@ try {
 
     if ($action === 'salaries') {
         $termId = trim((string)($_GET['termId'] ?? ''));
+        ga_seed_default_classes($pdo, $termId);
         $teachers = $pdo->query("SELECT * FROM german_teachers WHERE isActive = 1 ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
         if ($termId !== '' && $termId !== 'all') {
             $st = $pdo->prepare("SELECT * FROM german_salaries WHERE termId = ? ORDER BY id DESC");
@@ -515,6 +554,204 @@ try {
             throw new RuntimeException((string)($dec['error'] ?? ('خطای محاسبه سود کتابفروشی (HTTP ' . $http . ')')));
         }
         echo json_encode($dec, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'financial_report') {
+        $termId = trim((string)($_GET['termId'] ?? ''));
+        ga_seed_default_classes($pdo, $termId);
+        $filterTerm = ($termId !== '' && $termId !== 'all');
+
+        // 1. English tuition (read-only)
+        $en = ['count' => 0, 'total' => 0, 'paid' => 0, 'debt' => 0, 'paidCount' => 0, 'unpaidCount' => 0];
+        try {
+            if ($filterTerm) {
+                $st = $pdo->prepare("SELECT totalPayable, amountPaid, debt, status FROM students WHERE termId = ?");
+                $st->execute([$termId]);
+            } else {
+                $st = $pdo->query("SELECT totalPayable, amountPaid, debt, status FROM students");
+            }
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $en['count']++;
+                $paid = max(0, (int)($r['amountPaid'] ?? 0));
+                $debt = max(0, (int)($r['debt'] ?? 0));
+                $tot = (int)($r['totalPayable'] ?? 0);
+                if ($tot <= 0) $tot = $paid + $debt;
+                $en['total'] += $tot;
+                $en['paid'] += $paid;
+                $en['debt'] += $debt;
+                if (($r['status'] ?? '') === 'paid' || $debt <= 0) $en['paidCount']++;
+                else $en['unpaidCount']++;
+            }
+        } catch (Throwable $e) {}
+
+        // 2. German tuition (read-only)
+        $de = ['count' => 0, 'total' => 0, 'paid' => 0, 'debt' => 0, 'paidCount' => 0, 'unpaidCount' => 0];
+        try {
+            if ($filterTerm) {
+                $st = $pdo->prepare("SELECT totalPayable, amountPaid, debt, status FROM german_students WHERE termId = ?");
+                $st->execute([$termId]);
+            } else {
+                $st = $pdo->query("SELECT totalPayable, amountPaid, debt, status FROM german_students");
+            }
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $de['count']++;
+                $paid = max(0, (int)($r['amountPaid'] ?? 0));
+                $debt = max(0, (int)($r['debt'] ?? 0));
+                $tot = max(0, (int)($r['totalPayable'] ?? 0));
+                $de['total'] += $tot;
+                $de['paid'] += $paid;
+                $de['debt'] += $debt;
+                if (($r['status'] ?? '') === 'paid' || $debt <= 0) $de['paidCount']++;
+                else $de['unpaidCount']++;
+            }
+        } catch (Throwable $e) {}
+
+        // 3. German teacher liabilities (german_classes + german_salaries)
+        $dePay = ['total' => 0, 'paid' => 0, 'unpaid' => 0, 'classesCount' => 0, 'sessionsCount' => 0, 'byTeacher' => []];
+        try {
+            if ($filterTerm) {
+                $stC = $pdo->prepare("SELECT * FROM german_classes WHERE termId = ? OR termId = '' ORDER BY id ASC");
+                $stC->execute([$termId]);
+                $stS = $pdo->prepare("SELECT * FROM german_salaries WHERE termId = ? ORDER BY id DESC");
+                $stS->execute([$termId]);
+            } else {
+                $stC = $pdo->query("SELECT * FROM german_classes ORDER BY id ASC");
+                $stS = $pdo->query("SELECT * FROM german_salaries ORDER BY id DESC");
+            }
+            $clsRows = $stC->fetchAll(PDO::FETCH_ASSOC);
+            $salRows = $stS->fetchAll(PDO::FETCH_ASSOC);
+            $byT = [];
+            foreach ($clsRows as $c) {
+                $tName = trim((string)($c['teacherName'] ?? ''));
+                if ($tName === '') continue;
+                if (!isset($byT[$tName])) {
+                    $byT[$tName] = ['teacherName' => $tName, 'classes' => 0, 'sessions' => 0, 'calculated' => 0, 'paid' => 0];
+                }
+                $sess = max(0, (int)($c['sessionsCount'] ?? 0));
+                $rate = max(0, (int)($c['ratePerSession'] ?? 0));
+                $amt = $sess * $rate;
+                $byT[$tName]['classes']++;
+                $byT[$tName]['sessions'] += $sess;
+                $byT[$tName]['calculated'] += $amt;
+                $dePay['classesCount']++;
+                $dePay['sessionsCount'] += $sess;
+                $dePay['total'] += $amt;
+            }
+            foreach ($salRows as $s) {
+                $tName = trim((string)($s['teacherName'] ?? ''));
+                $amt = max(0, (int)($s['amount'] ?? 0));
+                if (($s['status'] ?? '') === 'paid') {
+                    $dePay['paid'] += $amt;
+                    if ($tName !== '' && isset($byT[$tName])) {
+                        $byT[$tName]['paid'] += $amt;
+                    }
+                }
+            }
+            $dePay['unpaid'] = max(0, $dePay['total'] - $dePay['paid']);
+            $dePay['byTeacher'] = array_values($byT);
+        } catch (Throwable $e) {}
+
+        // 4. Staff salaries (read-only from salaries table)
+        $staffPay = ['count' => 0, 'total' => 0, 'paid' => 0, 'unpaid' => 0];
+        try {
+            $cols = [];
+            foreach ($pdo->query("SHOW COLUMNS FROM salaries")->fetchAll(PDO::FETCH_ASSOC) as $col) {
+                $cols[strtolower((string)$col['Field'])] = (string)$col['Field'];
+            }
+            $amtCol = $cols['amount'] ?? ($cols['salary'] ?? ($cols['total'] ?? 'amount'));
+            $statusCol = $cols['status'] ?? '';
+            $termCol = $cols['termid'] ?? ($cols['term_id'] ?? '');
+            if ($filterTerm && $termCol !== '') {
+                $st = $pdo->prepare("SELECT * FROM salaries WHERE `$termCol` = ?");
+                $st->execute([$termId]);
+            } else {
+                $st = $pdo->query("SELECT * FROM salaries");
+            }
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $amt = max(0, (int)($r[$amtCol] ?? 0));
+                $staffPay['count']++;
+                $staffPay['total'] += $amt;
+                $stVal = $statusCol !== '' ? strtolower((string)($r[$statusCol] ?? '')) : '';
+                if ($stVal === 'paid') $staffPay['paid'] += $amt;
+                else $staffPay['unpaid'] += $amt;
+            }
+        } catch (Throwable $e) {}
+
+        // 5. Operating expenses (read-only from expenses table)
+        $exp = ['count' => 0, 'total' => 0, 'byCategory' => []];
+        try {
+            $cols = [];
+            foreach ($pdo->query("SHOW COLUMNS FROM expenses")->fetchAll(PDO::FETCH_ASSOC) as $col) {
+                $cols[strtolower((string)$col['Field'])] = (string)$col['Field'];
+            }
+            $amtCol = $cols['amount'] ?? ($cols['cost'] ?? 'amount');
+            $catCol = $cols['category'] ?? ($cols['title'] ?? ($cols['type'] ?? ''));
+            $termCol = $cols['termid'] ?? ($cols['term_id'] ?? '');
+            if ($filterTerm && $termCol !== '') {
+                $st = $pdo->prepare("SELECT * FROM expenses WHERE `$termCol` = ?");
+                $st->execute([$termId]);
+            } else {
+                $st = $pdo->query("SELECT * FROM expenses");
+            }
+            $cats = [];
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $amt = max(0, (int)($r[$amtCol] ?? 0));
+                $exp['count']++;
+                $exp['total'] += $amt;
+                $cName = $catCol !== '' ? trim((string)($r[$catCol] ?? 'سایر هزینه‌ها')) : 'سایر هزینه‌ها';
+                if ($cName === '') $cName = 'سایر هزینه‌ها';
+                $cats[$cName] = ($cats[$cName] ?? 0) + $amt;
+            }
+            arsort($cats);
+            foreach ($cats as $k => $v) {
+                $exp['byCategory'][] = ['name' => $k, 'amount' => $v];
+            }
+        } catch (Throwable $e) {}
+
+        // 6. Bookstore profit (from panel.ghazalify.com)
+        $books = ['sales_total' => 0, 'buy_total' => 0, 'net_profit' => 0, 'postage_total' => 0, 'order_count' => 0];
+        try {
+            $payload = json_encode(['action' => 'bookstore_profit', 'term_id' => $termId], JSON_UNESCAPED_UNICODE);
+            $ch = curl_init('https://panel.ghazalify.com/api-paylink.php');
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $payload,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 12,
+                CURLOPT_RESOLVE => ['panel.ghazalify.com:443:195.28.169.44'],
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/json',
+                    'Accept: application/json',
+                    'X-Ghazal-Paylink: ' . ga_paylink_secret(),
+                ],
+            ]);
+            $raw = curl_exec($ch);
+            curl_close($ch);
+            $dec = json_decode((string)$raw, true);
+            if (is_array($dec) && !empty($dec['ok'])) {
+                $books = [
+                    'sales_total' => (int)($dec['sales_total'] ?? 0),
+                    'buy_total' => (int)($dec['buy_total'] ?? 0),
+                    'net_profit' => (int)($dec['net_profit'] ?? 0),
+                    'postage_total' => (int)($dec['postage_total'] ?? 0),
+                    'order_count' => (int)($dec['order_count'] ?? 0),
+                ];
+            }
+        } catch (Throwable $e) {}
+
+        echo json_encode([
+            'ok' => true,
+            'termId' => $termId,
+            'english' => $en,
+            'german' => $de,
+            'german_payroll' => $dePay,
+            'staff_payroll' => $staffPay,
+            'expenses' => $exp,
+            'bookstore' => $books,
+        ], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

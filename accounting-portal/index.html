@@ -84,7 +84,7 @@
         try {
           var raw = String(location.hash || '').replace(/^#\/?/, '');
           var path = String(raw.split('?')[0] || '').toLowerCase();
-          var allowed = { overview: 1, registration: 1, german_registration: 1, payroll: 1, expenses: 1, bookstore: 1 };
+          var allowed = { overview: 1, registration: 1, german_registration: 1, payroll: 1, expenses: 1, bookstore: 1, financial_report: 1 };
           if (path && allowed[path]) {
             sessionStorage.setItem('gz-acc-section', path);
             localStorage.setItem('gz-acc-section', path);
@@ -240,6 +240,6 @@
       <div class="gz-boot-spin" aria-hidden="true"></div>
       <span>در حال بارگذاری...</span>
     </div>
-    <script src="/login.js?v=boot21"></script>
+    <script src="/login.js?v=boot22"></script>
   </body>
 </html>
