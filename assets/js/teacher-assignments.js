@@ -15,6 +15,8 @@
     const sessionMax = parseInt(boot.session_max || '14', 10);
     let items = boot.assignments || [];
     let currentId = 0;
+    let activeDetailId = 0;
+    let subsReqSeq = 0;
     let filterSession = 0;
 
     const form = document.getElementById('asgForm');
@@ -148,6 +150,7 @@
                 }
                 renderSessions();
                 renderList();
+                autoLoadSubs();
             });
         });
     }
@@ -226,7 +229,7 @@
             const file = it.has_teacher_file ? ('پیوست: ' + it.teacher_file_name) : 'بدون پیوست';
             const sub = (it.submission_count || 0) + ' / ' + (it.student_count || 0) + ' تحویل';
             const graded = (it.graded_count || 0) + ' بررسی‌شده';
-            return '<article class="qb-exam-item asg-item" data-id="' + it.id + '">'
+            return '<article class="qb-exam-item asg-item' + (parseInt(it.id, 10) === activeDetailId ? ' is-active' : '') + '" data-id="' + it.id + '">'
                 + '<div><h3>' + esc(it.title) + '</h3>'
                 + '<div class="qb-card-meta"><span class="qb-pill qb-pill-ready">S.' + esc(it.session_no) + '</span>'
                 + '<span>' + esc(due) + '</span><span>' + esc(file) + '</span><span>' + esc(sub) + '</span><span>' + esc(graded) + '</span></div>'
@@ -333,22 +336,55 @@
         }
     }
 
-    function loadSubs(id) {
+    function loadSubs(id, shouldScroll) {
+        const reqId = ++subsReqSeq;
+        activeDetailId = parseInt(id, 10) || 0;
+        renderList();
         busy(true, 'در حال خواندن تحویل‌ها…');
         post({ action: 'submissions', id: String(id) })
             .then(function (data) {
+                if (reqId !== subsReqSeq) {
+                    return;
+                }
+                activeDetailId = parseInt((data.assignment && data.assignment.id) || id, 10) || 0;
                 paintSubs(data);
-                if (detailEl) {
+                if (shouldScroll && detailEl) {
                     detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
             })
             .catch(function (err) {
+                if (reqId !== subsReqSeq) {
+                    return;
+                }
                 showAlert(err.message, false);
                 toast(err.message);
             })
             .then(function () {
-                busy(false);
+                if (reqId === subsReqSeq) {
+                    busy(false);
+                }
             });
+    }
+
+    function autoLoadSubs() {
+        const shown = items.filter(function (it) {
+            return !filterSession || parseInt(it.session_no, 10) === filterSession;
+        });
+        if (!shown.length) {
+            subsReqSeq += 1;
+            activeDetailId = 0;
+            if (detailEl) {
+                detailEl.hidden = true;
+                detailEl.innerHTML = '';
+            }
+            return;
+        }
+        const alreadyVisible = detailEl && !detailEl.hidden && shown.some(function (it) {
+            return parseInt(it.id, 10) === activeDetailId;
+        });
+        if (!alreadyVisible) {
+            loadSubs(shown[0].id, false);
+        }
     }
 
     if (fileHint) {
@@ -357,6 +393,7 @@
 
     renderSessions();
     renderList();
+    autoLoadSubs();
 
     if (detailEl) {
         detailEl.addEventListener('click', function (e) {
@@ -413,7 +450,7 @@
                 }
             }
             if (act === 'subs') {
-                loadSubs(id);
+                loadSubs(id, true);
             }
             if (act === 'del') {
                 if (window.AsgUI && !window.AsgUI.confirmStep(btn, 'تأیید حذف؟', 'حذف')) {

@@ -35,6 +35,8 @@
     const sessionMax = parseInt(boot.session_max || '14', 10);
     let items = boot.assignments || [];
     let filterSession = 0;
+    let activeDetailId = 0;
+    let subsReqSeq = 0;
 
     const listEl = document.getElementById('asgList');
     const sessionsEl = document.getElementById('asgSessions');
@@ -123,6 +125,7 @@
                 filterSession = parseInt(btn.getAttribute('data-s') || '0', 10);
                 renderSessions();
                 renderList();
+                autoLoadSubs();
             });
         });
     }
@@ -144,7 +147,7 @@
             const file = it.has_teacher_file ? ('پیوست: ' + it.teacher_file_name) : 'بدون پیوست';
             const sub = (it.submission_count || 0) + ' / ' + (it.student_count || 0) + ' تحویل';
             const graded = (it.graded_count || 0) + ' بررسی‌شده';
-            return '<article class="qb-exam-item asg-item" data-id="' + it.id + '">'
+            return '<article class="qb-exam-item asg-item' + (parseInt(it.id, 10) === activeDetailId ? ' is-active' : '') + '" data-id="' + it.id + '">'
                 + '<div><h3>' + esc(it.title) + '</h3>'
                 + '<div class="qb-card-meta"><span class="qb-pill qb-pill-ready">S.' + esc(it.session_no) + '</span>'
                 + '<span>' + esc(due) + '</span><span>' + esc(file) + '</span><span>' + esc(sub) + '</span><span>' + esc(graded) + '</span></div>'
@@ -197,10 +200,17 @@
         }).join('') + '</div>';
     }
 
-    function loadSubs(id) {
+    function loadSubs(id, shouldScroll) {
+        const reqId = ++subsReqSeq;
+        activeDetailId = parseInt(id, 10) || 0;
+        renderList();
         post({ action: 'submissions', id: String(id) })
             .then(function (data) {
+                if (reqId !== subsReqSeq) {
+                    return;
+                }
                 const asg = data.assignment || {};
+                activeDetailId = parseInt(asg.id || id, 10) || 0;
                 const rows = data.submissions || [];
                 let html = '<h2>' + esc(asg.title || 'تحویل‌ها') + '</h2>';
                 html += '<p class="qb-hint">معلم: ' + esc(asg.teacher_name || '—')
@@ -246,16 +256,42 @@
                     if (window.AsgUI && typeof window.AsgUI.bindGalleryClicks === 'function') {
                         window.AsgUI.bindGalleryClicks(detailEl);
                     }
-                    detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    if (shouldScroll) {
+                        detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
                 }
             })
             .catch(function (err) {
-                toast(err.message);
+                if (reqId === subsReqSeq) {
+                    toast(err.message);
+                }
             });
+    }
+
+    function autoLoadSubs() {
+        const shown = items.filter(function (it) {
+            return !filterSession || parseInt(it.session_no, 10) === filterSession;
+        });
+        if (!shown.length) {
+            subsReqSeq += 1;
+            activeDetailId = 0;
+            if (detailEl) {
+                detailEl.hidden = true;
+                detailEl.innerHTML = '';
+            }
+            return;
+        }
+        const alreadyVisible = detailEl && !detailEl.hidden && shown.some(function (it) {
+            return parseInt(it.id, 10) === activeDetailId;
+        });
+        if (!alreadyVisible) {
+            loadSubs(shown[0].id, false);
+        }
     }
 
     renderSessions();
     renderList();
+    autoLoadSubs();
 
     if (listEl) {
         listEl.addEventListener('click', function (e) {
@@ -266,7 +302,7 @@
             const card = btn.closest('[data-id]');
             const id = card ? parseInt(card.getAttribute('data-id'), 10) : 0;
             if (id) {
-                loadSubs(id);
+                loadSubs(id, true);
             }
         });
     }

@@ -76,6 +76,12 @@
     gap: 14px;
     align-items: flex-start;
     margin-bottom: 10px;
+    transition: border-color 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), background-color 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.asg-item.is-active {
+    border-color: rgba(96, 165, 250, 0.65) !important;
+    box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.25);
 }
 
 .asg-item h3 {
