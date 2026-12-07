@@ -139,6 +139,20 @@ require_once '../../includes/db.php';
         </a>
     </div>
 
+    <!-- بخش Teacher QC -->
+    <div class="col-6 col-sm-6 col-md-4 col-lg-3">
+        <a href="qc.php" class="text-decoration-none">
+            <div class="dashboard-card h-100" style="background: rgba(244, 63, 94, 0.14); border-color: rgba(251, 113, 133, 0.4);">
+                <div class="card-icon" style="color: #fb7185;">
+                   <span class="nav-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><path opacity=".4" fill="currentColor" d="M316.9 18C311.6 7 300.4 0 288.1 0s-23.4 7-28.8 18L195 150.3 51.4 171.5c-12 1.8-22 10.2-25.7 21.7s-.7 24.2 7.9 32.7L137.8 329 113.2 474.7c-2 12 3 24.2 12.9 31.3s23 8 33.8 2.3l128.3-68.5 128.3 68.5c10.8 5.7 23.9 4.9 33.8-2.3s14.9-19.3 12.9-31.3L438.5 329 542.7 225.9c8.6-8.5 11.7-21.2 7.9-32.7s-13.7-19.9-25.7-21.7L381.2 150.3 316.9 18z"/><path fill="currentColor" d="M288.1 0c12.3 0 23.5 7 28.8 18l64.3 132.3 143.6 21.2c12 1.8 22 10.2 25.7 21.7s.7 24.2-7.9 32.7L438.5 329l24.6 145.7c2 12-3 24.2-12.9 31.3s-23 8-33.8 2.3L288.1 439.8 288.1 0z"/></svg>
+                    </span>
+                </div>
+                <h5 class="mb-1" style="color: #ffe4e6;">Teacher QC</h5>
+            </div>
+        </a>
+    </div>
+
 </div>
 
 <?php require_once 'layout-end.php'; ?>
