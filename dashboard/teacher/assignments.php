@@ -51,7 +51,7 @@ $boot = [
 ];
 ?>
 <link href="../../assets/css/quiz-builder.css?v=qb7" rel="stylesheet">
-<link href="../../assets/css/assignments.css?v=asg6" rel="stylesheet">
+<link href="../../assets/css/assignments.css?v=asg7" rel="stylesheet">
 <div class="qb-page asg-page" data-asg-teacher data-boot="<?= assignments_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>
