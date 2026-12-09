@@ -2,20 +2,23 @@
   var origFetch = window.fetch;
   var active = false;
   var root = null;
-  var activeTab = 'orders'; // 'orders' | 'restock' | 'inventory'
+  var activeTab = 'orders'; // 'orders' | 'restock' | 'inventory' | 'packages'
   var orderFilter = 'all';
   var orderSearch = '';
   var invFilter = 'in_stock'; // 'in_stock' | 'all' | 'low' | 'zero'
   var invSearch = '';
+  var pkgSearch = '';
   var loading = false;
   var data = {
     books: [],
     orders: [],
+    packages: {},
     restock: { pending_order: [], ordered_in_transit: [], low_stock: [] },
     summary: { order_count: 0, books_count: 0, sales_total: 0, buy_total: 0, net_profit: 0, postage_total: 0, pending_pickup: 0, warehouse_copies: 0, warehouse_buy_value: 0, warehouse_sell_value: 0 },
     mm_channel_id: '',
     last_digest_date: '',
-    last_supplier_order_at: ''
+    last_supplier_order_at: '',
+    last_price_sync_at: ''
   };
   var confirmKey = '';
   var confirmTimer = 0;
@@ -168,11 +171,13 @@
     bsApi('dashboard', {}).then(function (res) {
       data.books = res.books || [];
       data.orders = res.orders || [];
+      data.packages = res.packages || {};
       data.restock = res.restock || { pending_order: [], ordered_in_transit: [], low_stock: [] };
       data.summary = res.summary || data.summary;
       data.mm_channel_id = res.mm_channel_id || '';
       data.last_digest_date = res.last_digest_date || '';
       data.last_supplier_order_at = res.last_supplier_order_at || '';
+      data.last_price_sync_at = res.last_price_sync_at || '';
       loading = false;
       render();
     }).catch(function (err) {
@@ -214,6 +219,10 @@
       '</label>';
     }).join('');
 
+    var pkgCodes = Object.keys(data.packages || {});
+    var pkgOptions = '<option value="">— انتخاب سریع پکیج سطح (اختیاری) —</option>' +
+      pkgCodes.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+
     var modal = openModal(
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">' +
         '<h3 style="margin:0;font-size:1.05rem;font-weight:800;">ثبت فروش حضوری کتاب</h3>' +
@@ -223,6 +232,7 @@
         '<div class="gbs-field"><label>نام دانش‌آموز</label><input id="wi-name" class="gbs-input" placeholder="مثلاً علی محمدی"></div>' +
         '<div class="gbs-field"><label>کد دانش‌آموز (اختیاری)</label><input id="wi-code" class="gbs-input" dir="ltr" placeholder="1849"></div>' +
       '</div>' +
+      '<div class="gbs-field"><label>انتخاب سریع بر اساس پکیج سطح</label><select id="wi-pkg" class="gbs-input">' + pkgOptions + '</select></div>' +
       '<div class="gbs-field"><label>جستجو و انتخاب کتاب‌ها</label>' +
         '<input id="wi-filter" class="gbs-input" placeholder="جستجوی نام کتاب..." style="margin-bottom:8px;">' +
         '<div class="gbs-book-pick" id="wi-list">' + rowsHtml + '</div>' +
@@ -247,6 +257,17 @@
         sum += Number(cb.getAttribute('data-sell')) || 0;
       });
       totalEl.textContent = money(sum) + ' تومان';
+    }
+    var pkgSel = modal.querySelector('#wi-pkg');
+    if (pkgSel) {
+      pkgSel.addEventListener('change', function () {
+        var code = pkgSel.value;
+        var titles = (data.packages && data.packages[code]) ? data.packages[code] : [];
+        listEl.querySelectorAll('input[name="wi-book"]').forEach(function (cb) {
+          cb.checked = titles.indexOf(cb.value) !== -1;
+        });
+        recalc();
+      });
     }
     listEl.addEventListener('change', recalc);
     modal.querySelector('#wi-filter').addEventListener('input', function (e) {
@@ -519,7 +540,118 @@
         '<div class="gbs-chips">' + chipsHtml + '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
           '<input id="gbs-inv-search" class="gbs-search" placeholder="جستجوی عنوان کتاب..." value="' + esc(invSearch) + '">' +
+          '<button type="button" class="gbs-btn gbs-btn-blue" id="gbs-sync-prices-btn">همگام‌سازی قیمت خرید از اینجا‌بوک</button>' +
           '<button type="button" class="gbs-btn gbs-btn-primary" id="gbs-add-book-btn">+ کتاب جدید</button>' +
+        '</div>' +
+      '</div>' +
+      rowsHtml +
+    '</div>';
+  }
+
+  function openPackageModal(pkgCode) {
+    var existing = (pkgCode && data.packages && data.packages[pkgCode]) ? data.packages[pkgCode] : [];
+    var rowsHtml = data.books.map(function (b) {
+      var checked = existing.indexOf(b.title) !== -1 ? ' checked' : '';
+      return '<label data-title="' + esc(b.title.toLowerCase()) + '">' +
+        '<span style="display:flex;align-items:center;gap:8px;min-width:0;"><input type="checkbox" name="pkg-book" value="' + esc(b.title) + '"' + checked + '><bdi dir="ltr">' + esc(b.title) + '</bdi></span>' +
+        '<span style="color:#94a3b8;font-size:0.76rem;white-space:nowrap;">' + money(b.sell_price) + ' ت</span>' +
+      '</label>';
+    }).join('');
+
+    var modal = openModal(
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">' +
+        '<h3 style="margin:0;font-size:1.05rem;font-weight:800;">' + (pkgCode ? ('ویرایش پکیج ' + esc(pkgCode)) : 'افزودن پکیج سطح جدید') + '</h3>' +
+        '<button type="button" class="gbs-btn gbs-btn-sm" id="pk-close">بستن</button>' +
+      '</div>' +
+      '<div class="gbs-field"><label>نام سطح / پکیج (مثلاً LI3 یا E1)</label><input id="pk-code" class="gbs-input" dir="ltr" value="' + esc(pkgCode || '') + '"' + (pkgCode ? ' readonly' : '') + '></div>' +
+      '<div class="gbs-field"><label>انتخاب کتاب‌های این پکیج</label>' +
+        '<input id="pk-filter" class="gbs-input" placeholder="جستجوی کتاب..." style="margin-bottom:8px;">' +
+        '<div class="gbs-book-pick" id="pk-list">' + rowsHtml + '</div>' +
+      '</div>' +
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">' +
+        '<button type="button" class="gbs-btn" id="pk-cancel">انصراف</button>' +
+        '<button type="button" class="gbs-btn gbs-btn-primary" id="pk-save">ذخیره پکیج</button>' +
+      '</div>'
+    );
+    modal.querySelector('#pk-close').onclick = closeModal;
+    modal.querySelector('#pk-cancel').onclick = closeModal;
+    var listEl = modal.querySelector('#pk-list');
+    modal.querySelector('#pk-filter').addEventListener('input', function (e) {
+      var q = (e.target.value || '').trim().toLowerCase();
+      listEl.querySelectorAll('label').forEach(function (lb) {
+        lb.style.display = (!q || (lb.getAttribute('data-title') || '').indexOf(q) !== -1) ? 'flex' : 'none';
+      });
+    });
+    modal.querySelector('#pk-save').onclick = function () {
+      var code = (modal.querySelector('#pk-code').value || '').trim();
+      var picked = [];
+      listEl.querySelectorAll('input[name="pkg-book"]:checked').forEach(function (cb) { picked.push(cb.value); });
+      if (!code) { toast('نام سطح / پکیج را وارد کنید.', 'err'); return; }
+      if (!picked.length) { toast('حداقل یک کتاب انتخاب کنید.', 'err'); return; }
+      var btn = modal.querySelector('#pk-save');
+      btn.disabled = true;
+      bsApi('save_package', { package_code: code, books: picked }).then(function () {
+        closeModal();
+        toast('پکیج ' + code + ' ذخیره شد و در پنل دانش‌آموز فعال است.', 'ok');
+        loadDashboard();
+      }).catch(function (err) {
+        btn.disabled = false;
+        toast(err.message, 'err');
+      });
+    };
+  }
+
+  function renderPackagesTab() {
+    var byTitle = {};
+    data.books.forEach(function (b) { byTitle[b.title] = b; });
+    var q = pkgSearch.trim().toLowerCase();
+    var codes = Object.keys(data.packages || {}).filter(function (c) {
+      if (!q) return true;
+      var hay = [c].concat(data.packages[c] || []).join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+
+    var rowsHtml = !codes.length
+      ? '<div class="gbs-empty">پکیجی یافت نشد.</div>'
+      : '<div class="gbs-tbl-wrap"><table class="gbs-tbl"><thead><tr>' +
+        '<th>سطح / پکیج</th><th>کتاب‌های پکیج (موجودی)</th><th>جمع خرید</th><th>جمع فروش</th><th>سود پکیج</th><th>عملیات</th>' +
+        '</tr></thead><tbody>' +
+        codes.map(function (c) {
+          var titles = data.packages[c] || [];
+          var sumBuy = 0, sumSell = 0;
+          var listHtml = titles.map(function (t) {
+            var b = byTitle[t];
+            var st = b ? (Number(b.stock) || 0) : 0;
+            var buy = b ? (Number(b.buy_price) || 0) : 0;
+            var sell = b ? (Number(b.sell_price) || 0) : 0;
+            sumBuy += buy;
+            sumSell += sell;
+            var dot = st > 0 ? ('<span style="color:#6ee7b7;">● ' + st + '</span>') : '<span style="color:#fcd34d;">● ۴۸س</span>';
+            return '<div style="white-space:nowrap;">' + dot + ' <bdi dir="ltr">' + esc(t) + '</bdi></div>';
+          }).join('');
+          var prof = sumSell - sumBuy;
+          var delKey = 'delpkg-' + c;
+          return '<tr>' +
+            '<td><strong dir="ltr">' + esc(c) + '</strong><div style="font-size:0.72rem;color:#94a3b8;">' + titles.length + ' کتاب</div></td>' +
+            '<td>' + listHtml + '</td>' +
+            '<td>' + money(sumBuy) + ' ت</td>' +
+            '<td><strong>' + money(sumSell) + ' ت</strong></td>' +
+            '<td style="color:' + (prof >= 0 ? '#6ee7b7' : '#fca5a5') + ';">' + money(prof) + ' ت</td>' +
+            '<td><div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              '<button type="button" class="gbs-btn gbs-btn-sm" data-edit-pkg="' + esc(c) + '">ویرایش</button>' +
+              '<button type="button" class="gbs-btn gbs-btn-sm ' + (confirmKey === delKey ? 'gbs-btn-primary' : 'gbs-btn-danger') + '" data-del-pkg="' + esc(c) + '">' + (confirmKey === delKey ? 'تایید حذف؟' : 'حذف') + '</button>' +
+            '</div></td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div>';
+
+    return '<div class="gbs-card">' +
+      '<div class="gbs-toolbar">' +
+        '<div><h3 style="margin:0;font-size:1rem;font-weight:800;">پکیج‌های کتاب هر سطح / ترم</h3>' +
+        '<p style="margin:4px 0 0;color:#94a3b8;font-size:0.78rem;">هر تغییری اینجا ثبت شود مستقیماً در صفحه سفارش کتاب دانش‌آموزان اعمال می‌شود.</p></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+          '<input id="gbs-pkg-search" class="gbs-search" placeholder="جستجوی سطح یا کتاب..." value="' + esc(pkgSearch) + '">' +
+          '<button type="button" class="gbs-btn gbs-btn-primary" id="gbs-add-pkg-btn">+ پکیج جدید</button>' +
         '</div>' +
       '</div>' +
       rowsHtml +
@@ -530,9 +662,11 @@
     if (!active || !ensureRoot()) return;
     var sum = data.summary || {};
     var restockCount = (data.restock && data.restock.pending_order ? data.restock.pending_order : []).reduce(function (acc, p) { return acc + (Number(p.qty) || 0); }, 0);
+    var pkgCount = Object.keys(data.packages || {}).length;
 
     var tabBody = activeTab === 'orders' ? renderOrdersTab()
-      : (activeTab === 'restock' ? renderRestockTab() : renderInventoryTab());
+      : (activeTab === 'restock' ? renderRestockTab()
+      : (activeTab === 'packages' ? renderPackagesTab() : renderInventoryTab()));
 
     root.innerHTML =
       '<div class="gbs-head">' +
@@ -566,6 +700,7 @@
       '<div class="gbs-tabs">' +
         '<button type="button" class="gbs-tab' + (activeTab === 'orders' ? ' is-on' : '') + '" data-tab="orders">سفارش‌ها و تحویل <span class="gbs-pill-cnt">' + data.orders.length + '</span></button>' +
         '<button type="button" class="gbs-tab' + (activeTab === 'restock' ? ' is-on' : '') + '" data-tab="restock">نیازمند خرید از پخش' + (restockCount > 0 ? (' <span class="gbs-pill-cnt">' + restockCount + '</span>') : '') + '</button>' +
+        '<button type="button" class="gbs-tab' + (activeTab === 'packages' ? ' is-on' : '') + '" data-tab="packages">پکیج‌های سطوح <span class="gbs-pill-cnt">' + pkgCount + '</span></button>' +
         '<button type="button" class="gbs-tab' + (activeTab === 'inventory' ? ' is-on' : '') + '" data-tab="inventory">انبار و قیمت‌ها <span class="gbs-pill-cnt">' + money(sum.warehouse_copies) + '</span></button>' +
       '</div>' +
 
@@ -709,6 +844,50 @@
 
     var addBk = root.querySelector('#gbs-add-book-btn');
     if (addBk) addBk.onclick = function () { openBookModal(null); };
+
+    var syncBtn = root.querySelector('#gbs-sync-prices-btn');
+    if (syncBtn) {
+      syncBtn.onclick = function () {
+        syncBtn.disabled = true;
+        syncBtn.textContent = 'در حال دریافت قیمت‌ها...';
+        bsApi('sync_prices', {}).then(function (res) {
+          toast('بروزرسانی انجام شد (' + (res.books_updated || 0) + ' کتاب، ' + (res.inja_prices_found || 0) + ' قیمت اینجا‌بوک)', 'ok');
+          loadDashboard();
+        }).catch(function (err) {
+          syncBtn.disabled = false;
+          syncBtn.textContent = 'همگام‌سازی قیمت خرید از اینجا‌بوک';
+          toast(err.message, 'err');
+        });
+      };
+    }
+
+    var pSearch = root.querySelector('#gbs-pkg-search');
+    if (pSearch) {
+      pSearch.oninput = function (e) {
+        pkgSearch = e.target.value;
+        var pos = e.target.selectionStart;
+        render();
+        var next = root.querySelector('#gbs-pkg-search');
+        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
+      };
+    }
+    var addPkg = root.querySelector('#gbs-add-pkg-btn');
+    if (addPkg) addPkg.onclick = function () { openPackageModal(''); };
+
+    root.querySelectorAll('[data-edit-pkg]').forEach(function (btn) {
+      btn.onclick = function () { openPackageModal(btn.getAttribute('data-edit-pkg')); };
+    });
+    root.querySelectorAll('[data-del-pkg]').forEach(function (btn) {
+      btn.onclick = function () {
+        var c = btn.getAttribute('data-del-pkg');
+        armConfirm('delpkg-' + c, function () {
+          bsApi('delete_package', { package_code: c }).then(function () {
+            toast('پکیج ' + c + ' حذف شد.', 'ok');
+            loadDashboard();
+          }).catch(function (err) { toast(err.message, 'err'); });
+        });
+      };
+    });
 
     root.querySelectorAll('[data-step-id]').forEach(function (btn) {
       btn.onclick = function () {

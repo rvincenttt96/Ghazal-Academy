@@ -140,16 +140,42 @@ if ($action === 'bookstore_admin') {
         }
         $restock = bs_restock_summary($pdo);
         $summary = bs_profit_summary($pdo);
+        $packages = bs_get_packages($pdo);
         echo json_encode([
             'ok' => true,
             'books' => $books,
             'orders' => $orders,
+            'packages' => $packages,
             'restock' => $restock,
             'summary' => $summary,
             'mm_channel_id' => bs_get_setting($pdo, 'mm_bookstore_channel_id', ''),
             'last_digest_date' => bs_get_setting($pdo, 'last_digest_date', ''),
             'last_supplier_order_at' => bs_get_setting($pdo, 'last_supplier_order_at', ''),
+            'last_price_sync_at' => bs_get_setting($pdo, 'last_price_sync_at', ''),
         ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'save_package') {
+        $code = trim((string)($input['package_code'] ?? ''));
+        $titles = is_array($input['books'] ?? null) ? $input['books'] : [];
+        $res = bs_save_package($pdo, $code, $titles);
+        if (empty($res['ok'])) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'delete_package') {
+        $code = trim((string)($input['package_code'] ?? ''));
+        $res = bs_delete_package($pdo, $code);
+        if (empty($res['ok'])) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'sync_prices') {
+        $res = bs_sync_legacy_and_inja($pdo, true);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
         exit;
     }
 

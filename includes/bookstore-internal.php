@@ -151,7 +151,19 @@ function bs_ensure_schema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS bs_packages (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            package_code VARCHAR(80) NOT NULL,
+            book_title VARCHAR(180) NOT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            UNIQUE KEY uq_bsp_pkg_book (package_code, book_title),
+            KEY idx_bsp_pkg (package_code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
     bs_seed_initial_books($pdo);
+    bs_seed_packages($pdo);
 }
 
 function bs_get_setting(PDO $pdo, string $key, string $default = ''): string
@@ -249,6 +261,273 @@ function bs_seed_initial_books(PDO $pdo): void
     }
 }
 
+function bs_legacy_books_pdo(): ?PDO
+{
+    static $tried = false;
+    static $lpdo = null;
+    if ($tried) return $lpdo;
+    $tried = true;
+    $cfgFile = '/home/ghazali1/domains/books.ghazalify.com/public_html/config/database.php';
+    if (!is_file($cfgFile) || !is_readable($cfgFile)) {
+        return null;
+    }
+    try {
+        $c = require $cfgFile;
+        if (!is_array($c) || empty($c['database']) || empty($c['username'])) {
+            return null;
+        }
+        $host = (string)($c['host'] ?? 'localhost');
+        $port = (int)($c['port'] ?? 3306);
+        $db = (string)$c['database'];
+        $dsn = "mysql:host={$host};port={$port};dbname={$db};charset=utf8mb4";
+        $lpdo = new PDO($dsn, (string)$c['username'], (string)($c['password'] ?? ''), [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        return $lpdo;
+    } catch (Throwable $e) {
+        error_log('bs_legacy_books_pdo: ' . $e->getMessage());
+        return null;
+    }
+}
+
+function bs_fetch_inja_prices_batched(): array
+{
+    if (!function_exists('bookstore_inja_title_map')) {
+        return [];
+    }
+    $titleMap = bookstore_inja_title_map();
+    $ids = [];
+    foreach ($titleMap as $id) {
+        if (is_int($id) && $id > 0) $ids[] = $id;
+    }
+    $ids = array_values(array_unique($ids));
+    $products = [];
+    foreach (array_chunk($ids, 18) as $chunk) {
+        $url = 'https://injabook.com/wp-json/wc/store/v1/products?' . http_build_query([
+            'include' => implode(',', $chunk),
+            'per_page' => count($chunk),
+            'orderby' => 'include',
+        ]);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: GhazalPanelBookStore/2.0'],
+        ]);
+        $raw = curl_exec($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($raw && $http >= 200 && $http < 300) {
+            $list = json_decode((string)$raw, true);
+            if (is_array($list)) {
+                foreach ($list as $item) {
+                    $pid = (int)($item['id'] ?? 0);
+                    $price = (int)($item['prices']['price'] ?? 0);
+                    if ($pid > 0 && $price > 0) {
+                        $products[$pid] = $price;
+                    }
+                }
+            }
+        }
+    }
+    $byTitle = [];
+    foreach ($titleMap as $title => $id) {
+        if (is_int($id) && isset($products[$id])) {
+            $byTitle[$title] = (int)$products[$id];
+        }
+    }
+    return $byTitle;
+}
+
+function bs_seed_packages(PDO $pdo): void
+{
+    try {
+        $cnt = (int)$pdo->query('SELECT COUNT(*) FROM bs_packages')->fetchColumn();
+        if ($cnt > 0) return;
+
+        $pkgRows = [];
+        $lpdo = bs_legacy_books_pdo();
+        if ($lpdo) {
+            try {
+                $rows = $lpdo->query('SELECT package_code, book_title, sort_order FROM package_books ORDER BY package_code, sort_order, id')->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($rows as $r) {
+                    $code = trim((string)($r['package_code'] ?? ''));
+                    $title = trim((string)($r['book_title'] ?? ''));
+                    if ($code !== '' && $title !== '') {
+                        $pkgRows[] = [$code, $title, (int)($r['sort_order'] ?? 0)];
+                    }
+                }
+            } catch (Throwable $e) {}
+        }
+        if (!$pkgRows) {
+            $pkgs = require __DIR__ . '/bookstore-packages.php';
+            if (is_array($pkgs)) {
+                foreach ($pkgs as $code => $titles) {
+                    $i = 0;
+                    foreach ((array)$titles as $t) {
+                        $t = trim((string)$t);
+                        if ($t !== '') $pkgRows[] = [(string)$code, $t, $i++];
+                    }
+                }
+            }
+        }
+        $ins = $pdo->prepare('INSERT IGNORE INTO bs_packages (package_code, book_title, sort_order) VALUES (?, ?, ?)');
+        $insBook = $pdo->prepare('INSERT IGNORE INTO bs_books (title, category, stock, buy_price, sell_price, is_active) VALUES (?, ?, 0, 0, 0, 1)');
+        foreach ($pkgRows as $pr) {
+            $ins->execute($pr);
+            $kind = function_exists('bookstore_book_kind') ? bookstore_book_kind($pr[1]) : 'course';
+            $cat = ($kind === 'story') ? 'story' : ($kind === 'fixed' ? 'pamphlet' : 'course');
+            $insBook->execute([$pr[1], $cat]);
+        }
+    } catch (Throwable $e) {
+        error_log('bs_seed_packages: ' . $e->getMessage());
+    }
+}
+
+function bs_sync_legacy_and_inja(PDO $pdo, bool $forceInja = true): array
+{
+    bs_ensure_schema($pdo);
+
+    $overrides = [];
+    $legacyPkgsImported = 0;
+    $lpdo = bs_legacy_books_pdo();
+    if ($lpdo) {
+        try {
+            $ovRows = $lpdo->query('SELECT book_title, sell_price FROM book_sell_overrides')->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($ovRows as $r) {
+                $t = trim((string)($r['book_title'] ?? ''));
+                $p = (int)($r['sell_price'] ?? 0);
+                if ($t !== '' && $p > 0) {
+                    $overrides[$t] = $p;
+                }
+            }
+        } catch (Throwable $e) {}
+        try {
+            $pRows = $lpdo->query('SELECT package_code, book_title, sort_order FROM package_books ORDER BY package_code, sort_order, id')->fetchAll(PDO::FETCH_ASSOC);
+            if ($pRows) {
+                $insP = $pdo->prepare('INSERT IGNORE INTO bs_packages (package_code, book_title, sort_order) VALUES (?, ?, ?)');
+                foreach ($pRows as $r) {
+                    $c = trim((string)($r['package_code'] ?? ''));
+                    $t = trim((string)($r['book_title'] ?? ''));
+                    if ($c !== '' && $t !== '') {
+                        $insP->execute([$c, $t, (int)($r['sort_order'] ?? 0)]);
+                        $legacyPkgsImported++;
+                    }
+                }
+            }
+        } catch (Throwable $e) {}
+    }
+
+    $injaMap = $forceInja ? bs_fetch_inja_prices_batched() : [];
+
+    // Ensure all titles from overrides & injaMap exist in bs_books
+    $insBook = $pdo->prepare('INSERT IGNORE INTO bs_books (title, category, stock, buy_price, sell_price, is_active) VALUES (?, ?, 0, 0, 0, 1)');
+    foreach (array_unique(array_merge(array_keys($overrides), array_keys($injaMap))) as $t) {
+        $kind = function_exists('bookstore_book_kind') ? bookstore_book_kind($t) : 'course';
+        $cat = ($kind === 'story') ? 'story' : ($kind === 'fixed' ? 'pamphlet' : 'course');
+        $insBook->execute([$t, $cat]);
+    }
+
+    $books = $pdo->query('SELECT id, title, category, buy_price, sell_price FROM bs_books')->fetchAll(PDO::FETCH_ASSOC);
+    $upd = $pdo->prepare('UPDATE bs_books SET buy_price = ?, sell_price = ? WHERE id = ?');
+    $updatedCount = 0;
+
+    foreach ($books as $b) {
+        $title = (string)$b['title'];
+        $cat = (string)$b['category'];
+        $buy = (int)$b['buy_price'];
+        $sell = (int)$b['sell_price'];
+
+        if (isset($injaMap[$title]) && (int)$injaMap[$title] > 0) {
+            $buy = (int)$injaMap[$title];
+        }
+        if (isset($overrides[$title]) && (int)$overrides[$title] > 0) {
+            $sell = function_exists('bookstore_ceil_toman') ? bookstore_ceil_toman((int)$overrides[$title]) : (int)$overrides[$title];
+        } elseif ($sell <= 0 || ($forceInja && isset($injaMap[$title]))) {
+            if (function_exists('bookstore_formula_sell_price')) {
+                $sp = bookstore_formula_sell_price($title, $buy);
+                if ($sp !== null && $sp > 0) $sell = (int)$sp;
+            }
+        }
+        if ($buy <= 0 && $sell > 0) {
+            $buy = ($cat === 'story') ? (int)round($sell / 3) : (int)round($sell / 1.35);
+        }
+        if ($buy !== (int)$b['buy_price'] || $sell !== (int)$b['sell_price']) {
+            $upd->execute([$buy, $sell, (int)$b['id']]);
+            $updatedCount++;
+        }
+    }
+
+    bs_set_setting($pdo, 'last_price_sync_at', date('Y-m-d H:i:s'));
+    return [
+        'ok' => true,
+        'legacy_db_connected' => $lpdo !== null,
+        'legacy_overrides_found' => count($overrides),
+        'legacy_packages_rows' => $legacyPkgsImported,
+        'inja_prices_found' => count($injaMap),
+        'books_updated' => $updatedCount,
+    ];
+}
+
+function bs_get_packages(PDO $pdo): array
+{
+    bs_ensure_schema($pdo);
+    $rows = $pdo->query('SELECT package_code, book_title, sort_order FROM bs_packages ORDER BY package_code ASC, sort_order ASC, id ASC')->fetchAll(PDO::FETCH_ASSOC);
+    $map = [];
+    foreach ($rows as $r) {
+        $code = (string)$r['package_code'];
+        $title = (string)$r['book_title'];
+        if (!isset($map[$code])) $map[$code] = [];
+        if ($title !== '' && !in_array($title, $map[$code], true)) {
+            $map[$code][] = $title;
+        }
+    }
+    return $map;
+}
+
+function bs_save_package(PDO $pdo, string $code, array $titles): array
+{
+    bs_ensure_schema($pdo);
+    $code = trim($code);
+    if ($code === '') {
+        return ['ok' => false, 'error' => 'نام پکیج / سطح الزامی است.'];
+    }
+    $clean = [];
+    foreach ($titles as $t) {
+        $t = trim((string)$t);
+        if ($t !== '' && !in_array($t, $clean, true)) $clean[] = $t;
+    }
+    if (!$clean) {
+        return ['ok' => false, 'error' => 'حداقل یک کتاب برای این پکیج انتخاب کنید.'];
+    }
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM bs_packages WHERE package_code = ?')->execute([$code]);
+        $ins = $pdo->prepare('INSERT INTO bs_packages (package_code, book_title, sort_order) VALUES (?, ?, ?)');
+        foreach ($clean as $idx => $t) {
+            $ins->execute([$code, $t, $idx]);
+        }
+        $pdo->commit();
+        return ['ok' => true, 'package_code' => $code, 'count' => count($clean)];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        return ['ok' => false, 'error' => $e->getMessage()];
+    }
+}
+
+function bs_delete_package(PDO $pdo, string $code): array
+{
+    bs_ensure_schema($pdo);
+    $code = trim($code);
+    if ($code === '') return ['ok' => false, 'error' => 'کد پکیج نامعتبر است.'];
+    $pdo->prepare('DELETE FROM bs_packages WHERE package_code = ?')->execute([$code]);
+    return ['ok' => true];
+}
+
 function bs_books_map(PDO $pdo): array
 {
     bs_ensure_schema($pdo);
@@ -263,8 +542,11 @@ function bs_books_map(PDO $pdo): array
 function bs_student_priced_catalog(PDO $pdo): array
 {
     bs_ensure_schema($pdo);
-    $packages = require __DIR__ . '/bookstore-packages.php';
-    if (!is_array($packages)) $packages = [];
+    $packages = bs_get_packages($pdo);
+    if (!$packages) {
+        $packages = require __DIR__ . '/bookstore-packages.php';
+        if (!is_array($packages)) $packages = [];
+    }
     $booksMap = bs_books_map($pdo);
 
     // Also include a "سایر کتاب‌های موجود در انبار" package for standalone warehouse books (e.g., Let's Go 1, On Safari, Teen to Teen 2)

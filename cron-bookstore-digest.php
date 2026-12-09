@@ -30,6 +30,21 @@ if (!$isCli) {
 
 $force = !empty($_GET['force']) || ($isCli && in_array('--force', $argv ?? [], true));
 
+if (!empty($_GET['sync_prices'])) {
+    $sync = bs_sync_legacy_and_inja($pdo, true);
+    $wh = bs_profit_summary($pdo);
+    $pkgs = bs_get_packages($pdo);
+    echo json_encode([
+        'ok' => true,
+        'sync' => $sync,
+        'packages_count' => count($pkgs),
+        'warehouse_copies' => $wh['warehouse_copies'],
+        'warehouse_buy_value' => $wh['warehouse_buy_value'],
+        'warehouse_sell_value' => $wh['warehouse_sell_value'],
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 // Optional setup-only check (?setup=1) to seed DB & ensure Mattermost #bookstore channel without sending digest
 if (!empty($_GET['setup'])) {
     bs_ensure_schema($pdo);
