@@ -63,5 +63,17 @@ if (!empty($_GET['setup'])) {
     exit;
 }
 
+$res = null;
+date_default_timezone_set('Asia/Tehran');
+if (!$force && (int)date('H') < 20) {
+    echo json_encode([
+        'ok' => true,
+        'skipped' => true,
+        'reason' => 'before_20_tehran',
+        'tehran_time' => date('Y-m-d H:i:s'),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $res = bs_send_daily_digest($pdo, $force);
 echo json_encode($res, JSON_UNESCAPED_UNICODE);
