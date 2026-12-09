@@ -178,53 +178,72 @@ function bs_seed_initial_books(PDO $pdo): void
 {
     try {
         $cnt = (int)$pdo->query('SELECT COUNT(*) FROM bs_books')->fetchColumn();
-        if ($cnt > 0) {
-            return;
-        }
-        $packages = require __DIR__ . '/bookstore-packages.php';
-        $allTitles = [];
-        if (is_array($packages)) {
-            foreach ($packages as $pkg => $books) {
-                if (is_array($books)) {
-                    foreach ($books as $b) {
-                        $t = trim((string)$b);
-                        if ($t !== '') $allTitles[$t] = true;
+        if ($cnt === 0) {
+            $packages = require __DIR__ . '/bookstore-packages.php';
+            $allTitles = [];
+            if (is_array($packages)) {
+                foreach ($packages as $pkg => $books) {
+                    if (is_array($books)) {
+                        foreach ($books as $b) {
+                            $t = trim((string)$b);
+                            if ($t !== '') $allTitles[$t] = true;
+                        }
                     }
                 }
             }
-        }
-        $warehouse = bs_initial_warehouse_stock();
-        foreach ($warehouse as $t => $meta) {
-            $allTitles[$t] = true;
+            $warehouse = bs_initial_warehouse_stock();
+            foreach ($warehouse as $t => $meta) {
+                $allTitles[$t] = true;
+            }
+
+            $ins = $pdo->prepare('
+                INSERT IGNORE INTO bs_books (title, category, stock, buy_price, sell_price, is_active)
+                VALUES (?, ?, ?, ?, ?, 1)
+            ');
+            foreach (array_keys($allTitles) as $title) {
+                $stock = isset($warehouse[$title]) ? (int)$warehouse[$title]['stock'] : 0;
+                $kind = function_exists('bookstore_book_kind') ? bookstore_book_kind($title) : 'course';
+                $cat = isset($warehouse[$title]) ? (string)$warehouse[$title]['category'] : ($kind === 'story' ? 'story' : ($kind === 'fixed' ? 'pamphlet' : 'course'));
+                $pr = function_exists('bookstore_price_row') ? bookstore_price_row($title) : [];
+                $buy = (int)($pr['inja_price'] ?? 0);
+                $sell = (int)($pr['sell_price'] ?? 0);
+                if ($sell <= 0 && function_exists('bookstore_formula_sell_price')) {
+                    $sp = bookstore_formula_sell_price($title, $buy);
+                    if ($sp !== null && $sp > 0) $sell = (int)$sp;
+                }
+                if ($buy <= 0 && $sell > 0) {
+                    $buy = ($cat === 'story') ? (int)round($sell / 3) : (int)round($sell / 1.35);
+                }
+                $ins->execute([$title, $cat, $stock, $buy, $sell]);
+            }
+            bs_set_setting($pdo, 'seeded_at', date('Y-m-d H:i:s'));
+            bs_set_setting($pdo, 'prices_backfilled_v1', '1');
+            return;
         }
 
-        // Pull existing buy & sell prices (including any overrides from books.ghazalify.com while still online)
-        $injaMap = function_exists('bookstore_inja_prices') ? bookstore_inja_prices() : [];
-        $ins = $pdo->prepare('
-            INSERT IGNORE INTO bs_books (title, category, stock, buy_price, sell_price, is_active)
-            VALUES (?, ?, ?, ?, ?, 1)
-        ');
-        foreach (array_keys($allTitles) as $title) {
-            $stock = isset($warehouse[$title]) ? (int)$warehouse[$title]['stock'] : 0;
-            $kind = function_exists('bookstore_book_kind') ? bookstore_book_kind($title) : 'course';
-            $cat = isset($warehouse[$title]) ? (string)$warehouse[$title]['category'] : ($kind === 'story' ? 'story' : ($kind === 'fixed' ? 'pamphlet' : 'course'));
-            $buy = 0;
-            if (isset($injaMap[$title]) && (int)$injaMap[$title] > 0) {
-                $buy = (int)$injaMap[$title];
-            }
-            $sell = 0;
-            if (function_exists('bookstore_formula_sell_price')) {
-                $sp = bookstore_formula_sell_price($title, $buy);
-                if ($sp !== null && $sp > 0) {
-                    $sell = (int)$sp;
+        // One-time backfill of buy/sell prices from bookstore_price_row() for any zero-priced seeded rows
+        if (bs_get_setting($pdo, 'prices_backfilled_v1', '') !== '1' && function_exists('bookstore_price_row')) {
+            $rows = $pdo->query('SELECT id, title, category, buy_price, sell_price FROM bs_books WHERE buy_price = 0 OR sell_price = 0')->fetchAll(PDO::FETCH_ASSOC);
+            $upd = $pdo->prepare('UPDATE bs_books SET buy_price = ?, sell_price = ? WHERE id = ?');
+            foreach ($rows as $r) {
+                $title = (string)$r['title'];
+                $cat = (string)$r['category'];
+                $pr = bookstore_price_row($title);
+                $buy = (int)$r['buy_price'] > 0 ? (int)$r['buy_price'] : (int)($pr['inja_price'] ?? 0);
+                $sell = (int)$r['sell_price'] > 0 ? (int)$r['sell_price'] : (int)($pr['sell_price'] ?? 0);
+                if ($sell <= 0 && function_exists('bookstore_formula_sell_price')) {
+                    $sp = bookstore_formula_sell_price($title, $buy);
+                    if ($sp !== null && $sp > 0) $sell = (int)$sp;
+                }
+                if ($buy <= 0 && $sell > 0) {
+                    $buy = ($cat === 'story') ? (int)round($sell / 3) : (int)round($sell / 1.35);
+                }
+                if ($buy > 0 || $sell > 0) {
+                    $upd->execute([$buy, $sell, (int)$r['id']]);
                 }
             }
-            if ($buy <= 0 && $sell > 0) {
-                $buy = ($cat === 'story') ? (int)round($sell / 3) : (int)round($sell / 1.35);
-            }
-            $ins->execute([$title, $cat, $stock, $buy, $sell]);
+            bs_set_setting($pdo, 'prices_backfilled_v1', '1');
         }
-        bs_set_setting($pdo, 'seeded_at', date('Y-m-d H:i:s'));
     } catch (Throwable $e) {
         error_log('bs_seed_initial_books: ' . $e->getMessage());
     }
