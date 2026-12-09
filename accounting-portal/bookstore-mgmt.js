@@ -90,9 +90,9 @@
     st.textContent =
       'html.gz-bs-open #root main > :not(#gz-bs-root){display:none!important;}' +
       'html:not(.gz-bs-open) #gz-bs-root{display:none!important;}' +
-      'html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]){background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;color:#94a3b8!important;}' +
-      'html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]) > div,html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]) > span:first-child{background:rgba(255,255,255,0.04)!important;border-color:rgba(255,255,255,0.08)!important;color:#94a3b8!important;box-shadow:none!important;}' +
-      'html.gz-bs-open aside nav button[data-gz-bs-nav="1"]{background:linear-gradient(90deg,rgba(225,29,72,0.28),rgba(159,18,57,0.12))!important;border:1px solid rgba(244,63,94,0.52)!important;color:#fff!important;box-shadow:0 0 22px rgba(225,29,72,0.22)!important;font-weight:700!important;}' +
+      'html.gz-bs-open aside nav > :not([data-gz-bs-nav="1"]),html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]),html.gz-bs-open aside nav a:not([data-gz-bs-nav="1"]){background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;color:#94a3b8!important;}' +
+      'html.gz-bs-open aside nav > :not([data-gz-bs-nav="1"]) svg,html.gz-bs-open aside nav > :not([data-gz-bs-nav="1"]) div,html.gz-bs-open aside nav > :not([data-gz-bs-nav="1"]) span{background-color:transparent!important;background-image:none!important;box-shadow:none!important;}' +
+      'html.gz-bs-open aside nav button[data-gz-bs-nav="1"]{background:linear-gradient(90deg,rgba(225,29,72,0.34),rgba(159,18,57,0.16))!important;border:1px solid rgba(244,63,94,0.58)!important;color:#fff!important;box-shadow:0 0 22px rgba(225,29,72,0.28)!important;font-weight:700!important;}' +
       '#gz-bs-root{width:100%;max-width:1340px;margin:0 auto;padding:22px 18px 60px;color:#f8fafc;direction:rtl;box-sizing:border-box;--ease-out:cubic-bezier(0.23,1,0.32,1);}' +
       '.gbs-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;margin-bottom:18px;}' +
       '.gbs-head h2{margin:0;font-size:1.38rem;font-weight:800;letter-spacing:-0.01em;}' +
@@ -1113,7 +1113,11 @@
   function openView() {
     active = true;
     document.documentElement.classList.add('gz-bs-open');
-    document.documentElement.classList.remove('gz-finrep-open', 'gz-gacc-open');
+    document.documentElement.classList.remove('gz-finrep-open', 'gz-german-open', 'gz-gacc-open', 'gz-pay-open', 'gz-books-open');
+    try {
+      sessionStorage.setItem('gz-acc-section', 'bookstore');
+      localStorage.setItem('gz-acc-section', 'bookstore');
+    } catch (_) {}
     if (String(location.hash || '').toLowerCase().indexOf('#/bookstore') !== 0) {
       try { history.replaceState(null, '', '#/bookstore'); } catch (_) { location.hash = '#/bookstore'; }
     }
@@ -1129,8 +1133,15 @@
   }
 
   function updateNavStyles() {
+    if (active) {
+      document.querySelectorAll('aside nav .gz-nav-active').forEach(function (el) {
+        if (el.getAttribute('data-gz-bs-nav') !== '1') {
+          el.classList.remove('gz-nav-active');
+        }
+      });
+    }
     document.querySelectorAll('button[data-gz-bs-nav="1"]').forEach(function (btn) {
-      btn.className = active ? NAV_ON : NAV_OFF;
+      btn.className = (active ? (NAV_ON + ' gz-nav-active') : NAV_OFF) + ' gz-nav-item';
     });
   }
 
@@ -1140,7 +1151,8 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.setAttribute('data-gz-bs-nav', '1');
-      btn.className = active ? NAV_ON : NAV_OFF;
+      btn.setAttribute('data-gz-nav', 'bookstore');
+      btn.className = (active ? (NAV_ON + ' gz-nav-active') : NAV_OFF) + ' gz-nav-item';
       btn.innerHTML = ICON_BOOK + '<span class="text-sm">کتاب‌فروشی و انبار</span>';
       btn.addEventListener('click', function (e) {
         e.preventDefault();
@@ -1152,7 +1164,7 @@
       nav.appendChild(btn);
 
       nav.addEventListener('click', function (ev) {
-        var other = ev.target && ev.target.closest('button');
+        var other = ev.target && ev.target.closest('button, a');
         if (other && other.getAttribute('data-gz-bs-nav') !== '1') {
           closeView();
         }

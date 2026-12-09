@@ -292,7 +292,7 @@
     activeGerman = want;
     var el = ensureRoot();
     if (activeGerman) {
-      document.documentElement.classList.remove('gz-pay-open', 'gz-books-open');
+      document.documentElement.classList.remove('gz-pay-open', 'gz-books-open', 'gz-bs-open', 'gz-finrep-open');
       ['gz-pay', 'gz-books'].forEach(function (id) {
         var x = document.getElementById(id);
         if (x) { x.hidden = true; x.style.setProperty('display', 'none', 'important'); }
