@@ -205,6 +205,9 @@ if ($action === 'bookstore_admin') {
         $smsLog = json_decode(bs_get_setting($pdo, 'book_sms_log', '{}'), true);
         if (!is_array($smsLog)) $smsLog = [];
 
+        $patternCode = trim((string)bs_get_setting($pdo, 'book_sms_pattern_code', 'iToBiE58Zc'));
+        if ($patternCode === '') $patternCode = 'iToBiE58Zc';
+
         $sent = 0;
         $failed = 0;
         $results = [];
@@ -219,9 +222,29 @@ if ($action === 'bookstore_admin') {
                 $results[] = ['user_id' => $uid, 'ok' => false, 'error' => 'شماره موبایل نامعتبر'];
                 continue;
             }
-            $text = "{$name} عزیز\nجهت آماده بودن کتاب‌های ترم جدید شما (سطح {$pkg}) در روز اول کلاس، لطفاً از طریق پنل آموزشی خود بخش Book Store اقدام به سفارش آنلاین نمایید:\npanel.ghazalify.com\nآموزشگاه زبان غزال";
-            $r = sms_send_once($phone, $text);
-            $ok = !empty($r['ok']);
+            $vars = [
+                'name' => mb_substr($name, 0, 30, 'UTF-8'),
+                'level' => mb_substr($pkg, 0, 25, 'UTF-8'),
+            ];
+            $text = "زبان‌آموز گرامی {$vars['name']}\nکتاب‌های ترم جدید شما (سطح {$vars['level']}) آماده سفارش آنلاین است.\nجهت دریافت کتاب در روز اول کلاس، از طریق پنل آموزشی بخش Book Store اقدام فرمایید:\npanel.ghazalify.com\nآموزشگاه زبان‌های خارجه غزال";
+
+            $sendType = 'pattern';
+            $usedPattern = $patternCode;
+            if (function_exists('sendFarazSMS')) {
+                $r = sendFarazSMS($phone, $patternCode, $vars);
+                $apiStatus = is_array($r['response'] ?? null) ? (string)($r['response']['status'] ?? '') : '';
+                $ok = ((int)($r['http_code'] ?? 0) >= 200 && (int)($r['http_code'] ?? 0) < 300 && ($apiStatus === '' || $apiStatus === 'success'));
+            } else {
+                $ok = false;
+                $r = ['response' => 'sendFarazSMS unavailable'];
+            }
+            if (!$ok && function_exists('sms_send_once')) {
+                // Fallback to simple SMS only if pattern is still pending approval
+                $sendType = 'simple';
+                $usedPattern = null;
+                $r = sms_send_once($phone, $text);
+                $ok = !empty($r['ok']);
+            }
             if ($ok) {
                 $sent++;
                 if ($uid > 0 && $pkg !== '') {
@@ -231,10 +254,13 @@ if ($action === 'bookstore_admin') {
                 $failed++;
             }
             try {
-                $pdo->prepare("INSERT INTO sms_manual_logs (sender_id, send_type, pattern_code, recipient_phone, recipient_name, recipient_role, message_text, variables_json, status, response_info, created_at) VALUES (0, 'simple', NULL, ?, ?, 'student', ?, '{}', ?, ?, ?)")
-                    ->execute([$phone, $name, $text, $ok ? 'sent' : 'failed', mb_substr((string)($r['response'] ?? ($r['error'] ?? '')), 0, 400, 'UTF-8'), date('Y-m-d H:i:s')]);
+                $respStr = is_array($r['response'] ?? null)
+                    ? (string)json_encode($r['response'], JSON_UNESCAPED_UNICODE)
+                    : (string)($r['response'] ?? ($r['error'] ?? ($r['curl_error'] ?? '')));
+                $pdo->prepare("INSERT INTO sms_manual_logs (sender_id, send_type, pattern_code, recipient_phone, recipient_name, recipient_role, message_text, variables_json, status, response_info, created_at) VALUES (0, ?, ?, ?, ?, 'student', ?, ?, ?, ?, ?)")
+                    ->execute([$sendType, $usedPattern, $phone, $name, $text, json_encode($vars, JSON_UNESCAPED_UNICODE), $ok ? 'sent' : 'failed', mb_substr($respStr, 0, 450, 'UTF-8'), date('Y-m-d H:i:s')]);
             } catch (Throwable $e) {}
-            $results[] = ['user_id' => $uid, 'ok' => $ok];
+            $results[] = ['user_id' => $uid, 'ok' => $ok, 'mode' => $sendType];
         }
         bs_set_setting($pdo, 'book_sms_log', json_encode($smsLog, JSON_UNESCAPED_UNICODE));
         echo json_encode(['ok' => true, 'sent' => $sent, 'failed' => $failed, 'results' => $results], JSON_UNESCAPED_UNICODE);
