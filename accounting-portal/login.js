@@ -13,7 +13,7 @@
   var authSettled = false;
   var APP_CSS = '/assets/index-BzoE7TQo.css?v=acc-yekan2';
   var APP_JS = '/assets/index-DMmAISFC.js?v=clock-fix1';
-  var APP_EXTRAS = ['/term-menu.js?v=term-tags-9', '/payroll.js?v=pay-boot12', '/acc-ui.js?v=mobi8', '/bookstore-mgmt.js?v=bsm3', '/german-acc.js?v=gacc21', '/financial-report.js?v=finrep2'];
+  var APP_EXTRAS = ['/term-menu.js?v=term-tags-9', '/payroll.js?v=pay-boot12', '/acc-ui.js?v=mobi8', '/bookstore-mgmt.js?v=bsm4', '/german-acc.js?v=gacc22', '/financial-report.js?v=finrep3'];
 
   function rtlTabTitle() {
     var el = document.querySelector("title");

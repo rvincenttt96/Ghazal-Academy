@@ -89,6 +89,7 @@
     st.id = 'gz-bs-style';
     st.textContent =
       'html.gz-bs-open #root main > :not(#gz-bs-root){display:none!important;}' +
+      'html:not(.gz-bs-open) #gz-bs-root{display:none!important;}' +
       'html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]){background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;color:#94a3b8!important;}' +
       'html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]) > div,html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]) > span:first-child{background:rgba(255,255,255,0.04)!important;border-color:rgba(255,255,255,0.08)!important;color:#94a3b8!important;box-shadow:none!important;}' +
       'html.gz-bs-open aside nav button[data-gz-bs-nav="1"]{background:linear-gradient(90deg,rgba(225,29,72,0.28),rgba(159,18,57,0.12))!important;border:1px solid rgba(244,63,94,0.52)!important;color:#fff!important;box-shadow:0 0 22px rgba(225,29,72,0.22)!important;font-weight:700!important;}' +

@@ -981,7 +981,9 @@
       api('/german-api.php?action=english_debtors' + q).then(function (d) {
         enDebtors = d.debtors || [];
         injectEnglishPaylinkButtons();
-      }).catch(function () {});
+      }).catch(function () {
+        enDebtorsLoadedAt = 0;
+      });
     } else {
       injectEnglishPaylinkButtons();
     }
@@ -1050,31 +1052,40 @@
   }
 
   function injectEnglishBulkBar(main) {
-    if (!main || activeGerman || document.documentElement.classList.contains('gz-pay-open') || document.documentElement.classList.contains('gz-bk-open')) {
+    var htmlCl = document.documentElement.classList;
+    if (!main || activeGerman || htmlCl.contains('gz-pay-open') || htmlCl.contains('gz-bk-open') || htmlCl.contains('gz-bs-open') || htmlCl.contains('gz-finrep-open')) {
       var oldBar = document.getElementById('gzgEnBulkBar');
       if (oldBar) oldBar.remove();
       return;
     }
-    // Check if the English Registration student table is visible
-    var table = main.querySelector('table');
+    // Find the visible React English Registration table (skip any custom overlay roots)
+    var table = null;
     var hasStudentRows = false;
-    if (table) {
-      var ttxt = normStr(table.textContent || '');
+    var allTables = main.querySelectorAll('table');
+    for (var ti = 0; ti < allTables.length; ti++) {
+      var cand = allTables[ti];
+      if (cand.closest('#gz-bs-root, #gz-finrep-root, #gz-german-root')) continue;
+      if (cand.offsetParent === null) continue;
+      var ttxt = normStr(cand.textContent || '');
       if (ttxt.indexOf('unpaid') !== -1 || ttxt.indexOf('settled') !== -1 || ttxt.indexOf('بدهکار') !== -1 || ttxt.indexOf('تسویه') !== -1) {
+        table = cand;
         hasStudentRows = true;
+        break;
       }
     }
     var existing = document.getElementById('gzgEnBulkBar');
-    if (!hasStudentRows || !enDebtors.length) {
+    if (!hasStudentRows || !table || !enDebtors.length) {
       if (existing) existing.remove();
       return;
     }
+    var anchor = table.closest('.overflow-x-auto') || table.parentElement;
     var count = enDebtors.length;
-    if (existing) {
+    if (existing && existing.isConnected && existing.offsetParent !== null && anchor && existing.parentElement === anchor.parentElement) {
       var cntEl = existing.querySelector('#gzgEnBulkCnt');
       if (cntEl && cntEl.textContent !== String(count)) cntEl.textContent = String(count);
       return;
     }
+    if (existing) existing.remove();
     var bar = document.createElement('div');
     bar.id = 'gzgEnBulkBar';
     bar.className = 'gzg-en-bulk-bar';
@@ -1084,7 +1095,6 @@
     bar.querySelector('#gzgEnBulkBtn').addEventListener('click', function () {
       openBulkSmsModal('english', enDebtors);
     });
-    var anchor = table.closest('.overflow-x-auto') || table.parentElement;
     if (anchor && anchor.parentElement) {
       anchor.parentElement.insertBefore(bar, anchor);
     }
