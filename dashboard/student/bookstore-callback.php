@@ -9,6 +9,7 @@ $title = 'نتیجه خرید کتاب';
 $current_page = 'bookstore.php';
 require_once 'layout.php';
 require_once '../../includes/bookstore.php';
+require_once '../../includes/bookstore-internal.php';
 require_once '../../includes/zibal.php';
 
 zibal_bookstore_ensure_schema($pdo);
@@ -25,6 +26,8 @@ $view = [
     'ref_number' => '',
     'card_number' => '',
     'tracking_code' => '',
+    'pickup_code' => '',
+    'order_status_label' => '',
 ];
 
 if ($track_id > 0) {
@@ -39,13 +42,18 @@ if ($track_id > 0) {
             $view['message'] = 'سفارش کتاب با این شناسه پیگیری یافت نشد.';
         } elseif ((int)$tx['submitted_to_books'] === 1 && $tx['status'] === 'verified') {
             $pdo->commit();
+            $bsRow = $pdo->prepare('SELECT pickup_code, status FROM bs_orders WHERE zibal_track_id = ? LIMIT 1');
+            $bsRow->execute([$track_id]);
+            $bsOrd = $bsRow->fetch(PDO::FETCH_ASSOC) ?: [];
             $view['ok'] = true;
             $view['title'] = 'سفارش کتاب شما با موفقیت ثبت شده است';
-            $view['message'] = 'پرداخت شما قبلاً تایید و سفارش به دفتر کتاب‌فروشی ارسال شده است.';
+            $view['message'] = 'پرداخت شما قبلاً تایید و سفارش در انبار آموزشگاه ثبت شده است.';
             $view['tx'] = $tx;
             $view['ref_number'] = (string)($tx['ref_number'] ?? '');
             $view['card_number'] = (string)($tx['card_number'] ?? '');
             $view['tracking_code'] = (string)($tx['books_tracking_code'] ?? '');
+            $view['pickup_code'] = (string)($bsOrd['pickup_code'] ?? '');
+            $view['order_status_label'] = !empty($bsOrd['status']) ? bs_order_status_label((string)$bsOrd['status']) : '';
         } elseif ($success !== '1') {
             $reason = zibal_status_message($cb_status);
             $pdo->prepare("UPDATE zibal_bookstore_orders SET status = 'cancelled', zibal_status = ?, error_message = ? WHERE id = ?")
@@ -67,17 +75,32 @@ if ($track_id > 0) {
                 $books = json_decode((string)$tx['books_json'], true);
                 if (!is_array($books)) $books = [];
 
-                $sub = bookstore_submit_package($student, (string)$tx['package_code'], $books, [
-                    'delivery_type' => (string)$tx['delivery_type'],
-                    'address' => (string)($tx['address'] ?? ''),
-                    'postal_code' => (string)($tx['postal_code'] ?? ''),
-                    'status' => 'approved',
-                ]);
-
                 $v_ref = (string)($ver['refNumber'] ?? '');
                 $v_card = (string)($ver['cardNumber'] ?? '');
                 $v_paid = (string)($ver['paidAt'] ?? '');
+
+                $sub = bs_create_order($pdo, [
+                    'source' => 'online',
+                    'user_id' => (int)$user_id,
+                    'student_code' => (string)($student['username'] ?? $tx['student_code']),
+                    'student_name' => (string)($student['full_name'] ?? $display_name),
+                    'student_phone' => (string)($student['phone'] ?? ''),
+                    'package_code' => (string)$tx['package_code'],
+                    'books' => $books,
+                    'delivery_type' => (string)$tx['delivery_type'],
+                    'address' => (string)($tx['address'] ?? ''),
+                    'postal_code' => (string)($tx['postal_code'] ?? ''),
+                    'sell_total' => (int)$tx['sell_total'],
+                    'buy_total' => (int)$tx['buy_total'],
+                    'postage_fee' => (int)$tx['postage_fee'],
+                    'zibal_track_id' => $track_id,
+                    'zibal_ref_number' => $v_ref,
+                    'actor' => 'زیبال آنلاین',
+                ]);
+
                 $books_code = (string)($sub['tracking_code'] ?? '');
+                $pickup_code = (string)($sub['pickup_code'] ?? '');
+                $ord_status = (string)($sub['status'] ?? '');
 
                 $pdo->prepare("
                     UPDATE zibal_bookstore_orders
@@ -97,13 +120,12 @@ if ($track_id > 0) {
                 ]);
                 $pdo->commit();
 
-                $books_arr = json_decode((string)($tx['books_json'] ?? '[]'), true);
-                $books_cnt = is_array($books_arr) ? count($books_arr) : 0;
+                $books_cnt = count($books);
                 zibal_notify_mattermost([
                     'section' => 'کتابفروشی آنلاین',
                     'payer' => (string)($student['full_name'] ?? $tx['student_code']),
                     'code' => (string)($tx['student_code'] ?? ''),
-                    'detail' => 'پکیج ' . (string)($tx['package_code'] ?? '') . ' (' . $books_cnt . ' جلد — ' . (($tx['delivery_type'] ?? '') === 'post' ? 'ارسال پستی' : 'تحویل حضوری') . ')' . ($books_code !== '' ? (' | کد سفارش: ' . $books_code) : ''),
+                    'detail' => 'پکیج ' . (string)($tx['package_code'] ?? '') . ' (' . $books_cnt . ' جلد — ' . (($tx['delivery_type'] ?? '') === 'post' ? 'ارسال پستی' : 'تحویل حضوری') . ')' . ($pickup_code !== '' ? (' | کد تحویل: ' . $pickup_code) : ''),
                     'base_toman' => (int)$tx['amount_toman'],
                     'paid_rial' => (int)($ver['amount'] ?? $tx['amount_rial']),
                     'track_id' => (string)$track_id,
@@ -116,12 +138,14 @@ if ($track_id > 0) {
                 $view['ref_number'] = $v_ref;
                 $view['card_number'] = $v_card;
                 $view['tracking_code'] = $books_code;
+                $view['pickup_code'] = $pickup_code;
+                $view['order_status_label'] = $ord_status !== '' ? bs_order_status_label($ord_status) : '';
                 if (!empty($sub['ok'])) {
                     $view['title'] = 'پرداخت موفق و سفارش کتاب ثبت شد';
-                    $view['message'] = 'پرداخت آنلاین شما تایید شد و سفارش کتاب به صورت خودکار برای دفتر کتاب‌فروشی ارسال گردید.';
+                    $view['message'] = 'پرداخت آنلاین شما تایید شد. کد ۵ رقمی تحویل زیر را هنگام دریافت کتاب به پذیرش آموزشگاه اعلام کنید.';
                 } else {
                     $view['title'] = 'پرداخت شما توسط بانک تایید شد';
-                    $view['message'] = 'پرداخت انجام شد اما در ارسال خودکار به کتاب‌فروشی خطایی رخ داد. لطفاً کد رهگیری زیر را به دفتر اطلاع دهید.';
+                    $view['message'] = 'پرداخت انجام شد اما در ثبت سفارش کتاب خطایی رخ داد. لطفاً کد رهگیری زیر را به دفتر اطلاع دهید.';
                 }
             } else {
                 $err_reason = !empty($ver['result']) ? zibal_result_message($vr) : 'تایید تراکنش ناموفق بود.';
@@ -169,6 +193,16 @@ if ($track_id > 0) {
         <div class="book-rcpt-icon <?= $view['ok'] ? 'is-ok' : 'is-fail' ?>"><?= $view['ok'] ? '✓' : '✕' ?></div>
         <h4 class="mb-2"><?= htmlspecialchars($view['title'], ENT_QUOTES, 'UTF-8') ?></h4>
         <p class="mb-3" style="color: rgba(255,255,255,.82); line-height: 1.8;"><?= htmlspecialchars($view['message'], ENT_QUOTES, 'UTF-8') ?></p>
+
+        <?php if (!empty($view['pickup_code'])): ?>
+            <div style="margin:18px auto 6px;padding:14px 18px;border-radius:16px;background:rgba(16,185,129,.16);border:1.5px dashed rgba(52,211,153,.65);">
+                <div style="font-size:.86rem;color:#d1fae5;margin-bottom:6px;">کد ۵ رقمی تحویل کتاب (هنگام دریافت به پذیرش اعلام کنید)</div>
+                <bdi dir="ltr" style="display:inline-block;font-size:2rem;font-weight:900;letter-spacing:.26em;color:#34d399;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.3);padding:4px 18px;border-radius:12px;"><?= htmlspecialchars($view['pickup_code'], ENT_QUOTES, 'UTF-8') ?></bdi>
+                <?php if (!empty($view['order_status_label'])): ?>
+                    <div style="font-size:.82rem;color:#e2e8f0;margin-top:8px;">وضعیت سفارش: <strong><?= htmlspecialchars($view['order_status_label'], ENT_QUOTES, 'UTF-8') ?></strong></div>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
 
         <?php if ($view['tx']): ?>
             <div class="book-rcpt-rows">

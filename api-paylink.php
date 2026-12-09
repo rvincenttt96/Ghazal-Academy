@@ -35,13 +35,10 @@ if (!is_array($input)) {
 $action = trim((string)($input['action'] ?? 'create'));
 
 if ($action === 'bookstore_profit') {
-    if (is_file(__DIR__ . '/includes/bookstore.php')) {
-        require_once __DIR__ . '/includes/bookstore.php';
-    }
+    require_once __DIR__ . '/includes/bookstore-internal.php';
     if (is_file(__DIR__ . '/includes/terms.php')) {
         require_once __DIR__ . '/includes/terms.php';
     }
-    zibal_bookstore_ensure_schema($pdo);
 
     $term_id = trim((string)($input['term_id'] ?? ''));
     $all_terms = [];
@@ -64,7 +61,6 @@ if ($action === 'bookstore_profit') {
         }
     }
     if (!$matched && !empty($all_terms)) {
-        // Default to latest term whose starts_on <= today
         foreach ($all_terms as $idx => $t) {
             if ((string)$t['starts_on'] <= $today) {
                 $matched = $t;
@@ -76,103 +72,19 @@ if ($action === 'bookstore_profit') {
         }
     }
 
-    $from_date = ($matched && !empty($matched['starts_on'])) ? substr((string)$matched['starts_on'], 0, 10) : date('Y-m-01');
-    $to_date = ($next_term && !empty($next_term['starts_on']) && (string)$next_term['starts_on'] <= $today)
+    $from_date = ($term_id === 'all') ? '' : (($matched && !empty($matched['starts_on'])) ? substr((string)$matched['starts_on'], 0, 10) : date('Y-m-01'));
+    $to_date = ($term_id === 'all') ? '' : (($next_term && !empty($next_term['starts_on']) && (string)$next_term['starts_on'] <= $today)
         ? substr((string)$next_term['starts_on'], 0, 10)
-        : '';
-    $from_ts = strtotime($from_date . ' 00:00:00') ?: 0;
-    $to_ts = $to_date !== '' ? (strtotime($to_date . ' 00:00:00') ?: null) : null;
+        : '');
 
-    // Load locked buy_total snapshots from verified Zibal bookstore orders
-    $snapByTrack = [];
-    try {
-        $zrows = $pdo->query("SELECT books_tracking_code, sell_total, buy_total, postage_fee, books_json, created_at FROM zibal_bookstore_orders WHERE status = 'verified'")->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($zrows as $zr) {
-            $tc = trim((string)($zr['books_tracking_code'] ?? ''));
-            if ($tc !== '') {
-                $snapByTrack[$tc] = $zr;
-            }
-        }
-    } catch (Throwable $e) {}
-
-    // Fetch approved & ordered orders from books.ghazalify.com
-    $shop_orders = [];
-    if (function_exists('bookstore_api_url') && function_exists('bookstore_http')) {
-        $u = bookstore_api_url('acc-orders.php');
-        if ($u !== '') {
-            $sep = str_contains($u, '?') ? '&' : '?';
-            $hit = bookstore_http($u . $sep . 'status=approved,ordered', ['timeout' => 15]);
-            if (!empty($hit['ok']) && is_array($hit['json']['orders'] ?? null)) {
-                $shop_orders = $hit['json']['orders'];
-            }
-        }
-    }
-
-    $orders_count = 0;
-    $books_count = 0;
-    $sell_total = 0;
-    $buy_total = 0;
-    $postage_total = 0;
-    $locked_count = 0;
-
-    foreach ($shop_orders as $o) {
-        if (!is_array($o)) continue;
-        $raw_dt = (string)($o['created_at'] ?? ($o['approved_at'] ?? ($o['date'] ?? '')));
-        $ots = $raw_dt !== '' ? strtotime($raw_dt) : false;
-        if (!$ots) continue;
-        if ($ots < $from_ts) continue;
-        if ($to_ts !== null && $ots >= $to_ts) continue;
-
-        $titles = [];
-        if (is_array($o['books'] ?? null)) {
-            foreach ($o['books'] as $b) {
-                if (is_string($b) && trim($b) !== '') $titles[] = trim($b);
-                elseif (is_array($b) && !empty($b['title'])) $titles[] = trim((string)$b['title']);
-            }
-        } elseif (is_array($o['items'] ?? null)) {
-            foreach ($o['items'] as $b) {
-                if (is_string($b) && trim($b) !== '') $titles[] = trim($b);
-                elseif (is_array($b) && !empty($b['title'])) $titles[] = trim((string)$b['title']);
-            }
-        }
-
-        $tc = trim((string)($o['tracking_code'] ?? ''));
-        $snap = ($tc !== '' && isset($snapByTrack[$tc])) ? $snapByTrack[$tc] : null;
-
-        $o_postage = (int)($o['postage_fee'] ?? ($snap['postage_fee'] ?? 0));
-        $o_sell = (int)($o['sell_total'] ?? 0);
-        if ($o_sell <= 0 && !empty($o['grand_total'])) {
-            $o_sell = max(0, (int)$o['grand_total'] - $o_postage);
-        }
-        if ($o_sell <= 0 && $snap) {
-            $o_sell = (int)$snap['sell_total'];
-        }
-        if ($o_sell <= 0 && $titles && function_exists('bookstore_selected_sell_total')) {
-            $o_sell = (int)bookstore_selected_sell_total($titles);
-        }
-
-        $o_buy = 0;
-        if ($snap && (int)$snap['buy_total'] > 0) {
-            $o_buy = (int)$snap['buy_total'];
-            $locked_count++;
-        } elseif ($titles && function_exists('bookstore_selected_buy_total')) {
-            $o_buy = (int)bookstore_selected_buy_total($titles);
-        } elseif ($o_sell > 0) {
-            $o_buy = (int)round($o_sell / 1.35);
-        }
-
-        $orders_count++;
-        $books_count += max(1, count($titles));
-        $sell_total += $o_sell;
-        $buy_total += $o_buy;
-        $postage_total += $o_postage;
-    }
-
-    $profit_total = $sell_total - $buy_total;
+    $sum = bs_profit_summary($pdo, $from_date, $to_date);
+    $sell_total = (int)$sum['sales_total'];
+    $buy_total = (int)$sum['buy_total'];
+    $profit_total = (int)$sum['net_profit'];
     $margin_pct = $sell_total > 0 ? round(($profit_total / $sell_total) * 100, 1) : 0.0;
 
     $fmt_jalali = static function (string $ymd): string {
-        if ($ymd === '') return 'تا امروز';
+        if ($ymd === '') return 'همه تاریخ‌ها';
         $ts = strtotime($ymd);
         if (!$ts) return $ymd;
         [$jy, $jm, $jd] = jalali_from_gregorian((int)date('Y', $ts), (int)date('m', $ts), (int)date('d', $ts));
@@ -181,20 +93,183 @@ if ($action === 'bookstore_profit') {
 
     echo json_encode([
         'ok' => true,
-        'term_title' => (string)($matched['title'] ?? 'ترم جاری'),
+        'term_title' => $term_id === 'all' ? 'کل دوره‌ها' : (string)($matched['title'] ?? 'ترم جاری'),
         'date_from' => $from_date,
         'date_to' => $to_date,
         'date_from_jalali' => $fmt_jalali($from_date),
         'date_to_jalali' => $to_date !== '' ? $fmt_jalali($to_date) : 'تا امروز',
-        'orders_count' => $orders_count,
-        'books_count' => $books_count,
+        'orders_count' => (int)$sum['order_count'],
+        'books_count' => (int)$sum['books_count'],
         'sell_total' => $sell_total,
         'buy_total' => $buy_total,
         'profit_total' => $profit_total,
         'margin_pct' => $margin_pct,
-        'postage_total' => $postage_total,
-        'locked_count' => $locked_count,
+        'postage_total' => (int)$sum['postage_total'],
+        'locked_count' => (int)$sum['order_count'],
+        'pending_pickup' => (int)$sum['pending_pickup'],
+        'warehouse_copies' => (int)$sum['warehouse_copies'],
+        'warehouse_buy_value' => (int)$sum['warehouse_buy_value'],
+        'warehouse_sell_value' => (int)$sum['warehouse_sell_value'],
     ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($action === 'bookstore_admin') {
+    require_once __DIR__ . '/includes/bookstore-internal.php';
+    bs_ensure_schema($pdo);
+
+    $sub = trim((string)($input['sub'] ?? 'dashboard'));
+    $actor = trim((string)($input['actor'] ?? 'حسابداری'));
+
+    if ($sub === 'dashboard') {
+        $books = $pdo->query('SELECT id, title, category, buy_price, sell_price, stock, is_active, updated_at FROM bs_books ORDER BY stock DESC, title ASC')->fetchAll(PDO::FETCH_ASSOC);
+        $rawOrders = $pdo->query('SELECT * FROM bs_orders ORDER BY id DESC LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
+        $orders = [];
+        foreach ($rawOrders as $r) {
+            $items = json_decode((string)$r['items_json'], true);
+            if (!is_array($items)) $items = [];
+            $r['id'] = (int)$r['id'];
+            $r['sell_total'] = (int)$r['sell_total'];
+            $r['buy_total'] = (int)$r['buy_total'];
+            $r['postage_fee'] = (int)$r['postage_fee'];
+            $r['grand_total'] = (int)$r['grand_total'];
+            $r['items'] = $items;
+            $r['status_label'] = bs_order_status_label((string)$r['status']);
+            unset($r['items_json']);
+            $orders[] = $r;
+        }
+        $restock = bs_restock_summary($pdo);
+        $summary = bs_profit_summary($pdo);
+        echo json_encode([
+            'ok' => true,
+            'books' => $books,
+            'orders' => $orders,
+            'restock' => $restock,
+            'summary' => $summary,
+            'mm_channel_id' => bs_get_setting($pdo, 'mm_bookstore_channel_id', ''),
+            'last_digest_date' => bs_get_setting($pdo, 'last_digest_date', ''),
+            'last_supplier_order_at' => bs_get_setting($pdo, 'last_supplier_order_at', ''),
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'verify_code') {
+        $res = bs_verify_and_deliver($pdo, (string)($input['pickup_code'] ?? ''), $actor, 0);
+        if (empty($res['ok'])) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'deliver_manual') {
+        $res = bs_verify_and_deliver($pdo, '', $actor, (int)($input['order_id'] ?? 0));
+        if (empty($res['ok'])) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'return_order') {
+        $res = bs_return_order($pdo, (int)($input['order_id'] ?? 0), $actor);
+        if (empty($res['ok'])) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'walkin_order') {
+        $res = bs_create_order($pdo, [
+            'source' => 'walkin',
+            'student_name' => trim((string)($input['student_name'] ?? 'فروش حضوری')),
+            'student_code' => trim((string)($input['student_code'] ?? '')),
+            'student_phone' => trim((string)($input['student_phone'] ?? '')),
+            'package_code' => trim((string)($input['package_code'] ?? 'فروش حضوری')),
+            'books' => is_array($input['books'] ?? null) ? $input['books'] : [],
+            'delivery_type' => 'pickup',
+            'delivered_now' => !empty($input['delivered_now']),
+            'note' => trim((string)($input['note'] ?? '')),
+            'actor' => $actor,
+        ]);
+        if (empty($res['ok'])) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'adjust_stock') {
+        $bookId = (int)($input['book_id'] ?? 0);
+        $delta = isset($input['delta']) ? (int)$input['delta'] : null;
+        $exact = isset($input['stock']) ? (int)$input['stock'] : null;
+        $reason = trim((string)($input['reason'] ?? 'ویرایش دستی انبار'));
+        if ($bookId <= 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'شناسه کتاب نامعتبر است.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $st = $pdo->prepare('SELECT id, title, stock FROM bs_books WHERE id = ? LIMIT 1');
+        $st->execute([$bookId]);
+        $book = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$book) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'کتاب یافت نشد.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $oldStock = (int)$book['stock'];
+        $newStock = ($exact !== null) ? max(0, $exact) : max(0, $oldStock + (int)$delta);
+        $realDelta = $newStock - $oldStock;
+        $pdo->prepare('UPDATE bs_books SET stock = ? WHERE id = ?')->execute([$newStock, $bookId]);
+        if ($realDelta !== 0) {
+            $pdo->prepare('INSERT INTO bs_stock_logs (book_id, book_title, delta, stock_after, reason, actor) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$bookId, (string)$book['title'], $realDelta, $newStock, $reason, $actor]);
+        }
+        echo json_encode(['ok' => true, 'book_id' => $bookId, 'stock' => $newStock], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'save_book') {
+        $bookId = (int)($input['id'] ?? 0);
+        $title = trim((string)($input['title'] ?? ''));
+        $buy = max(0, (int)($input['buy_price'] ?? 0));
+        $sell = max(0, (int)($input['sell_price'] ?? 0));
+        $stock = max(0, (int)($input['stock'] ?? 0));
+        $category = trim((string)($input['category'] ?? 'course'));
+        $isActive = isset($input['is_active']) ? ((int)$input['is_active'] ? 1 : 0) : 1;
+        if ($title === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'عنوان کتاب الزامی است.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($bookId > 0) {
+            $pdo->prepare('UPDATE bs_books SET title = ?, category = ?, buy_price = ?, sell_price = ?, stock = ?, is_active = ? WHERE id = ?')
+                ->execute([$title, $category, $buy, $sell, $stock, $isActive, $bookId]);
+        } else {
+            $pdo->prepare('INSERT INTO bs_books (title, category, buy_price, sell_price, stock, is_active) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE buy_price = VALUES(buy_price), sell_price = VALUES(sell_price), stock = VALUES(stock), is_active = VALUES(is_active)')
+                ->execute([$title, $category, $buy, $sell, $stock, $isActive]);
+            $bookId = (int)$pdo->lastInsertId();
+        }
+        echo json_encode(['ok' => true, 'id' => $bookId], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'mark_ordered') {
+        echo json_encode(bs_mark_supplier_ordered($pdo, $actor), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'mark_arrived') {
+        echo json_encode(bs_mark_supplier_arrived($pdo, $actor), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'send_digest_now') {
+        echo json_encode(bs_send_daily_digest($pdo, true), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'setup_mattermost') {
+        $cid = bs_ensure_mattermost_channel($pdo);
+        echo json_encode(['ok' => $cid !== '', 'channel_id' => $cid], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'unknown_sub_action'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 

@@ -3,6 +3,7 @@ $title = 'Book Store';
 $current_page = 'bookstore.php';
 require_once 'layout.php';
 require_once '../../includes/bookstore.php';
+require_once '../../includes/bookstore-internal.php';
 require_once '../../includes/zibal.php';
 
 // Self-healing auto-inquiry for any unfinished Zibal bookstore session
@@ -15,16 +16,16 @@ try {
     // non-fatal
 }
 
-$catalog = bookstore_priced_catalog();
+$catalog = bs_student_priced_catalog($pdo);
 $postage_fee = bookstore_postage_fee(); // 200,000 Tomans
-$orders = bookstore_student_orders((string)$username);
+$orders = bs_student_orders($pdo, (string)$username, (int)$user_id);
 
 function student_bookstore_badge_class(string $status): string
 {
-    if ($status === 'awaiting_receipt') {
+    if ($status === 'awaiting_stock' || $status === 'ordered_supplier' || $status === 'awaiting_receipt') {
         return 'is-wait';
     }
-    if ($status === 'cancelled') {
+    if ($status === 'returned' || $status === 'cancelled') {
         return 'is-off';
     }
     return 'is-ok';
@@ -33,22 +34,33 @@ function student_bookstore_badge_class(string $status): string
 function student_bookstore_render_order(array $order): void
 {
     $status = (string)($order['status'] ?? '');
+    $statusLabel = (string)($order['status_label'] ?? bs_order_status_label($status));
     $tracking = (string)($order['tracking_code'] ?? '');
+    $pickupCode = (string)($order['pickup_code'] ?? '');
     $items = is_array($order['items'] ?? null) ? $order['items'] : [];
+    $isActivePickup = !in_array($status, ['delivered', 'returned'], true) && $pickupCode !== '';
     ?>
     <article class="bookstore-order" id="order-<?= htmlspecialchars($tracking, ENT_QUOTES, 'UTF-8') ?>">
         <div class="bookstore-order-head">
             <h3><?= htmlspecialchars((string)($order['title'] ?? 'سفارش کتاب'), ENT_QUOTES, 'UTF-8') ?></h3>
-            <span class="bookstore-badge <?= student_bookstore_badge_class($status) ?>"><?= htmlspecialchars(bookstore_student_status_label($status), ENT_QUOTES, 'UTF-8') ?></span>
+            <span class="bookstore-badge <?= student_bookstore_badge_class($status) ?>"><?= htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8') ?></span>
         </div>
+        <?php if ($pickupCode !== ''): ?>
+            <div class="bs-pickup-box <?= $isActivePickup ? 'is-active' : 'is-used' ?>">
+                <div class="bs-pickup-label"><?= $isActivePickup ? 'کد ۵ رقمی تحویل کتاب (ارائه به پذیرش):' : 'کد تحویل ۵ رقمی:' ?></div>
+                <bdi class="bs-pickup-code" dir="ltr"><?= htmlspecialchars($pickupCode, ENT_QUOTES, 'UTF-8') ?></bdi>
+            </div>
+        <?php endif; ?>
         <p class="bookstore-meta">
-            کد سفارش: <span><?= htmlspecialchars($tracking !== '' ? $tracking : '—', ENT_QUOTES, 'UTF-8') ?></span><br>
+            کد سفارش: <bdi dir="ltr"><?= htmlspecialchars($tracking !== '' ? $tracking : '—', ENT_QUOTES, 'UTF-8') ?></bdi><br>
             تحویل: <?= htmlspecialchars((string)($order['delivery_label'] ?? ''), ENT_QUOTES, 'UTF-8') ?><br>
-            کتاب‌ها: <span><?= htmlspecialchars((string)($order['sell_total_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span><br>
-            هزینه پست: <span><?= htmlspecialchars((string)($order['postage_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span><br>
-            جمع پرداختی: <span><?= htmlspecialchars((string)($order['grand_total_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
-            <?php if (!empty($order['created_at'])): ?>
-                <br><?= htmlspecialchars((string)$order['created_at'], ENT_QUOTES, 'UTF-8') ?>
+            کتاب‌ها: <span class="bs-num"><?= htmlspecialchars((string)($order['sell_total_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span><br>
+            هزینه پست: <span class="bs-num"><?= htmlspecialchars((string)($order['postage_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span><br>
+            جمع پرداختی: <span class="bs-num"><?= htmlspecialchars((string)($order['grand_total_label'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
+            <?php if (!empty($order['delivered_at'])): ?>
+                <br>زمان تحویل: <bdi dir="ltr"><?= htmlspecialchars((string)$order['delivered_at'], ENT_QUOTES, 'UTF-8') ?></bdi>
+            <?php elseif (!empty($order['created_at'])): ?>
+                <br><bdi dir="ltr"><?= htmlspecialchars((string)$order['created_at'], ENT_QUOTES, 'UTF-8') ?></bdi>
             <?php endif; ?>
         </p>
         <?php if ($items): ?>
@@ -62,7 +74,37 @@ function student_bookstore_render_order(array $order): void
     <?php
 }
 ?>
-<link href="../../assets/css/student/student-bookstore.css?v=bs3" rel="stylesheet">
+<link href="../../assets/css/student/student-bookstore.css?v=bs4" rel="stylesheet">
+<style>
+.bs-num { font-variant-numeric: tabular-nums; }
+.bs-pickup-box {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    margin: 10px 0 12px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(16, 185, 129, 0.14); border: 1px dashed rgba(52, 211, 153, 0.55);
+}
+.bs-pickup-box.is-used {
+    background: rgba(148, 163, 184, 0.1); border-color: rgba(148, 163, 184, 0.3); opacity: 0.8;
+}
+.bs-pickup-label { font-size: 0.82rem; color: #e2e8f0; }
+.bs-pickup-code {
+    font-size: 1.25rem; font-weight: 800; letter-spacing: 0.22em; color: #34d399;
+    font-variant-numeric: tabular-nums; padding: 2px 10px; border-radius: 8px;
+    background: rgba(0, 0, 0, 0.28);
+}
+.bs-pickup-box.is-used .bs-pickup-code { color: #cbd5e1; }
+.bs-avail-pill {
+    font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+}
+.bs-avail-pill.is-now {
+    background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.32);
+}
+.bs-avail-pill.is-48h {
+    background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.32);
+}
+.bookstore-book-main {
+    display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; align-items: flex-start;
+}
+</style>
 
 <div class="bookstore-page">
     <section class="bookstore-pay">
@@ -198,7 +240,7 @@ function student_bookstore_render_order(array $order): void
 
     function currentBooks() {
         var code = (select && select.value) || '';
-        return (catalog[code] && catalog[code].books) ? catalog[code].books : [];
+        return (catalog[code] && (catalog[code].items || catalog[code].books)) ? (catalog[code].items || catalog[code].books) : [];
     }
 
     function setDelivery(next) {
@@ -319,14 +361,23 @@ function student_bookstore_render_order(array $order): void
             input.name = 'bookstore-book';
             input.value = title;
             input.checked = true;
+            var mainWrap = document.createElement('span');
+            mainWrap.className = 'bookstore-book-main';
             var titleEl = document.createElement('span');
             titleEl.className = 'bookstore-book-title';
             titleEl.dir = 'ltr';
             titleEl.textContent = title;
+            mainWrap.appendChild(titleEl);
+            if (book && book.availability_label) {
+                var availEl = document.createElement('span');
+                availEl.className = 'bs-avail-pill ' + (book.in_stock ? 'is-now' : 'is-48h');
+                availEl.textContent = book.availability_label;
+                mainWrap.appendChild(availEl);
+            }
             var priceEl = document.createElement('span');
-            priceEl.className = 'bookstore-book-price';
+            priceEl.className = 'bookstore-book-price bs-num';
             priceEl.textContent = (book && book.sell_label) ? book.sell_label : formatToman(book && book.sell_price);
-            label.appendChild(titleEl);
+            label.appendChild(mainWrap);
             label.appendChild(priceEl);
             label.appendChild(input);
             bookList.appendChild(label);

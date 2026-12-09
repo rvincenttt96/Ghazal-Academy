@@ -936,6 +936,49 @@ try {
         exit;
     }
 
+    if ($action === 'bs_admin') {
+        $in = ($_SERVER['REQUEST_METHOD'] === 'POST') ? ga_json_input() : [];
+        if (!is_array($in)) $in = [];
+        $in['action'] = 'bookstore_admin';
+        if (empty($in['sub'])) {
+            $in['sub'] = trim((string)($_GET['sub'] ?? 'dashboard'));
+        }
+        $in['actor'] = (string)($user['username'] ?? 'حسابداری');
+
+        $ch = curl_init('https://panel.ghazalify.com/api-paylink.php');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode($in, JSON_UNESCAPED_UNICODE),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_RESOLVE => ['panel.ghazalify.com:443:195.28.169.44'],
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Accept: application/json',
+                'X-Ghazal-Paylink: ' . ga_paylink_secret(),
+            ],
+        ]);
+        $raw = curl_exec($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $cerr = curl_error($ch);
+        curl_close($ch);
+
+        if ($raw === false || $cerr !== '') {
+            throw new RuntimeException('خطا در ارتباط با انبار کتاب‌فروشی: ' . $cerr);
+        }
+        $dec = json_decode((string)$raw, true);
+        if (!is_array($dec)) {
+            throw new RuntimeException('پاسخ نامعتبر از سرویس کتاب‌فروشی (HTTP ' . $http . ')');
+        }
+        if ($http >= 400) {
+            http_response_code($http);
+        }
+        echo json_encode($dec, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'unknown_action'], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {

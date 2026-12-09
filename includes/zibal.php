@@ -534,8 +534,8 @@ function zibal_bookstore_ensure_schema(PDO $panel_pdo): void
 function zibal_reconcile_student_bookstore_orders(PDO $panel_pdo, int $user_id, array $student): void
 {
     zibal_bookstore_ensure_schema($panel_pdo);
-    if (!function_exists('bookstore_submit_package')) {
-        require_once __DIR__ . '/bookstore.php';
+    if (!function_exists('bs_create_order')) {
+        require_once __DIR__ . '/bookstore-internal.php';
     }
     $st = $panel_pdo->prepare("
         SELECT id, track_id, amount_rial, created_at
@@ -582,11 +582,23 @@ function zibal_reconcile_student_bookstore_orders(PDO $panel_pdo, int $user_id, 
                     if (!empty($ver['ok']) && ($vr === 100 || $vr === 201) && $vs === 1 && zibal_amount_matches($va, (int)$tx['amount_rial'])) {
                         $books = json_decode((string)$tx['books_json'], true);
                         if (!is_array($books)) $books = [];
-                        $sub = bookstore_submit_package($student, (string)$tx['package_code'], $books, [
+                        $sub = bs_create_order($panel_pdo, [
+                            'source' => 'online',
+                            'user_id' => $user_id,
+                            'student_code' => (string)($student['username'] ?? $tx['student_code']),
+                            'student_name' => (string)($student['full_name'] ?? ''),
+                            'student_phone' => (string)($student['phone'] ?? ''),
+                            'package_code' => (string)$tx['package_code'],
+                            'books' => $books,
                             'delivery_type' => (string)$tx['delivery_type'],
                             'address' => (string)($tx['address'] ?? ''),
                             'postal_code' => (string)($tx['postal_code'] ?? ''),
-                            'status' => 'approved',
+                            'sell_total' => (int)$tx['sell_total'],
+                            'buy_total' => (int)($tx['buy_total'] ?? 0),
+                            'postage_fee' => (int)$tx['postage_fee'],
+                            'zibal_track_id' => $track_id,
+                            'zibal_ref_number' => (string)($ver['refNumber'] ?? ''),
+                            'actor' => 'زیبال آنلاین (تطبیق خودکار)',
                         ]);
                         $panel_pdo->prepare("
                             UPDATE zibal_bookstore_orders

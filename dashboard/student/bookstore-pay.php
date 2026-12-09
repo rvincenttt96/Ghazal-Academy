@@ -10,6 +10,7 @@
 require_once '../../includes/auth.php';
 require_once '../../includes/db.php';
 require_once '../../includes/bookstore.php';
+require_once '../../includes/bookstore-internal.php';
 require_once '../../includes/zibal.php';
 
 require_role('student');
@@ -44,18 +45,28 @@ $delivery_type = trim((string)($input['delivery_type'] ?? 'pickup'));
 $address = trim((string)($input['address'] ?? ''));
 $postal_code = trim((string)($input['postal_code'] ?? ''));
 
-$catalog = bookstore_catalog();
+$catalog = bs_student_priced_catalog($pdo);
 if ($package_code === '' || !array_key_exists($package_code, $catalog)) {
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'لطفاً یک سطح / پکیج معتبر انتخاب کنید.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-$available = $catalog[$package_code];
+$pkgItems = is_array($catalog[$package_code]['items'] ?? null) ? $catalog[$package_code]['items'] : [];
+$itemsByTitle = [];
+$available = [];
+foreach ($pkgItems as $it) {
+    $t = trim((string)($it['title'] ?? ''));
+    if ($t !== '') {
+        $available[] = $t;
+        $itemsByTitle[$t] = $it;
+    }
+}
+
 $selected = [];
 foreach ($books_raw as $title) {
     $title = trim((string)$title);
-    if ($title !== '' && (in_array($title, $available, true) || $available === [])) {
+    if ($title !== '' && isset($itemsByTitle[$title])) {
         if (!in_array($title, $selected, true)) {
             $selected[] = $title;
         }
@@ -72,13 +83,17 @@ if (empty($deliveryCheck['ok'])) {
     exit;
 }
 
-$sell_total = (int)bookstore_selected_sell_total($selected);
+$sell_total = 0;
+$buy_total = 0;
+foreach ($selected as $t) {
+    $sell_total += (int)($itemsByTitle[$t]['sell_price'] ?? 0);
+    $buy_total += (int)($itemsByTitle[$t]['buy_price'] ?? 0);
+}
 if ($sell_total <= 0) {
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'قیمت کتاب‌های انتخاب‌شده هنوز در سیستم ثبت نشده است. لطفاً با دفتر تماس بگیرید.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
-$buy_total = (int)bookstore_selected_buy_total($selected);
 
 $postage_fee = ($deliveryCheck['type'] === 'post') ? bookstore_postage_fee() : 0;
 $grand_total = $sell_total + $postage_fee;
