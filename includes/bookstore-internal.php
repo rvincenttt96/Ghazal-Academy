@@ -6,6 +6,9 @@
  */
 
 require_once __DIR__ . '/bookstore-prices.php';
+if (!function_exists('bookstore_format_toman') && is_file(__DIR__ . '/bookstore.php')) {
+    require_once __DIR__ . '/bookstore.php';
+}
 
 function bs_hmac_secret(): string
 {
@@ -210,8 +213,8 @@ function bs_seed_initial_books(PDO $pdo): void
                 $buy = (int)$injaMap[$title];
             }
             $sell = 0;
-            if (function_exists('bookstore_sell_price')) {
-                $sp = bookstore_sell_price($title, $buy);
+            if (function_exists('bookstore_formula_sell_price')) {
+                $sp = bookstore_formula_sell_price($title, $buy);
                 if ($sp !== null && $sp > 0) {
                     $sell = (int)$sp;
                 }
@@ -275,8 +278,8 @@ function bs_student_priced_catalog(PDO $pdo): array
             $sell = $row ? (int)$row['sell_price'] : 0;
             $buy = $row ? (int)$row['buy_price'] : 0;
             $stock = $row ? (int)$row['stock'] : 0;
-            if ($sell <= 0 && function_exists('bookstore_sell_price')) {
-                $sp = bookstore_sell_price($title, $buy);
+            if ($sell <= 0 && function_exists('bookstore_formula_sell_price')) {
+                $sp = bookstore_formula_sell_price($title, $buy);
                 if ($sp !== null) $sell = (int)$sp;
             }
             $inStock = $stock > 0;
@@ -803,20 +806,38 @@ function bs_mm_api(string $url, string $token, string $method, string $path, ?ar
     return ['ok' => ($http >= 200 && $http < 300), 'http' => $http, 'json' => is_array($dec) ? $dec : null, 'error' => $err];
 }
 
-function bs_ensure_mattermost_channel(PDO $pdo): string
+function bs_ensure_mattermost_channel(PDO $pdo, ?array &$debug = null): string
 {
     $cfg = bs_mm_config($pdo);
     if ($cfg['channel_id'] !== '') {
         return $cfg['channel_id'];
     }
     if ($cfg['token'] === '') {
+        if ($debug !== null) $debug['err'] = 'empty_token';
         return '';
     }
-    // Discover team_id from existing teams
-    $teams = bs_mm_api($cfg['url'], $cfg['token'], 'GET', '/api/v4/teams');
+    // Discover team_id via /users/me/teams first, then /teams, then known channel
     $teamId = '';
-    if (!empty($teams['ok']) && is_array($teams['json']) && !empty($teams['json'][0]['id'])) {
-        $teamId = (string)$teams['json'][0]['id'];
+    $meTeams = bs_mm_api($cfg['url'], $cfg['token'], 'GET', '/api/v4/users/me/teams');
+    if (!empty($meTeams['ok']) && is_array($meTeams['json']) && !empty($meTeams['json'][0]['id'])) {
+        $teamId = (string)$meTeams['json'][0]['id'];
+    }
+    if ($teamId === '') {
+        $teams = bs_mm_api($cfg['url'], $cfg['token'], 'GET', '/api/v4/teams');
+        if (!empty($teams['ok']) && is_array($teams['json']) && !empty($teams['json'][0]['id'])) {
+            $teamId = (string)$teams['json'][0]['id'];
+        }
+    }
+    if ($teamId === '') {
+        $refCh = bs_mm_api($cfg['url'], $cfg['token'], 'GET', '/api/v4/channels/j89n6oqnm78bbew4sgmyeg6nyo');
+        if (!empty($refCh['ok']) && !empty($refCh['json']['team_id'])) {
+            $teamId = (string)$refCh['json']['team_id'];
+        }
+        if ($debug !== null) $debug['ref_ch_http'] = $refCh['http'] ?? 0;
+    }
+    if ($debug !== null) {
+        $debug['me_teams_http'] = $meTeams['http'] ?? 0;
+        $debug['team_id'] = $teamId;
     }
     if ($teamId === '') {
         return '';
@@ -828,7 +849,7 @@ function bs_ensure_mattermost_channel(PDO $pdo): string
         bs_set_setting($pdo, 'mm_bookstore_channel_id', $cid);
         return $cid;
     }
-    // Create `bookstore` channel (private 'P' or open 'O' — open 'O' so admins can see immediately, or add key members)
+    // Create `bookstore` channel (open 'O' so admins/staff can join & see immediately)
     $cr = bs_mm_api($cfg['url'], $cfg['token'], 'POST', '/api/v4/channels', [
         'team_id' => $teamId,
         'name' => 'bookstore',
@@ -836,6 +857,10 @@ function bs_ensure_mattermost_channel(PDO $pdo): string
         'purpose' => 'اعلان لحظه‌ای سفارش‌های کتاب و گزارش تجمیعی شبانه ساعت ۲۰:۰۰',
         'type' => 'O',
     ]);
+    if ($debug !== null) {
+        $debug['create_http'] = $cr['http'] ?? 0;
+        $debug['create_err'] = $cr['json']['message'] ?? ($cr['error'] ?? '');
+    }
     if (!empty($cr['ok']) && !empty($cr['json']['id'])) {
         $cid = (string)$cr['json']['id'];
         bs_set_setting($pdo, 'mm_bookstore_channel_id', $cid);

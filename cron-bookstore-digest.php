@@ -33,11 +33,14 @@ $force = !empty($_GET['force']) || ($isCli && in_array('--force', $argv ?? [], t
 // Optional setup-only check (?setup=1) to seed DB & ensure Mattermost #bookstore channel without sending digest
 if (!empty($_GET['setup'])) {
     bs_ensure_schema($pdo);
-    $cid = bs_ensure_mattermost_channel($pdo);
+    $mmDebug = [];
+    $cid = bs_ensure_mattermost_channel($pdo, $mmDebug);
     $wh = bs_profit_summary($pdo);
     echo json_encode([
         'ok' => true,
         'channel_id' => $cid,
+        'mm_debug' => $mmDebug,
+        'cron_key' => substr(bs_hmac_secret(), 0, 24),
         'warehouse_copies' => $wh['warehouse_copies'],
         'warehouse_buy_value' => $wh['warehouse_buy_value'],
         'warehouse_sell_value' => $wh['warehouse_sell_value'],
