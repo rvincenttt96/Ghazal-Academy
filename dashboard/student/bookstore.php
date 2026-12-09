@@ -20,6 +20,17 @@ $catalog = bs_student_priced_catalog($pdo);
 $postage_fee = bookstore_postage_fee(); // 200,000 Tomans
 $orders = bs_student_orders($pdo, (string)$username, (int)$user_id);
 
+$suggested_pkg = '';
+$requested_pkg = trim((string)($_GET['pkg'] ?? ''));
+if ($requested_pkg !== '' && isset($catalog[$requested_pkg])) {
+    $suggested_pkg = $requested_pkg;
+} else {
+    $sug = bs_student_next_book_suggestion($pdo, (int)$user_id, (string)$username);
+    if ($sug && !empty($sug['next_package']) && isset($catalog[$sug['next_package']])) {
+        $suggested_pkg = (string)$sug['next_package'];
+    }
+}
+
 function student_bookstore_badge_class(string $status): string
 {
     if ($status === 'awaiting_stock' || $status === 'ordered_supplier' || $status === 'awaiting_receipt') {
@@ -127,10 +138,15 @@ function student_bookstore_render_order(array $order): void
                 <span class="bookstore-step" data-step="3">۳. تحویل و پرداخت</span>
             </div>
             <label for="bookstorePackageSelect">سطح کلاس</label>
+            <?php if ($suggested_pkg !== ''): ?>
+                <div style="margin:0 0 8px;padding:7px 12px;border-radius:10px;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.38);color:#6ee7b7;font-size:0.8rem;font-weight:700;">
+                    پیشنهاد خودکار بر اساس سطح ترم بعد شما: <bdi dir="ltr"><?= htmlspecialchars($suggested_pkg, ENT_QUOTES, 'UTF-8') ?></bdi>
+                </div>
+            <?php endif; ?>
             <select id="bookstorePackageSelect">
                 <option value="">انتخاب کنید</option>
                 <?php foreach ($catalog as $package_code => $package_meta): ?>
-                    <option value="<?= htmlspecialchars($package_code, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($package_meta['title'], ENT_QUOTES, 'UTF-8') ?></option>
+                    <option value="<?= htmlspecialchars($package_code, ENT_QUOTES, 'UTF-8') ?>"<?= ($suggested_pkg === $package_code) ? ' selected' : '' ?>><?= htmlspecialchars($package_meta['title'], ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
             </select>
             <div class="bookstore-mode" id="bookstoreMode" hidden>

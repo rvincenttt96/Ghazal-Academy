@@ -179,6 +179,68 @@ if ($action === 'bookstore_admin') {
         exit;
     }
 
+    if ($sub === 'next_term_forecast') {
+        echo json_encode(['ok' => true, 'forecast' => bs_next_term_forecast($pdo)], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($sub === 'send_book_sms') {
+        $recipients = is_array($input['recipients'] ?? null) ? $input['recipients'] : [];
+        if (!$recipients) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'حداقل یک دانش‌آموز را انتخاب کنید.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if (!function_exists('sms_send_once') && is_file(__DIR__ . '/includes/sms.php')) {
+            require_once __DIR__ . '/includes/sms.php';
+        }
+        if (!function_exists('sms_send_once')) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'error' => 'سرویس پیامک فعال نیست.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if (function_exists('sms_ensure_schema')) {
+            try { sms_ensure_schema($pdo); } catch (Throwable $e) {}
+        }
+        $smsLog = json_decode(bs_get_setting($pdo, 'book_sms_log', '{}'), true);
+        if (!is_array($smsLog)) $smsLog = [];
+
+        $sent = 0;
+        $failed = 0;
+        $results = [];
+        foreach (array_slice($recipients, 0, 120) as $rec) {
+            $uid = (int)($rec['user_id'] ?? 0);
+            $name = trim((string)($rec['full_name'] ?? 'دانش‌آموز'));
+            $pkg = trim((string)($rec['next_package'] ?? ''));
+            $rawPhone = trim((string)($rec['phone'] ?? ''));
+            $phone = function_exists('sms_normalize_phone') ? sms_normalize_phone($rawPhone) : preg_replace('/\D+/', '', $rawPhone);
+            if ($phone === '' || strlen($phone) < 10) {
+                $failed++;
+                $results[] = ['user_id' => $uid, 'ok' => false, 'error' => 'شماره موبایل نامعتبر'];
+                continue;
+            }
+            $text = "{$name} عزیز\nجهت آماده بودن کتاب‌های ترم جدید شما (سطح {$pkg}) در روز اول کلاس، لطفاً از طریق پنل آموزشی خود بخش Book Store اقدام به سفارش آنلاین نمایید:\npanel.ghazalify.com\nآموزشگاه زبان غزال";
+            $r = sms_send_once($phone, $text);
+            $ok = !empty($r['ok']);
+            if ($ok) {
+                $sent++;
+                if ($uid > 0 && $pkg !== '') {
+                    $smsLog[$uid . '|' . $pkg] = date('Y-m-d H:i');
+                }
+            } else {
+                $failed++;
+            }
+            try {
+                $pdo->prepare("INSERT INTO sms_manual_logs (sender_id, send_type, pattern_code, recipient_phone, recipient_name, recipient_role, message_text, variables_json, status, response_info, created_at) VALUES (0, 'simple', NULL, ?, ?, 'student', ?, '{}', ?, ?, ?)")
+                    ->execute([$phone, $name, $text, $ok ? 'sent' : 'failed', mb_substr((string)($r['response'] ?? ($r['error'] ?? '')), 0, 400, 'UTF-8'), date('Y-m-d H:i:s')]);
+            } catch (Throwable $e) {}
+            $results[] = ['user_id' => $uid, 'ok' => $ok];
+        }
+        bs_set_setting($pdo, 'book_sms_log', json_encode($smsLog, JSON_UNESCAPED_UNICODE));
+        echo json_encode(['ok' => true, 'sent' => $sent, 'failed' => $failed, 'results' => $results], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($sub === 'verify_code') {
         $res = bs_verify_and_deliver($pdo, (string)($input['pickup_code'] ?? ''), $actor, 0);
         if (empty($res['ok'])) http_response_code(400);

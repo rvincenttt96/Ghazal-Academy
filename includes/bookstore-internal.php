@@ -1349,3 +1349,272 @@ function bs_profit_summary(PDO $pdo, string $from_date = '', string $to_date = '
         'warehouse_sell_value' => (int)($wh['sell_val'] ?? 0),
     ];
 }
+
+
+/**
+ * Map a student's CURRENT class title/level to the NEXT term's book-change package code.
+ * Returns '' if the student's book does NOT change next term (e.g. E1 -> E2, LI3 -> LI4).
+ */
+function bs_level_next_package_map(): array
+{
+    return [
+        // Phonics -> Phonics 4 -> Phonics 6 -> P1
+        'PHONICS3' => 'Phonics 4',
+        'PHONICS5' => 'Phonics 6',
+        'PHONICS6' => 'P1',
+        // P track -> P5 -> Sprout 4
+        'P4' => 'P5',
+        // Sprout track (every 3 terms)
+        'SPROUT3' => 'Sprout 4',
+        'SPROUT6' => 'Sprout 7',
+        'SPROUT9' => 'Sprout 10',
+        // Let's Go / LI track (every 2 terms)
+        'LI2' => 'LI3',
+        'LI4' => 'LI5',
+        'LI6' => 'LI7',
+        'LI8' => 'LI9',
+        'LI10' => 'LI11',
+        'LI12' => 'LI13',
+        // Talk Time (every 3 terms)
+        'T3' => 'T4',
+        'T6' => 'T7',
+        // Wider World (4 terms per book: WT1-4, WT5-8, WT9-12, WT13-16)
+        'WT4' => 'Wider World T5',
+        'WT8' => 'Wider World T9',
+        'WT12' => 'Wider World T13',
+        // Connectivity (5 terms per book: CB1-5, CE1-5, CPI1-5, CI1-5, CUI1-5, CADV1-5)
+        'CB5' => 'Connectivity E1',
+        'CE5' => 'Connectivity PI1',
+        'CPI5' => 'Connectivity I1',
+        'CI5' => 'Connectivity UI1',
+        'CUI5' => 'Connectivity ADV1',
+        // Legacy Top Notch / Summit (4 or 5 terms per level -> next level)
+        'B4' => 'E1',
+        'B5' => 'E1',
+        'E4' => 'PI1',
+        'E5' => 'PI1',
+        'PI4' => 'I1',
+        'PI5' => 'I1',
+        'I4' => 'UI1',
+        'I5' => 'UI1',
+        'UI4' => 'ADV1',
+        'UI5' => 'ADV1',
+        'ADV4' => 'FCE 1',
+        'ADV5' => 'FCE 1',
+    ];
+}
+
+function bs_extract_current_level_key(string $classTitle): string
+{
+    $t = trim($classTitle);
+    if ($t === '') return '';
+    // Check explicit multi-letter prefixes first (longest first)
+    if (preg_match('/(?<![A-Za-z0-9])(Phonics|Sprout|CADV|CUI|CPI|WT|CB|CE|CI|LI|ADV|UI|PI|FCE|CAE|B|E|I|P|T)\s*[-_]?\s*(1[0-6]|[1-9])(?![0-9])/i', $t, $m)) {
+        return strtoupper($m[1]) . (int)$m[2];
+    }
+    return '';
+}
+
+function bs_next_package_for_class(string $classTitle, array $validPackages): string
+{
+    $key = bs_extract_current_level_key($classTitle);
+    if ($key === '') return '';
+    $map = bs_level_next_package_map();
+    $next = $map[$key] ?? '';
+    if ($next !== '' && isset($validPackages[$next])) {
+        return $next;
+    }
+    return '';
+}
+
+/**
+ * Forecast all students in active teaching classes who need a new book package for next term,
+ * cross-checked with recent bs_orders and current warehouse stock.
+ */
+function bs_next_term_forecast(PDO $pdo): array
+{
+    bs_ensure_schema($pdo);
+    if (!function_exists('term_sql_teaching') && is_file(__DIR__ . '/terms.php')) {
+        require_once __DIR__ . '/terms.php';
+    }
+    $packages = bs_get_packages($pdo);
+    $booksMap = bs_books_map($pdo);
+
+    $termCond = function_exists('term_sql_teaching') ? term_sql_teaching('t') : "t.status = 'active'";
+    $sql = "
+        SELECT c.id AS class_id, c.title AS class_title, t.title AS term_title,
+               u.id AS user_id, u.full_name, u.username AS student_code, u.phone
+        FROM classes c
+        JOIN terms t ON c.term_id = t.id
+        JOIN class_students cs ON cs.class_id = c.id
+        JOIN users u ON u.id = cs.user_id
+        WHERE c.is_deleted = 0 AND IFNULL(c.is_archived, 0) = 0 AND u.is_deleted = 0 AND {$termCond}
+        ORDER BY c.title ASC, u.full_name ASC
+    ";
+    $rows = [];
+    try {
+        $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $rows = [];
+    }
+
+    // Check recent orders (last 45 days, non-returned)
+    $orderedByUser = [];
+    $orderedByCode = [];
+    try {
+        $orows = $pdo->query("SELECT user_id, student_code, package_code FROM bs_orders WHERE status <> 'returned' AND created_at >= DATE_SUB(NOW(), INTERVAL 45 DAY)")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($orows as $or) {
+            $pkg = trim((string)($or['package_code'] ?? ''));
+            if (!empty($or['user_id'])) $orderedByUser[(int)$or['user_id']][$pkg] = true;
+            if (!empty($or['student_code'])) $orderedByCode[trim((string)$or['student_code'])][$pkg] = true;
+        }
+    } catch (Throwable $e) {}
+
+    // Track last reminder SMS sent per student
+    $smsLogRaw = bs_get_setting($pdo, 'book_sms_log', '{}');
+    $smsLog = json_decode($smsLogRaw, true);
+    if (!is_array($smsLog)) $smsLog = [];
+
+    $students = [];
+    $seenKey = [];
+    $pkgStats = [];
+
+    foreach ($rows as $r) {
+        $nextPkg = bs_next_package_for_class((string)$r['class_title'], $packages);
+        if ($nextPkg === '') continue;
+
+        $uid = (int)$r['user_id'];
+        $code = trim((string)($r['student_code'] ?? ''));
+        $dedup = $uid . '|' . $nextPkg;
+        if (isset($seenKey[$dedup])) continue;
+        $seenKey[$dedup] = true;
+
+        $already = !empty($orderedByUser[$uid][$nextPkg]) || ($code !== '' && !empty($orderedByCode[$code][$nextPkg]));
+        $smsKey = $uid . '|' . $nextPkg;
+        $lastSms = (string)($smsLog[$smsKey] ?? '');
+
+        $students[] = [
+            'user_id' => $uid,
+            'student_code' => $code,
+            'full_name' => (string)$r['full_name'],
+            'phone' => trim((string)($r['phone'] ?? '')),
+            'current_class' => (string)$r['class_title'],
+            'current_level' => bs_extract_current_level_key((string)$r['class_title']),
+            'next_package' => $nextPkg,
+            'already_ordered' => $already,
+            'last_sms_at' => $lastSms,
+        ];
+
+        if (!isset($pkgStats[$nextPkg])) {
+            $pkgStats[$nextPkg] = [
+                'package_code' => $nextPkg,
+                'needed_students' => 0,
+                'ordered_students' => 0,
+                'remaining_students' => 0,
+                'books' => [],
+            ];
+        }
+        $pkgStats[$nextPkg]['needed_students']++;
+        if ($already) {
+            $pkgStats[$nextPkg]['ordered_students']++;
+        } else {
+            $pkgStats[$nextPkg]['remaining_students']++;
+        }
+    }
+
+    // Aggregate per-book warehouse demand & deficit
+    $bookDemand = [];
+    foreach ($pkgStats as $pkgCode => &$ps) {
+        $titles = $packages[$pkgCode] ?? [];
+        foreach ($titles as $t) {
+            $stock = isset($booksMap[$t]) ? (int)$booksMap[$t]['stock'] : 0;
+            $ps['books'][] = [
+                'title' => $t,
+                'stock' => $stock,
+                'needed' => $ps['remaining_students'],
+                'deficit' => max(0, $ps['remaining_students'] - $stock),
+            ];
+            if (!isset($bookDemand[$t])) {
+                $bookDemand[$t] = [
+                    'title' => $t,
+                    'stock' => $stock,
+                    'buy_price' => isset($booksMap[$t]) ? (int)$booksMap[$t]['buy_price'] : 0,
+                    'needed_total' => 0,
+                ];
+            }
+            $bookDemand[$t]['needed_total'] += $ps['remaining_students'];
+        }
+    }
+    unset($ps);
+
+    $bookForecast = [];
+    $totalDeficit = 0;
+    foreach ($bookDemand as $bd) {
+        $def = max(0, $bd['needed_total'] - $bd['stock']);
+        $bd['deficit'] = $def;
+        $totalDeficit += $def;
+        $bookForecast[] = $bd;
+    }
+    usort($bookForecast, static function ($a, $b) {
+        if ($b['deficit'] !== $a['deficit']) return $b['deficit'] <=> $a['deficit'];
+        return $b['needed_total'] <=> $a['needed_total'];
+    });
+
+    $totalNeeded = count($students);
+    $totalOrdered = 0;
+    foreach ($students as $s) {
+        if ($s['already_ordered']) $totalOrdered++;
+    }
+
+    return [
+        'total_needed' => $totalNeeded,
+        'total_ordered' => $totalOrdered,
+        'total_remaining' => $totalNeeded - $totalOrdered,
+        'total_deficit_copies' => $totalDeficit,
+        'by_package' => array_values($pkgStats),
+        'book_forecast' => $bookForecast,
+        'students' => $students,
+    ];
+}
+
+/**
+ * Returns next-term book suggestion for a single logged-in student (or null if their book doesn't change or already ordered).
+ */
+function bs_student_next_book_suggestion(PDO $pdo, int $user_id, string $student_code = ''): ?array
+{
+    if ($user_id <= 0) return null;
+    try {
+        bs_ensure_schema($pdo);
+        if (!function_exists('term_sql_teaching') && is_file(__DIR__ . '/terms.php')) {
+            require_once __DIR__ . '/terms.php';
+        }
+        $packages = bs_get_packages($pdo);
+        $termCond = function_exists('term_sql_teaching') ? term_sql_teaching('t') : "t.status = 'active'";
+        $st = $pdo->prepare("
+            SELECT c.title
+            FROM classes c
+            JOIN class_students cs ON cs.class_id = c.id
+            JOIN terms t ON c.term_id = t.id
+            WHERE cs.user_id = ? AND c.is_deleted = 0 AND IFNULL(c.is_archived, 0) = 0 AND {$termCond}
+            ORDER BY c.id DESC
+        ");
+        $st->execute([$user_id]);
+        $titles = $st->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($titles as $ct) {
+            $nextPkg = bs_next_package_for_class((string)$ct, $packages);
+            if ($nextPkg === '') continue;
+            // Check if student already ordered this package in last 45 days
+            $chk = $pdo->prepare("SELECT id FROM bs_orders WHERE (user_id = ? OR (student_code <> '' AND student_code = ?)) AND package_code = ? AND status <> 'returned' AND created_at >= DATE_SUB(NOW(), INTERVAL 45 DAY) LIMIT 1");
+            $chk->execute([$user_id, trim($student_code), $nextPkg]);
+            if ($chk->fetchColumn()) {
+                continue;
+            }
+            return [
+                'current_class' => (string)$ct,
+                'next_package' => $nextPkg,
+                'books' => $packages[$nextPkg] ?? [],
+            ];
+        }
+    } catch (Throwable $e) {}
+    return null;
+}

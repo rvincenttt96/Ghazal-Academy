@@ -2,12 +2,17 @@
   var origFetch = window.fetch;
   var active = false;
   var root = null;
-  var activeTab = 'orders'; // 'orders' | 'restock' | 'inventory' | 'packages'
+  var activeTab = 'orders'; // 'orders' | 'restock' | 'packages' | 'inventory' | 'next_term'
   var orderFilter = 'all';
   var orderSearch = '';
   var invFilter = 'in_stock'; // 'in_stock' | 'all' | 'low' | 'zero'
   var invSearch = '';
   var pkgSearch = '';
+  var forecast = null;
+  var forecastLoading = false;
+  var forecastFilter = 'pending'; // 'pending' | 'all'
+  var forecastPkg = '';
+  var forecastSelected = {};
   var loading = false;
   var data = {
     books: [],
@@ -84,6 +89,9 @@
     st.id = 'gz-bs-style';
     st.textContent =
       'html.gz-bs-open #root main > :not(#gz-bs-root){display:none!important;}' +
+      'html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]){background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;color:#94a3b8!important;}' +
+      'html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]) > div,html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]) > span:first-child{background:rgba(255,255,255,0.04)!important;border-color:rgba(255,255,255,0.08)!important;color:#94a3b8!important;box-shadow:none!important;}' +
+      'html.gz-bs-open aside nav button[data-gz-bs-nav="1"]{background:linear-gradient(90deg,rgba(225,29,72,0.28),rgba(159,18,57,0.12))!important;border:1px solid rgba(244,63,94,0.52)!important;color:#fff!important;box-shadow:0 0 22px rgba(225,29,72,0.22)!important;font-weight:700!important;}' +
       '#gz-bs-root{width:100%;max-width:1340px;margin:0 auto;padding:22px 18px 60px;color:#f8fafc;direction:rtl;box-sizing:border-box;--ease-out:cubic-bezier(0.23,1,0.32,1);}' +
       '.gbs-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;margin-bottom:18px;}' +
       '.gbs-head h2{margin:0;font-size:1.38rem;font-weight:800;letter-spacing:-0.01em;}' +
@@ -658,6 +666,111 @@
     '</div>';
   }
 
+  function loadForecast() {
+    forecastLoading = true;
+    render();
+    bsApi('next_term_forecast', {}).then(function (res) {
+      forecast = res.forecast || { total_needed: 0, total_ordered: 0, total_remaining: 0, total_deficit_copies: 0, by_package: [], book_forecast: [], students: [] };
+      forecastSelected = {};
+      (forecast.students || []).forEach(function (s) {
+        if (!s.already_ordered && s.phone) {
+          forecastSelected[s.user_id + '|' + s.next_package] = true;
+        }
+      });
+      forecastLoading = false;
+      render();
+    }).catch(function (err) {
+      forecastLoading = false;
+      toast('خطا در محاسبه تدارکات ترم بعد: ' + err.message, 'err');
+      render();
+    });
+  }
+
+  function renderNextTermTab() {
+    if (forecastLoading && !forecast) {
+      return '<div class="gbs-card"><div class="gbs-empty">در حال تحلیل کلاس‌های ترم جاری و محاسبه نیاز کتاب ترم بعد...</div></div>';
+    }
+    var f = forecast || { total_needed: 0, total_ordered: 0, total_remaining: 0, total_deficit_copies: 0, by_package: [], book_forecast: [], students: [] };
+    var booksF = f.book_forecast || [];
+    var students = f.students || [];
+
+    var pkgOpts = '<option value="">همه سطوح ترم بعد (' + (f.by_package || []).length + ' سطح)</option>' +
+      (f.by_package || []).map(function (p) {
+        return '<option value="' + esc(p.package_code) + '"' + (forecastPkg === p.package_code ? ' selected' : '') + '>' + esc(p.package_code) + ' (' + p.remaining_students + ' نفر مانده)</option>';
+      }).join('');
+
+    var filteredStu = students.filter(function (s) {
+      if (forecastFilter === 'pending' && s.already_ordered) return false;
+      if (forecastPkg && s.next_package !== forecastPkg) return false;
+      return true;
+    });
+
+    var pickedCount = 0;
+    filteredStu.forEach(function (s) {
+      if (forecastSelected[s.user_id + '|' + s.next_package]) pickedCount++;
+    });
+
+    var bookTableHtml = !booksF.length
+      ? '<div class="gbs-empty" style="padding:18px;">کلاسی در ترم جاری که ترم بعد تغییر کتاب داشته باشد یافت نشد.</div>'
+      : '<div class="gbs-tbl-wrap"><table class="gbs-tbl"><thead><tr><th>عنوان کتاب</th><th>نیاز ترم بعد</th><th>موجودی فعلی انبار</th><th>کسری جهت پیش‌خرید</th><th>برآورد هزینه کسری</th></tr></thead><tbody>' +
+        booksF.map(function (b) {
+          var def = Number(b.deficit) || 0;
+          var est = def * (Number(b.buy_price) || 0);
+          return '<tr>' +
+            '<td><bdi dir="ltr"><strong>' + esc(b.title) + '</strong></bdi></td>' +
+            '<td>' + money(b.needed_total) + ' جلد</td>' +
+            '<td><span class="gbs-badge ' + (Number(b.stock) >= Number(b.needed_total) ? 'is-ready' : 'is-wait') + '">' + money(b.stock) + ' جلد</span></td>' +
+            '<td>' + (def > 0 ? ('<span class="gbs-badge is-ret">' + money(def) + ' جلد کسری</span>') : '<span class="gbs-badge is-ready">تامین است ✓</span>') + '</td>' +
+            '<td>' + (est > 0 ? (money(est) + ' ت') : '—') + '</td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div>';
+
+    var stuTableHtml = !filteredStu.length
+      ? '<div class="gbs-empty" style="padding:20px;">دانش‌آموزی در این فیلتر باقی نمانده است.</div>'
+      : '<div class="gbs-tbl-wrap"><table class="gbs-tbl"><thead><tr>' +
+        '<th style="width:36px;"><input type="checkbox" id="gbs-fc-all"' + (pickedCount > 0 && pickedCount === filteredStu.length ? ' checked' : '') + '></th>' +
+        '<th>دانش‌آموز</th><th>موبایل</th><th>کلاس فعلی</th><th>پکیج ترم بعد</th><th>وضعیت سفارش</th><th>آخرین پیامک</th>' +
+        '</tr></thead><tbody>' +
+        filteredStu.map(function (s) {
+          var key = s.user_id + '|' + s.next_package;
+          var chk = forecastSelected[key] ? ' checked' : '';
+          return '<tr>' +
+            '<td><input type="checkbox" class="gbs-fc-cb" data-fckey="' + esc(key) + '"' + chk + '></td>' +
+            '<td><strong>' + esc(s.full_name) + '</strong>' + (s.student_code ? '<div style="font-size:0.72rem;color:#94a3b8;"><bdi dir="ltr">' + esc(s.student_code) + '</bdi></div>' : '') + '</td>' +
+            '<td><bdi dir="ltr">' + esc(s.phone || '—') + '</bdi></td>' +
+            '<td><bdi dir="ltr">' + esc(s.current_class) + '</bdi></td>' +
+            '<td><span class="gbs-badge is-ordered"><bdi dir="ltr">' + esc(s.next_package) + '</bdi></span></td>' +
+            '<td>' + (s.already_ordered ? '<span class="gbs-badge is-ready">سفارش داده ✓</span>' : '<span class="gbs-badge is-wait">هنوز سفارش نداده</span>') + '</td>' +
+            '<td style="font-size:0.75rem;color:#94a3b8;"><bdi dir="ltr">' + esc(s.last_sms_at || '—') + '</bdi></td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div>';
+
+    var smsConfirmKey = 'send-book-sms';
+    return '<div class="gbs-card">' +
+      '<div class="gbs-toolbar">' +
+        '<div><h3 style="margin:0;font-size:1rem;font-weight:800;">پیش‌بینی نیاز و کسری انبار برای ترم بعد</h3>' +
+        '<p style="margin:4px 0 0;color:#94a3b8;font-size:0.79rem;">بر اساس کلاس‌های ترم جاری که ترم بعد وارد سطح کتاب‌دار می‌شوند — مجموعاً <strong>' + money(f.total_needed) + ' نفر</strong> (' + money(f.total_ordered) + ' سفارش داده‌اند، <strong style="color:#fde68a;">' + money(f.total_remaining) + ' نفر باقی‌مانده</strong>، کسری کل: <strong style="color:#fca5a5;">' + money(f.total_deficit_copies) + ' جلد</strong>)</p></div>' +
+        '<button type="button" class="gbs-btn" id="gbs-fc-refresh">' + (forecastLoading ? 'در حال محاسبه...' : 'بروزرسانی پیش‌بینی') + '</button>' +
+      '</div>' +
+      bookTableHtml +
+    '</div>' +
+    '<div class="gbs-card">' +
+      '<div class="gbs-toolbar">' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+          '<button type="button" class="gbs-chip' + (forecastFilter === 'pending' ? ' is-on' : '') + '" data-fcfilter="pending">فقط سفارش‌نداده‌ها (' + money(f.total_remaining) + ')</button>' +
+          '<button type="button" class="gbs-chip' + (forecastFilter === 'all' ? ' is-on' : '') + '" data-fcfilter="all">همه (' + money(f.total_needed) + ')</button>' +
+          '<select id="gbs-fc-pkg" class="gbs-search" style="min-width:190px;">' + pkgOpts + '</select>' +
+        '</div>' +
+        '<button type="button" class="gbs-btn ' + (confirmKey === smsConfirmKey ? 'gbs-btn-warn' : 'gbs-btn-primary') + '" id="gbs-fc-send-sms"' + (!pickedCount ? ' disabled' : '') + '>' +
+          (confirmKey === smsConfirmKey ? ('تایید ارسال پیامک به ' + pickedCount + ' نفر؟') : ('ارسال پیامک یادآوری کتاب (' + pickedCount + ' نفر)')) +
+        '</button>' +
+      '</div>' +
+      stuTableHtml +
+    '</div>';
+  }
+
   function render() {
     if (!active || !ensureRoot()) return;
     var sum = data.summary || {};
@@ -666,7 +779,8 @@
 
     var tabBody = activeTab === 'orders' ? renderOrdersTab()
       : (activeTab === 'restock' ? renderRestockTab()
-      : (activeTab === 'packages' ? renderPackagesTab() : renderInventoryTab()));
+      : (activeTab === 'packages' ? renderPackagesTab()
+      : (activeTab === 'next_term' ? renderNextTermTab() : renderInventoryTab())));
 
     root.innerHTML =
       '<div class="gbs-head">' +
@@ -700,6 +814,7 @@
       '<div class="gbs-tabs">' +
         '<button type="button" class="gbs-tab' + (activeTab === 'orders' ? ' is-on' : '') + '" data-tab="orders">سفارش‌ها و تحویل <span class="gbs-pill-cnt">' + data.orders.length + '</span></button>' +
         '<button type="button" class="gbs-tab' + (activeTab === 'restock' ? ' is-on' : '') + '" data-tab="restock">نیازمند خرید از پخش' + (restockCount > 0 ? (' <span class="gbs-pill-cnt">' + restockCount + '</span>') : '') + '</button>' +
+        '<button type="button" class="gbs-tab' + (activeTab === 'next_term' ? ' is-on' : '') + '" data-tab="next_term">تدارکات ترم بعد' + (forecast && forecast.total_remaining ? (' <span class="gbs-pill-cnt">' + forecast.total_remaining + '</span>') : '') + '</button>' +
         '<button type="button" class="gbs-tab' + (activeTab === 'packages' ? ' is-on' : '') + '" data-tab="packages">پکیج‌های سطوح <span class="gbs-pill-cnt">' + pkgCount + '</span></button>' +
         '<button type="button" class="gbs-tab' + (activeTab === 'inventory' ? ' is-on' : '') + '" data-tab="inventory">انبار و قیمت‌ها <span class="gbs-pill-cnt">' + money(sum.warehouse_copies) + '</span></button>' +
       '</div>' +
@@ -741,9 +856,63 @@
     root.querySelectorAll('[data-tab]').forEach(function (btn) {
       btn.onclick = function () {
         activeTab = btn.getAttribute('data-tab');
+        if (activeTab === 'next_term' && !forecast && !forecastLoading) {
+          loadForecast();
+          return;
+        }
         render();
       };
     });
+
+    var fcRef = root.querySelector('#gbs-fc-refresh');
+    if (fcRef) fcRef.onclick = loadForecast;
+
+    root.querySelectorAll('[data-fcfilter]').forEach(function (btn) {
+      btn.onclick = function () { forecastFilter = btn.getAttribute('data-fcfilter'); render(); };
+    });
+    var fcPkg = root.querySelector('#gbs-fc-pkg');
+    if (fcPkg) fcPkg.onchange = function (e) { forecastPkg = e.target.value; render(); };
+
+    var fcAll = root.querySelector('#gbs-fc-all');
+    if (fcAll) {
+      fcAll.onchange = function () {
+        var on = fcAll.checked;
+        root.querySelectorAll('.gbs-fc-cb').forEach(function (cb) {
+          var k = cb.getAttribute('data-fckey');
+          if (on) forecastSelected[k] = true; else delete forecastSelected[k];
+        });
+        render();
+      };
+    }
+    root.querySelectorAll('.gbs-fc-cb').forEach(function (cb) {
+      cb.onchange = function () {
+        var k = cb.getAttribute('data-fckey');
+        if (cb.checked) forecastSelected[k] = true; else delete forecastSelected[k];
+        render();
+      };
+    });
+    var fcSend = root.querySelector('#gbs-fc-send-sms');
+    if (fcSend) {
+      fcSend.onclick = function () {
+        var list = (forecast && forecast.students ? forecast.students : []).filter(function (s) {
+          if (forecastFilter === 'pending' && s.already_ordered) return false;
+          if (forecastPkg && s.next_package !== forecastPkg) return false;
+          return !!forecastSelected[s.user_id + '|' + s.next_package];
+        });
+        if (!list.length) { toast('دانش‌آموزی انتخاب نشده است.', 'err'); return; }
+        armConfirm('send-book-sms', function () {
+          fcSend.disabled = true;
+          fcSend.textContent = 'در حال ارسال پیامک‌ها...';
+          bsApi('send_book_sms', { recipients: list }).then(function (res) {
+            toast('پیامک یادآوری ارسال شد (' + (res.sent || 0) + ' موفق، ' + (res.failed || 0) + ' ناموفق)', res.sent > 0 ? 'ok' : 'err');
+            loadForecast();
+          }).catch(function (err) {
+            fcSend.disabled = false;
+            toast(err.message, 'err');
+          });
+        });
+      };
+    }
 
     root.querySelectorAll('[data-ofilter]').forEach(function (btn) {
       btn.onclick = function () { orderFilter = btn.getAttribute('data-ofilter'); render(); };

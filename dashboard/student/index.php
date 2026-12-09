@@ -25,10 +25,35 @@ $stmt = $pdo->prepare("
 ");
 $stmt->execute([$user_id]);
 $classes = $stmt->fetchAll();
+
+// Smart next-term book reminder ONLY for students whose book changes next term and haven't ordered yet
+$nextBookSuggestion = null;
+try {
+    if (is_file(__DIR__ . '/../../includes/bookstore-internal.php')) {
+        require_once __DIR__ . '/../../includes/bookstore-internal.php';
+        $nextBookSuggestion = bs_student_next_book_suggestion($pdo, (int)$user_id, (string)($profile['username'] ?? ''));
+    }
+} catch (Throwable $e) {
+    $nextBookSuggestion = null;
+}
 ?>
 
 <link href="../../assets/css/student/student-dashboard.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/student/student-dashboard.css') ?: 1 ?>" rel="stylesheet">
 
+<?php if ($nextBookSuggestion): ?>
+<div class="mb-4" style="background:linear-gradient(135deg,rgba(16,185,129,0.16),rgba(15,23,42,0.82));border:1px solid rgba(52,211,153,0.42);border-radius:18px;padding:15px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;color:#f8fafc;">
+    <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+        <span style="width:40px;height:40px;border-radius:12px;background:rgba(16,185,129,0.22);border:1px solid rgba(52,211,153,0.45);display:inline-flex;align-items:center;justify-content:center;color:#6ee7b7;flex:0 0 auto;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        </span>
+        <div>
+            <div style="font-weight:800;font-size:0.95rem;">کتاب‌های ترم بعد شما (<bdi dir="ltr"><?= htmlspecialchars((string)$nextBookSuggestion['next_package'], ENT_QUOTES, 'UTF-8') ?></bdi>) آماده سفارش است</div>
+            <div style="font-size:0.82rem;color:#cbd5e1;margin-top:2px;">قبل از شروع ترم جدید آنلاین سفارش دهید تا روز اول کلاس کتابتان در آموزشگاه آماده تحویل باشد.</div>
+        </div>
+    </div>
+    <a href="bookstore.php?pkg=<?= rawurlencode((string)$nextBookSuggestion['next_package']) ?>" class="btn btn-sm" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;font-weight:700;border-radius:11px;padding:8px 16px;text-decoration:none;white-space:nowrap;">سفارش کتاب ترم بعد</a>
+</div>
+<?php endif; ?>
 
 <div class="row g-4">
 
