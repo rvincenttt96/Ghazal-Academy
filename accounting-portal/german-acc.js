@@ -130,6 +130,14 @@
       '.gzg-ep-phone-input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,0.22);}' +
       '.gzg-ep-save-btn{background:linear-gradient(135deg,#e11d48,#be123c)!important;color:#fff!important;border:1px solid rgba(251,113,133,0.45)!important;border-radius:12px!important;min-height:46px!important;font-weight:800!important;box-shadow:0 8px 22px rgba(225,29,72,0.32)!important;transition:transform 130ms cubic-bezier(0.23,1,0.32,1)!important;}' +
       '.gzg-ep-save-btn:active{transform:scale(0.97)!important;}' +
+      /* Minimal Bookstore Picker inside React "کتاب" section (zero clutter) */
+      '.gzg-bk-pick{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.07);border:1px solid rgba(52,211,153,0.28);direction:rtl;}' +
+      '.gzg-bk-pick select{width:100%;min-height:40px;background:#0b0f19;border:1px solid rgba(255,255,255,0.15);color:#f8fafc;border-radius:10px;padding:7px 10px;font-size:0.84rem;outline:none;}' +
+      '.gzg-bk-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}' +
+      '.gzg-bk-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:rgba(15,23,42,0.9);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;font-size:0.75rem;font-variant-numeric:tabular-nums;}' +
+      '.gzg-bk-pill button{border:none;background:transparent;color:#fca5a5;font-size:0.9rem;line-height:1;cursor:pointer;padding:0 2px;}' +
+      '.gzg-bk-deliv{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:0.76rem;color:#cbd5e1;}' +
+      '.gzg-bk-deliv label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin:0;}' +
       '.gzg-en-bulk-info{font-size:0.86rem;color:#cbd5e1;font-variant-numeric:tabular-nums;}' +
       '.gzg-en-bulk-info strong{color:#93c5fd;}' +
       '.gzg-bulk-list{max-height:280px;overflow-y:auto;border:1px solid rgba(255,255,255,0.09);border-radius:12px;background:rgba(0,0,0,0.22);margin:12px 0;}' +
@@ -1354,6 +1362,179 @@
 
   var phonesBackfilled = false;
   var cachedAllStudents = null;
+  var cachedBsCatalog = null;
+
+  function fetchBsCatalog() {
+    if (cachedBsCatalog) return Promise.resolve(cachedBsCatalog);
+    return origFetch('/german-api.php?action=bs_admin', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ sub: 'dashboard' })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok) {
+        cachedBsCatalog = { books: d.books || [], packages: d.packages || {} };
+        return cachedBsCatalog;
+      }
+      return { books: [], packages: {} };
+    }).catch(function () { return { books: [], packages: {} }; });
+  }
+
+  function setReactInputValue(el, val) {
+    if (!el) return;
+    var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) desc.set.call(el, String(val));
+    else el.value = String(val);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function enhanceBookInputsInModals() {
+    var nameInputs = document.querySelectorAll('input[placeholder*="Family"], input[placeholder*="کتاب"]');
+    for (var i = 0; i < nameInputs.length; i++) {
+      var bookNameInp = nameInputs[i];
+      if (!bookNameInp || bookNameInp.offsetParent === null) continue;
+      var modal = bookNameInp.closest('form') || bookNameInp.closest('div[class*="rounded"]');
+      if (!modal) continue;
+      var hostBox = bookNameInp.closest('div[class*="grid"]') ? bookNameInp.closest('div[class*="grid"]').parentElement : bookNameInp.parentElement.parentElement;
+      if (!hostBox || hostBox.querySelector('.gzg-bk-pick')) continue;
+
+      var priceInp = hostBox.querySelector('input[type="number"]');
+      var pick = document.createElement('div');
+      pick.className = 'gzg-bk-pick';
+      pick.innerHTML =
+        '<select class="gzg-bk-sel"><option value="">انتخاب پکیج سطح یا کتاب از انبار (خودکار قیمت‌گذاری و کسر موجودی)...</option></select>' +
+        '<div class="gzg-bk-pills"></div>' +
+        '<div class="gzg-bk-deliv">' +
+          '<label><input type="checkbox" class="gzg-bk-now" checked> همین الان تحویل دانش‌آموز داده شد</label>' +
+          '<span class="gzg-bk-hint" style="color:#6ee7b7;font-variant-numeric:tabular-nums;"></span>' +
+        '</div>';
+      hostBox.insertBefore(pick, hostBox.firstChild);
+
+      (function (pickEl, nameEl, priceEl, modalEl) {
+        var sel = pickEl.querySelector('.gzg-bk-sel');
+        var pillsEl = pickEl.querySelector('.gzg-bk-pills');
+        var nowChk = pickEl.querySelector('.gzg-bk-now');
+        var hintEl = pickEl.querySelector('.gzg-bk-hint');
+        var chosen = []; // [{title, sell_price, stock}]
+        var chosenPkg = '';
+        var byTitle = {};
+        var syncedOrder = false;
+
+        function syncToReact() {
+          var titles = chosen.map(function (c) { return c.title; });
+          var sum = chosen.reduce(function (a, c) { return a + (Number(c.sell_price) || 0); }, 0);
+          var label = chosenPkg && titles.length > 1 ? (chosenPkg + ' (' + titles.join(' + ') + ')') : titles.join(' + ');
+          if (label.length > 160) label = label.slice(0, 157) + '…';
+          setReactInputValue(nameEl, label);
+          if (priceEl) setReactInputValue(priceEl, sum > 0 ? sum : '');
+          hintEl.textContent = chosen.length ? (chosen.length + ' کتاب · ' + money(sum) + ' ت') : '';
+          pillsEl.innerHTML = chosen.map(function (c, idx) {
+            var dot = c.stock > 0 ? '🟢' : '🟡';
+            return '<span class="gzg-bk-pill">' + dot + ' <bdi dir="ltr">' + esc(c.title) + '</bdi><button type="button" data-rm="' + idx + '" aria-label="حذف">×</button></span>';
+          }).join('');
+          pillsEl.querySelectorAll('button[data-rm]').forEach(function (rb) {
+            rb.onclick = function () {
+              chosen.splice(Number(rb.getAttribute('data-rm')), 1);
+              if (!chosen.length) chosenPkg = '';
+              syncToReact();
+            };
+          });
+        }
+
+        fetchBsCatalog().then(function (cat) {
+          (cat.books || []).forEach(function (b) { byTitle[b.title] = b; });
+          var pkgOpt = document.createElement('optgroup');
+          pkgOpt.label = 'پکیج‌های سطوح (انتخاب کل پکیج)';
+          Object.keys(cat.packages || {}).forEach(function (code) {
+            var titles = cat.packages[code] || [];
+            var tot = 0;
+            titles.forEach(function (t) { if (byTitle[t]) tot += Number(byTitle[t].sell_price) || 0; });
+            var op = document.createElement('option');
+            op.value = 'PKG::' + code;
+            op.textContent = 'پکیج ' + code + ' (' + titles.length + ' کتاب — ' + money(tot) + ' ت)';
+            pkgOpt.appendChild(op);
+          });
+          var bkOpt = document.createElement('optgroup');
+          bkOpt.label = 'تک‌کتاب‌های انبار (افزودن به لیست)';
+          (cat.books || []).forEach(function (b) {
+            if (Number(b.is_active) !== 1) return;
+            var op = document.createElement('option');
+            op.value = 'BOOK::' + b.title;
+            var stTxt = Number(b.stock) > 0 ? ('موجود: ' + b.stock) : '۴۸ ساعته';
+            op.textContent = b.title + ' — ' + money(b.sell_price) + ' ت (' + stTxt + ')';
+            bkOpt.appendChild(op);
+          });
+          sel.appendChild(pkgOpt);
+          sel.appendChild(bkOpt);
+        });
+
+        sel.addEventListener('change', function () {
+          var v = sel.value || '';
+          if (!v) return;
+          if (v.indexOf('PKG::') === 0) {
+            var code = v.slice(5);
+            chosenPkg = code;
+            chosen = [];
+            var titles = (cachedBsCatalog && cachedBsCatalog.packages && cachedBsCatalog.packages[code]) ? cachedBsCatalog.packages[code] : [];
+            titles.forEach(function (t) {
+              var b = byTitle[t] || { title: t, sell_price: 0, stock: 0 };
+              chosen.push({ title: t, sell_price: Number(b.sell_price) || 0, stock: Number(b.stock) || 0 });
+            });
+            syncToReact();
+          } else if (v.indexOf('BOOK::') === 0) {
+            var t = v.slice(6);
+            if (!chosen.some(function (c) { return c.title === t; })) {
+              var b = byTitle[t] || { title: t, sell_price: 0, stock: 0 };
+              chosen.push({ title: t, sell_price: Number(b.sell_price) || 0, stock: Number(b.stock) || 0 });
+              syncToReact();
+            }
+          }
+          sel.value = '';
+        });
+
+        // Hook modal submit button to record the walk-in warehouse order atomically
+        if (!modalEl._gzBkBound) {
+          modalEl._gzBkBound = true;
+          modalEl.addEventListener('submit', function () {
+            if (syncedOrder || !chosen.length) return;
+            syncedOrder = true;
+            var hEl = modalEl.closest('div[class*="rounded"]') && modalEl.closest('div[class*="rounded"]').querySelector('h2, h3, h4');
+            var sName = '';
+            if (hEl) sName = (hEl.textContent || '').replace(/^Edit payment:\s*/i, '').replace(/^ویرایش پرداخت[^:]*:\s*/i, '').trim();
+            if (!sName) {
+              var fnInp = modalEl.querySelector('input[placeholder*="نام"], input[name="firstName"]');
+              var lnInp = modalEl.querySelector('input[placeholder*="خانوادگی"], input[name="lastName"]');
+              sName = ((fnInp ? fnInp.value : '') + ' ' + (lnInp ? lnInp.value : '')).trim() || 'ثبت‌نام حضوری';
+            }
+            var phInp = modalEl.querySelector('#gzgEpPhoneInput, input[type="tel"], input[placeholder*="09"]');
+            var codeInp = modalEl.querySelector('input[placeholder*="کد"], input[name="studentCode"]');
+            origFetch('/german-api.php?action=bs_admin', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({
+                sub: 'walkin_order',
+                student_name: sName,
+                student_code: codeInp ? (codeInp.value || '').trim() : '',
+                student_phone: phInp ? (phInp.value || '').trim() : '',
+                package_code: chosenPkg || 'ثبت در فرم شهریه',
+                books: chosen.map(function (c) { return c.title; }),
+                delivered_now: !!(nowChk && nowChk.checked),
+                note: 'ثبت خودکار از فرم ثبت‌نام/پرداخت انگلیسی'
+              })
+            }).then(function (r) { return r.json(); }).then(function (res) {
+              cachedBsCatalog = null;
+              if (res && res.ok) {
+                toast('سفارش کتاب در انبار ثبت و موجودی کسر شد (کد تحویل: ' + (res.pickup_code || '—') + ') ✓', 'ok');
+              }
+            }).catch(function () {});
+          }, true);
+        }
+      })(pick, bookNameInp, priceInp, modal);
+    }
+  }
 
   function fetchAllEnglishStudents() {
     if (cachedAllStudents) return Promise.resolve(cachedAllStudents);
@@ -1472,6 +1653,7 @@
     injectStyles();
     injectGermanNav();
     enhanceEditPaymentModal();
+    enhanceBookInputsInModals();
     if (!document.documentElement.classList.contains('gz-german-open') && activeGerman) {
       activeGerman = false;
     }
