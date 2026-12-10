@@ -48,7 +48,7 @@
     st.id = 'gz-german-style';
     st.textContent =
       ':root{--gz-ease-out:cubic-bezier(0.23,1,0.32,1);--gz-ease-in-out:cubic-bezier(0.77,0,0.175,1);}' +
-      'html.gz-german-open #root main > :not(#gz-german-root):not(#gz-mob-topbar){display:none!important;}' +
+      'html.gz-german-open #root main > :not(#gz-german-root):not(header):not(#gz-mob-topbar){display:none!important;}' +
       '#gz-german-root{width:100%;padding:24px 22px 48px;color:#f8fafc;direction:rtl;max-width:1360px;margin:0 auto;}' +
       '.gzg-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:22px;}' +
       '.gzg-head h2{margin:0;font-size:1.38rem;font-weight:800;letter-spacing:-0.01em;}' +

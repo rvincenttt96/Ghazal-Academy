@@ -98,7 +98,30 @@
     } else {
       location.hash = '#/' + sec;
     }
+    resetScroll();
+  }
+
+  function resetScroll() {
+    var main = document.querySelector('#root main');
+    if (main) main.scrollTop = 0;
     try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (_) { window.scrollTo(0, 0); }
+  }
+
+  function closeMobileDrawer() {
+    if (!isMobileViewport()) return;
+    var aside = document.querySelector('#root aside');
+    if (!aside) return;
+    var rect = aside.getBoundingClientRect();
+    if (rect.width <= 0 || rect.left >= window.innerWidth - 10) return;
+    // Click the close (X) button inside aside header (not inside nav)
+    var headerBtns = aside.querySelectorAll('button');
+    for (var i = 0; i < headerBtns.length; i++) {
+      var b = headerBtns[i];
+      if (!b.closest('nav') && b.offsetParent !== null) {
+        b.click();
+        return;
+      }
+    }
   }
 
   function openSidebarDrawer() {
@@ -150,12 +173,12 @@
       '@media (hover:none){button:hover,a:hover{transform:none;}}' +
       '.gbs-modal,.gzg-modal{max-height:88vh;max-height:88dvh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}' +
       '.gbs-tbl-wrap,.gfr-tbl-wrap,.overflow-x-auto{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;}' +
-      '#gzmHeaderBack{display:none;}' +
+      '#gzmHeaderBack{display:none!important;}' +
       '#gz-mob-bottomnav{display:none;}' +
       '@media (max-width:900px){' +
         'html.gz-app-ready #root main{padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))!important;max-width:100vw;overflow-x:clip;}' +
-        /* Compact inline Back button inside existing #root header — zero extra vertical bar, zero blank space */
-        'html.gz-app-ready.gz-mob-subpage #gzmHeaderBack{display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:#f8fafc;font-size:0.78rem;font-weight:700;cursor:pointer;flex:0 0 auto;white-space:nowrap;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms ease;}' +
+        /* Compact inline Back pill inside #root header — override 44x44 square button rule */
+        'html.gz-app-ready.gz-mob-subpage #gzmHeaderBack{display:inline-flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;min-width:auto!important;max-width:none!important;height:36px!important;min-height:36px!important;padding:0 11px!important;border-radius:10px!important;border:1px solid rgba(255,255,255,0.16)!important;background:rgba(255,255,255,0.08)!important;color:#f8fafc!important;font-size:0.78rem!important;font-weight:700!important;cursor:pointer;flex:0 0 auto!important;white-space:nowrap!important;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms ease;}' +
         '#gzmHeaderBack:active{transform:scale(0.95);background:rgba(255,255,255,0.16);}' +
         /* Thumb-zone Bottom Tab Bar */
         'html.gz-app-ready:not(.gz-mob-kbd) #gz-mob-bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(11,15,25,0.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid rgba(255,255,255,0.1);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));direction:rtl;box-shadow:0 -8px 28px rgba(0,0,0,0.45);}' +
@@ -286,8 +309,19 @@
     injectStyles();
     bindKeyboardGuard();
     syncUI();
-    window.addEventListener('hashchange', function () { setTimeout(syncUI, 60); });
-    window.addEventListener('popstate', function () { setTimeout(syncUI, 60); });
+    document.addEventListener('click', function (e) {
+      if (!isMobileViewport()) return;
+      var navItem = e.target && e.target.closest && e.target.closest('#root aside nav button, #root aside nav a');
+      if (navItem) {
+        setTimeout(function () {
+          closeMobileDrawer();
+          resetScroll();
+          syncUI();
+        }, 60);
+      }
+    }, true);
+    window.addEventListener('hashchange', function () { setTimeout(function () { resetScroll(); syncUI(); }, 60); });
+    window.addEventListener('popstate', function () { setTimeout(function () { resetScroll(); syncUI(); }, 60); });
     var mo = new MutationObserver(function () {
       if (isSignedIn()) syncUI();
     });

@@ -88,7 +88,7 @@
     var st = document.createElement('style');
     st.id = 'gz-bs-style';
     st.textContent =
-      'html.gz-bs-open #root main > :not(#gz-bs-root):not(#gz-mob-topbar){display:none!important;}' +
+      'html.gz-bs-open #root main > :not(#gz-bs-root):not(header):not(#gz-mob-topbar){display:none!important;}' +
       'html:not(.gz-bs-open) #gz-bs-root{display:none!important;}' +
       'html.gz-bs-open aside nav > :not([data-gz-bs-nav="1"]),html.gz-bs-open aside nav button:not([data-gz-bs-nav="1"]),html.gz-bs-open aside nav a:not([data-gz-bs-nav="1"]){background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;color:#94a3b8!important;}' +
       'html.gz-bs-open aside nav > :not([data-gz-bs-nav="1"]) svg,html.gz-bs-open aside nav > :not([data-gz-bs-nav="1"]) div,html.gz-bs-open aside nav > :not([data-gz-bs-nav="1"]) span{background-color:transparent!important;background-image:none!important;box-shadow:none!important;}' +
@@ -862,6 +862,10 @@
           return;
         }
         render();
+        var activeEl = root.querySelector('[data-tab="' + activeTab + '"]');
+        if (activeEl && activeEl.scrollIntoView) {
+          try { activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (_) {}
+        }
       };
     });
 
