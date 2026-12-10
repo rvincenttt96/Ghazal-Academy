@@ -652,7 +652,7 @@ try {
             $dePay['byTeacher'] = array_values($byT);
         } catch (Throwable $e) {}
 
-        // 4. Staff salaries (read-only from salaries table)
+        // 4. Staff salaries (read-only from salaries table — ONLY real staff, exclude teacher & duplicate German slips)
         $staffPay = ['count' => 0, 'total' => 0, 'paid' => 0, 'unpaid' => 0];
         try {
             $cols = [];
@@ -662,6 +662,9 @@ try {
             $amtCol = $cols['amount'] ?? ($cols['salary'] ?? ($cols['total'] ?? 'amount'));
             $statusCol = $cols['status'] ?? '';
             $termCol = $cols['termid'] ?? ($cols['term_id'] ?? '');
+            $kindCol = $cols['kind'] ?? '';
+            $roleCol = $cols['role'] ?? '';
+            $nameCol = $cols['name'] ?? ($cols['staffname'] ?? ($cols['title'] ?? ''));
             if ($filterTerm && $termCol !== '') {
                 $st = $pdo->prepare("SELECT * FROM salaries WHERE `$termCol` = ?");
                 $st->execute([$termId]);
@@ -669,6 +672,17 @@ try {
                 $st = $pdo->query("SELECT * FROM salaries");
             }
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $kVal = $kindCol !== '' ? strtolower(trim((string)($r[$kindCol] ?? ''))) : '';
+                $rVal = $roleCol !== '' ? trim((string)($r[$roleCol] ?? '')) : '';
+                if ($kVal === 'teacher' || $rVal === 'استاد') {
+                    continue; // Already counted in English Teachers Payroll
+                }
+                if ($dePay['total'] > 0 && $nameCol !== '') {
+                    $nmLow = mb_strtolower(trim((string)($r[$nameCol] ?? '')), 'UTF-8');
+                    if (preg_match('/partajli|پرتاجلی|tehran|طهرانی|المانی|آلمانی|shahinkhoo|شاهین/u', $nmLow)) {
+                        continue; // Already counted in German Teachers Payroll
+                    }
+                }
                 $amt = max(0, (int)($r[$amtCol] ?? 0));
                 $staffPay['count']++;
                 $staffPay['total'] += $amt;
