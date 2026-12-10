@@ -4,17 +4,17 @@
   var keyboardOpen = false;
 
   var SECTION_META = {
-    overview: { title: 'نمای کلی و آمار' },
+    overview: { title: 'داشبورد' },
     registration: { title: 'ثبت‌نام انگلیسی' },
     german_registration: { title: 'ثبت‌نام آلمانی' },
-    bookstore: { title: 'کتاب‌فروشی و انبار' },
-    financial_report: { title: 'گزارش جامع مالی' },
+    bookstore: { title: 'کتاب‌فروشی' },
+    financial_report: { title: 'گزارش مالی' },
     payroll: { title: 'حقوق و دستمزد' },
-    expenses: { title: 'مخارج آموزشگاه' }
+    expenses: { title: 'مخارج' }
   };
 
   var ICONS = {
-    back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
+    back: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
     overview: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>',
     registration: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
     german: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
@@ -48,7 +48,6 @@
 
   function navigateToSection(sec) {
     if (!sec) sec = 'overview';
-    // Close any custom overlays first if switching away
     if (sec !== 'bookstore') document.documentElement.classList.remove('gz-bs-open');
     if (sec !== 'financial_report') document.documentElement.classList.remove('gz-finrep-open');
     if (sec !== 'german_registration') {
@@ -76,7 +75,6 @@
       return;
     }
 
-    // Standard React routes (overview, registration, payroll, expenses)
     var navBtn = document.querySelector('aside nav [data-gz-nav="' + sec + '"]');
     if (!navBtn) {
       var labelMap = {
@@ -104,14 +102,28 @@
   }
 
   function openSidebarDrawer() {
-    var toggles = document.querySelectorAll('#root header button');
-    for (var i = 0; i < toggles.length; i++) {
-      var b = toggles[i];
-      if (b.querySelector('svg') && b.offsetParent !== null) {
-        b.click();
-        return;
-      }
+    var header = document.querySelector('#root header');
+    if (!header) return;
+    var btns = Array.prototype.slice.call(header.querySelectorAll('button')).filter(function (b) {
+      if (b.id === 'gzmHeaderBack') return false;
+      if (b.offsetParent === null) return false;
+      return !!b.querySelector('svg');
+    });
+    // Explicitly skip the search button (magnifying glass has <circle> or search aria-label)
+    var hamburger = null;
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var aria = (b.getAttribute('aria-label') || '').toLowerCase();
+      if (aria.indexOf('search') !== -1 || aria.indexOf('جستجو') !== -1) continue;
+      var svg = b.querySelector('svg');
+      if (svg && svg.querySelector('circle')) continue; // magnifying glass icon
+      hamburger = b;
+      break;
     }
+    if (!hamburger && btns.length) {
+      hamburger = btns[btns.length - 1];
+    }
+    if (hamburger) hamburger.click();
   }
 
   function goBack() {
@@ -130,30 +142,23 @@
     var st = document.createElement('style');
     st.id = 'gz-mob-native-style';
     st.textContent =
-      /* Cross-platform mobile-native foundation (Android Chrome/Firefox/Samsung + iOS Safari) */
       'html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:none;}' +
       'body{overscroll-behavior-y:none;overflow-x:clip;max-width:100vw;}' +
       'button,a,[role="button"],select,label{touch-action:manipulation;}' +
-      'button,[role="button"],.gbs-tab,.gbs-chip,.gzg-btn,.gfr-btn,.gzm-nav-btn,.gzm-back-btn{-webkit-user-select:none;user-select:none;}' +
-      /* Prevent iOS Safari auto-zoom & improve Android touch legibility on all inputs */
+      'button,[role="button"],.gbs-tab,.gbs-chip,.gzg-btn,.gfr-btn,.gzm-nav-btn,.gzm-hdr-back{-webkit-user-select:none;user-select:none;}' +
       '@media (pointer:coarse){input:not([type="checkbox"]):not([type="radio"]),textarea,select{font-size:16px!important;}}' +
-      /* Gate sticky hover effects to true pointer devices only */
       '@media (hover:none){button:hover,a:hover{transform:none;}}' +
-      /* Use 100dvh on modals & scrollable overlays so Android/iOS dynamic toolbars never clip */
       '.gbs-modal,.gzg-modal{max-height:88vh;max-height:88dvh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}' +
       '.gbs-tbl-wrap,.gfr-tbl-wrap,.overflow-x-auto{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;}' +
-      /* Mobile Top Back Bar (<= 900px only, hidden on overview) */
-      '#gz-mob-topbar{display:none;}' +
+      '#gzmHeaderBack{display:none;}' +
       '#gz-mob-bottomnav{display:none;}' +
       '@media (max-width:900px){' +
         'html.gz-app-ready #root main{padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))!important;max-width:100vw;overflow-x:clip;}' +
-        'html.gz-app-ready.gz-mob-subpage #gz-mob-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;z-index:45;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top,0px));background:rgba(11,15,25,0.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,0.09);direction:rtl;}' +
-        '.gzm-back-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:11px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.07);color:#f8fafc;font-size:0.84rem;font-weight:700;cursor:pointer;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms ease;}' +
-        '.gzm-back-btn:active{transform:scale(0.96);background:rgba(255,255,255,0.14);}' +
-        '.gzm-top-title{font-size:0.9rem;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:center;}' +
-        '.gzm-top-spacer{width:76px;flex:0 0 auto;}' +
+        /* Compact inline Back button inside existing #root header — zero extra vertical bar, zero blank space */
+        'html.gz-app-ready.gz-mob-subpage #gzmHeaderBack{display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:#f8fafc;font-size:0.78rem;font-weight:700;cursor:pointer;flex:0 0 auto;white-space:nowrap;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms ease;}' +
+        '#gzmHeaderBack:active{transform:scale(0.95);background:rgba(255,255,255,0.16);}' +
         /* Thumb-zone Bottom Tab Bar */
-        'html.gz-app-ready:not(.gz-mob-kbd) #gz-mob-bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(11,15,25,0.95);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid rgba(255,255,255,0.1);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));direction:rtl;box-shadow:0 -8px 28px rgba(0,0,0,0.45);}' +
+        'html.gz-app-ready:not(.gz-mob-kbd) #gz-mob-bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(11,15,25,0.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid rgba(255,255,255,0.1);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));direction:rtl;box-shadow:0 -8px 28px rgba(0,0,0,0.45);}' +
         '.gzm-nav-btn{border:none;background:transparent;color:#94a3b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;padding:4px 2px;border-radius:12px;font-size:0.68rem;font-weight:700;cursor:pointer;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),color 140ms ease,background-color 140ms ease;}' +
         '.gzm-nav-btn:active{transform:scale(0.94);}' +
         '.gzm-nav-btn.is-on{color:#fb7185;background:rgba(225,29,72,0.14);}' +
@@ -172,24 +177,29 @@
         '.gbs-code-input{flex:1 1 120px;min-height:44px;}' +
         '#gz-bs-toasts{bottom:calc(74px + env(safe-area-inset-bottom,0px))!important;left:12px!important;right:12px!important;max-width:none!important;}' +
       '}' +
-      '@media (prefers-reduced-motion:reduce){.gzm-back-btn,.gzm-nav-btn{transition:none!important;}.gzm-back-btn:active,.gzm-nav-btn:active{transform:none!important;}}';
+      '@media (prefers-reduced-motion:reduce){.gzm-hdr-back,.gzm-nav-btn{transition:none!important;}.gzm-hdr-back:active,.gzm-nav-btn:active{transform:none!important;}}';
     document.head.appendChild(st);
   }
 
   function ensureChrome() {
-    var main = document.querySelector('#root main');
-    if (main && !document.getElementById('gz-mob-topbar')) {
-      var bar = document.createElement('div');
-      bar.id = 'gz-mob-topbar';
-      bar.innerHTML =
-        '<button type="button" class="gzm-back-btn" id="gzmBackBtn" aria-label="بازگشت">' + ICONS.back + '<span>بازگشت</span></button>' +
-        '<div class="gzm-top-title" id="gzmTopTitle">حسابداری غزال</div>' +
-        '<div class="gzm-top-spacer" aria-hidden="true"></div>';
-      bar.querySelector('#gzmBackBtn').addEventListener('click', function (e) {
+    // Clean up old topbar if ever present
+    var oldBar = document.getElementById('gz-mob-topbar');
+    if (oldBar) oldBar.remove();
+
+    var header = document.querySelector('#root header');
+    if (header && !document.getElementById('gzmHeaderBack')) {
+      var backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.id = 'gzmHeaderBack';
+      backBtn.className = 'gzm-hdr-back';
+      backBtn.setAttribute('aria-label', 'بازگشت');
+      backBtn.innerHTML = ICONS.back + '<span>بازگشت</span>';
+      backBtn.addEventListener('click', function (e) {
         e.preventDefault();
+        e.stopPropagation();
         goBack();
       });
-      main.insertBefore(bar, main.firstChild);
+      header.insertBefore(backBtn, header.firstChild);
     }
 
     if (!document.getElementById('gz-mob-bottomnav')) {
@@ -228,10 +238,6 @@
     var isSub = sec !== 'overview';
     document.documentElement.classList.toggle('gz-mob-subpage', isSub);
 
-    var titleEl = document.getElementById('gzmTopTitle');
-    if (titleEl) {
-      titleEl.textContent = (SECTION_META[sec] && SECTION_META[sec].title) ? SECTION_META[sec].title : 'حسابداری غزال';
-    }
     var nav = document.getElementById('gz-mob-bottomnav');
     if (nav) {
       nav.querySelectorAll('button[data-mnav]').forEach(function (b) {
@@ -243,7 +249,6 @@
   }
 
   function bindKeyboardGuard() {
-    // Hide bottom tab bar when virtual keyboard opens on Android or iOS so inputs are never obscured
     if (window.visualViewport) {
       var baseH = window.innerHeight;
       window.visualViewport.addEventListener('resize', function () {
