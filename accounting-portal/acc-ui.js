@@ -6,6 +6,7 @@
     registration: 'English Registration',
     german_registration: 'German Registration',
     bookstore: 'Bookstore',
+    financial_report: 'Financial Report',
     payroll: 'Payroll',
     expenses: 'Expenses'
   };
@@ -130,7 +131,8 @@
 
   function currentSection() {
     if (document.documentElement.classList.contains('gz-german-open')) return 'german_registration';
-    if (document.documentElement.classList.contains('gz-books-open')) return 'bookstore';
+    if (document.documentElement.classList.contains('gz-bs-open') || document.documentElement.classList.contains('gz-books-open')) return 'bookstore';
+    if (document.documentElement.classList.contains('gz-finrep-open')) return 'financial_report';
     if (document.documentElement.classList.contains('gz-pay-open')) return 'payroll';
     var buttons = document.querySelectorAll('#root aside button');
     for (var i = 0; i < buttons.length; i++) {

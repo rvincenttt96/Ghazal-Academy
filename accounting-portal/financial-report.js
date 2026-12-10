@@ -45,7 +45,7 @@
     var st = document.createElement('style');
     st.id = 'gz-finrep-style';
     st.textContent =
-      'html.gz-finrep-open #root main > :not(#gz-finrep-root){display:none!important;}' +
+      'html.gz-finrep-open #root main > :not(#gz-finrep-root):not(#gz-mob-topbar){display:none!important;}' +
       'html:not(.gz-finrep-open) #gz-finrep-root{display:none!important;}' +
       'html.gz-finrep-open aside nav > :not([data-gz-finrep-nav="1"]),html.gz-finrep-open aside nav button:not([data-gz-finrep-nav="1"]),html.gz-finrep-open aside nav a:not([data-gz-finrep-nav="1"]){background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;color:#94a3b8!important;}' +
       'html.gz-finrep-open aside nav > :not([data-gz-finrep-nav="1"]) svg,html.gz-finrep-open aside nav > :not([data-gz-finrep-nav="1"]) div,html.gz-finrep-open aside nav > :not([data-gz-finrep-nav="1"]) span{background-color:transparent!important;background-image:none!important;box-shadow:none!important;}' +
