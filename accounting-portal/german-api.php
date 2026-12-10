@@ -950,6 +950,60 @@ try {
         exit;
     }
 
+    if ($action === 'update_english_phone' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $sid = (int)($in['student_id'] ?? 0);
+        $rawPhone = trim((string)($in['phone'] ?? ''));
+        $phone = strtr($rawPhone, [
+            '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
+            '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',
+        ]);
+        $phone = preg_replace('/\D+/', '', $phone);
+        if (strlen($phone) === 10 && strpos($phone, '9') === 0) $phone = '0' . $phone;
+        if ($sid <= 0) {
+            throw new RuntimeException('شناسه دانش‌آموز نامعتبر است.');
+        }
+        if ($phone !== '' && !preg_match('/^09\d{9}$/', $phone)) {
+            throw new RuntimeException('شماره موبایل باید ۱۱ رقم و با 09 شروع شود.');
+        }
+        $st = $pdo->prepare('SELECT id, studentCode FROM students WHERE id = ? LIMIT 1');
+        $st->execute([$sid]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            throw new RuntimeException('دانش‌آموز یافت نشد.');
+        }
+        $pdo->prepare('UPDATE students SET phone = ? WHERE id = ?')->execute([$phone, $sid]);
+        $synced = 0;
+        $code = trim((string)($row['studentCode'] ?? ''));
+        if ($phone !== '' && $code !== '') {
+            $u2 = $pdo->prepare("UPDATE students SET phone = ? WHERE studentCode = ? AND (phone IS NULL OR TRIM(phone) = '')");
+            $u2->execute([$phone, $code]);
+            $synced = $u2->rowCount();
+        }
+        echo json_encode(['ok' => true, 'phone' => $phone, 'synced_other_terms' => $synced], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'backfill_english_phones') {
+        // Fill any empty phone in students from another term's row with the exact same studentCode
+        $rows = $pdo->query("SELECT studentCode, phone FROM students WHERE studentCode IS NOT NULL AND TRIM(studentCode) <> '' AND phone IS NOT NULL AND TRIM(phone) <> '' ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+        $byCode = [];
+        foreach ($rows as $r) {
+            $c = trim((string)$r['studentCode']);
+            if ($c !== '' && !isset($byCode[$c])) {
+                $byCode[$c] = trim((string)$r['phone']);
+            }
+        }
+        $updated = 0;
+        $upd = $pdo->prepare("UPDATE students SET phone = ? WHERE studentCode = ? AND (phone IS NULL OR TRIM(phone) = '')");
+        foreach ($byCode as $c => $ph) {
+            $upd->execute([$ph, $c]);
+            $updated += $upd->rowCount();
+        }
+        echo json_encode(['ok' => true, 'updated_rows' => $updated], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'bs_admin') {
         $in = ($_SERVER['REQUEST_METHOD'] === 'POST') ? ga_json_input() : [];
         if (!is_array($in)) $in = [];

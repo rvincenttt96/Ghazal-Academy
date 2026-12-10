@@ -119,6 +119,17 @@
       '.gzg-toast.is-ok{border-color:rgba(16,185,129,0.5);color:#6ee7b7;}' +
       '.gzg-toast.is-err{border-color:rgba(239,68,68,0.5);color:#fca5a5;}' +
       '.gzg-en-bulk-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:rgba(37,99,235,0.1);border:1px solid rgba(59,130,246,0.32);border-radius:14px;padding:11px 16px;margin-bottom:14px;direction:rtl;color:#f8fafc;}' +
+      /* Polish React Edit Payment modal per vibe-ui-suite + emil-design-eng */
+      '.gzg-ep-backdrop{position:fixed!important;inset:0!important;z-index:9990!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:16px!important;background:rgba(2,6,23,0.78)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;}' +
+      '.gzg-ep-modal{background:#0f172a!important;border:1px solid rgba(255,255,255,0.14)!important;box-shadow:0 24px 64px rgba(0,0,0,0.72),inset 0 1px 0 rgba(255,255,255,0.09)!important;border-radius:20px!important;width:100%!important;max-width:520px!important;max-height:88vh!important;max-height:88dvh!important;overflow-y:auto!important;overscroll-behavior:contain;padding:20px 22px!important;margin:0!important;scrollbar-width:thin;scrollbar-color:rgba(148,163,184,0.32) transparent;}' +
+      '.gzg-ep-modal::-webkit-scrollbar{width:6px;}.gzg-ep-modal::-webkit-scrollbar-thumb{background:rgba(148,163,184,0.32);border-radius:99px;}' +
+      '.gzg-ep-phone-box{margin:0 0 14px;padding:12px 14px;border-radius:14px;background:rgba(11,15,25,0.88);border:1px solid rgba(255,255,255,0.12);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06);direction:rtl;}' +
+      '.gzg-ep-phone-box label{display:block;font-size:0.8rem;font-weight:700;color:#cbd5e1;margin-bottom:7px;}' +
+      '.gzg-ep-phone-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}' +
+      '.gzg-ep-phone-input{flex:1 1 160px;min-height:42px;background:#0b0f19;border:1px solid rgba(255,255,255,0.16);border-radius:10px;padding:8px 12px;color:#f8fafc;font-size:0.94rem;font-variant-numeric:tabular-nums;direction:ltr;text-align:left;outline:none;transition:border-color 150ms ease,box-shadow 150ms ease;}' +
+      '.gzg-ep-phone-input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,0.22);}' +
+      '.gzg-ep-save-btn{background:linear-gradient(135deg,#e11d48,#be123c)!important;color:#fff!important;border:1px solid rgba(251,113,133,0.45)!important;border-radius:12px!important;min-height:46px!important;font-weight:800!important;box-shadow:0 8px 22px rgba(225,29,72,0.32)!important;transition:transform 130ms cubic-bezier(0.23,1,0.32,1)!important;}' +
+      '.gzg-ep-save-btn:active{transform:scale(0.97)!important;}' +
       '.gzg-en-bulk-info{font-size:0.86rem;color:#cbd5e1;font-variant-numeric:tabular-nums;}' +
       '.gzg-en-bulk-info strong{color:#93c5fd;}' +
       '.gzg-bulk-list{max-height:280px;overflow-y:auto;border:1px solid rgba(255,255,255,0.09);border-radius:12px;background:rgba(0,0,0,0.22);margin:12px 0;}' +
@@ -1341,9 +1352,126 @@
     }
   }
 
+  var phonesBackfilled = false;
+  var cachedAllStudents = null;
+
+  function fetchAllEnglishStudents() {
+    if (cachedAllStudents) return Promise.resolve(cachedAllStudents);
+    return origFetch('/api/students', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        cachedAllStudents = Array.isArray(list) ? list : [];
+        return cachedAllStudents;
+      }).catch(function () { return []; });
+  }
+
+  function enhanceEditPaymentModal() {
+    if (!phonesBackfilled && document.documentElement.classList.contains('gz-app-ready')) {
+      phonesBackfilled = true;
+      origFetch('/german-api.php?action=backfill_english_phones', { credentials: 'same-origin' }).catch(function () {});
+    }
+    var headings = document.querySelectorAll('#root h2, #root h3, #root h4, body > div h2, body > div h3');
+    for (var i = 0; i < headings.length; i++) {
+      var h = headings[i];
+      var txt = (h.textContent || '').trim();
+      if (txt.indexOf('Edit payment:') !== 0 && txt.indexOf('ویرایش پرداخت:') !== 0) continue;
+      var modalBox = h.closest('div[class*="rounded"]');
+      if (!modalBox) continue;
+      if (modalBox.parentElement && !modalBox.parentElement.classList.contains('gzg-ep-backdrop')) {
+        var cs = window.getComputedStyle(modalBox.parentElement);
+        if (cs.position === 'fixed') modalBox.parentElement.classList.add('gzg-ep-backdrop');
+      }
+      if (!modalBox.classList.contains('gzg-ep-modal')) {
+        modalBox.classList.add('gzg-ep-modal');
+      }
+      if (txt.indexOf('Edit payment:') === 0) {
+        h.textContent = txt.replace('Edit payment:', 'ویرایش پرداخت و شماره:');
+      }
+      // Style submit button cleanly
+      modalBox.querySelectorAll('button').forEach(function (b) {
+        var bt = (b.textContent || '').trim().toUpperCase();
+        if (bt === 'SAVE CHANGES' || bt === 'ذخیره تغییرات') {
+          b.textContent = 'ذخیره تغییرات';
+          b.classList.add('gzg-ep-save-btn');
+        }
+      });
+      if (modalBox.querySelector('#gzgEpPhoneBox')) continue;
+
+      var rawName = txt.replace(/^Edit payment:\s*/i, '').replace(/^ویرایش پرداخت[^:]*:\s*/i, '').trim();
+      var form = modalBox.querySelector('form') || modalBox;
+      var box = document.createElement('div');
+      box.id = 'gzgEpPhoneBox';
+      box.className = 'gzg-ep-phone-box';
+      box.innerHTML =
+        '<label for="gzgEpPhoneInput">شماره همراه دانش‌آموز (همگام‌سازی خودکار با سایر ترم‌ها)</label>' +
+        '<div class="gzg-ep-phone-row">' +
+          '<input id="gzgEpPhoneInput" class="gzg-ep-phone-input" type="tel" inputmode="tel" dir="ltr" placeholder="09123456789" autocomplete="off">' +
+          '<button type="button" class="gzg-btn gzg-btn-blue gzg-btn-sm" id="gzgEpPhoneSave">ذخیره شماره</button>' +
+        '</div>';
+      if (form.firstChild) form.insertBefore(box, form.firstChild);
+      else form.appendChild(box);
+
+      (function (stuName, wrapEl) {
+        var curTerm = getActiveEnglishTermId();
+        var inp = wrapEl.querySelector('#gzgEpPhoneInput');
+        var btn = wrapEl.querySelector('#gzgEpPhoneSave');
+        var matchedRow = null;
+        cachedAllStudents = null;
+        fetchAllEnglishStudents().then(function (list) {
+          var targetNorm = normStr(stuName);
+          var fallbackRow = null;
+          for (var j = 0; j < list.length; j++) {
+            var r = list[j];
+            var fn = normStr((r.firstName || '') + ' ' + (r.lastName || ''));
+            if (fn === targetNorm) {
+              if (String(r.termId) === String(curTerm)) { matchedRow = r; break; }
+              if (!fallbackRow) fallbackRow = r;
+            }
+          }
+          if (!matchedRow) matchedRow = fallbackRow;
+          if (matchedRow && inp) {
+            var ph = (matchedRow.phone || '').trim();
+            if (!ph && matchedRow.studentCode) {
+              for (var k = 0; k < list.length; k++) {
+                if (String(list[k].studentCode) === String(matchedRow.studentCode) && (list[k].phone || '').trim()) {
+                  ph = (list[k].phone || '').trim();
+                  break;
+                }
+              }
+            }
+            inp.value = ph;
+          }
+        });
+        if (btn) {
+          btn.addEventListener('click', function () {
+            if (!matchedRow || !matchedRow.id) {
+              toast('شناسه دانش‌آموز یافت نشد.', 'err');
+              return;
+            }
+            var val = (inp ? inp.value : '').trim();
+            btn.disabled = true;
+            api('/german-api.php?action=update_english_phone', {
+              method: 'POST',
+              body: JSON.stringify({ student_id: Number(matchedRow.id), phone: val })
+            }).then(function (res) {
+              btn.disabled = false;
+              cachedAllStudents = null;
+              enDebtorsLoadedAt = 0;
+              toast('شماره همراه ذخیره شد' + (res.synced_other_terms ? (' (و روی ' + res.synced_other_terms + ' ترم دیگر همگام شد)') : '') + ' ✓', 'ok');
+            }).catch(function (err) {
+              btn.disabled = false;
+              toast(err.message || 'خطا در ذخیره شماره', 'err');
+            });
+          });
+        }
+      })(rawName, box);
+    }
+  }
+
   function sync() {
     injectStyles();
     injectGermanNav();
+    enhanceEditPaymentModal();
     if (!document.documentElement.classList.contains('gz-german-open') && activeGerman) {
       activeGerman = false;
     }
