@@ -88,7 +88,7 @@ function interviews_supervisors_catalog(PDO $pdo = null): array {
             'username' => 'saghar',
             'name' => 'Saghar Akbari',
             'fa_name' => 'ساغر اکبری',
-            'phone' => '09227410664',
+            'phone' => '09056499324',
             'alias_ids' => [177, 36],
         ],
         [
