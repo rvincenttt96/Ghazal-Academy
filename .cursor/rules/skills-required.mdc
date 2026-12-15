@@ -1,0 +1,13 @@
+---
+description: Every action must read and follow the project skills before work starts
+alwaysApply: true
+---
+
+# قانون اسکیل
+
+قبل از هر اقدام، اسکیل مربوط را از `skills/` بخوان و طبق همان عمل کن. گزارش باید بگوید کدام اسکیل اعمال شد.
+
+- UI، متن سایت، چیدمان، CSS: `emil-design-eng`، `mobile-native`، `vibe-ui-suite`، `kashi-design`، `antislop`، `antislop-layoutmobile` را با هم بخوان. کامپوننت تازه `kashi-new-component` را هم می‌خواهد.
+- کار سئو، اسکیما، متا و مقالات: `claude-seo` (`skills/claude-seo/skills/seo/SKILL.md` و زیرمهارت‌های مرتبط) و `seo-audit-skill` (`skills/seo-audit-skill/SKILL.md`) را بخوان و اجرا کن.
+- سایر کارهای غیر UI: اسکیل همان حوزه، و اگر در `skills/` نیست نقش `AGENTS.md`.
+- توکن Shop API ترب فقط برای خواندن وضعیت همین گفتگو است. در فایل، کامیت یا پاسخ ننویس. ادغام و روشن/خاموش کردن را بدون دستور صریح مالک نزن.
