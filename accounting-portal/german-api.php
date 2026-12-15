@@ -504,6 +504,15 @@ try {
 
     if ($action === 'english_debtors') {
         $termId = trim((string)($_GET['termId'] ?? ''));
+        if ($termId === '') {
+            $tRow = $pdo->query("SELECT id FROM terms WHERE LOWER(COALESCE(status,'')) = 'active' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+            if (!$tRow) {
+                $tRow = $pdo->query("SELECT id FROM terms ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+            }
+            if ($tRow && isset($tRow['id'])) {
+                $termId = (string)$tRow['id'];
+            }
+        }
         if ($termId !== '' && $termId !== 'all') {
             $st = $pdo->prepare("SELECT id, firstName, lastName, phone, debt, status, termId, studentCode FROM students WHERE termId = ? AND status <> 'paid' AND debt > 0 ORDER BY id DESC");
             $st->execute([$termId]);
@@ -515,7 +524,7 @@ try {
                 ORDER BY s.id DESC
             ");
         }
-        echo json_encode(['ok' => true, 'debtors' => $st->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'termId' => $termId, 'debtors' => $st->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

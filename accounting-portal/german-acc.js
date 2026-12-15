@@ -978,8 +978,25 @@
   function getActiveEnglishTermId() {
     try {
       var m = String(location.hash || '').match(/[?&]term=([^&]+)/i);
-      if (m && m[1]) return decodeURIComponent(m[1]);
-      return sessionStorage.getItem('gz-acc-term') || localStorage.getItem('gz-acc-term') || '';
+      if (m && m[1]) {
+        var ht = decodeURIComponent(m[1]).trim();
+        if (ht && ht !== 'all') return ht;
+      }
+      // Try reading the selected term label directly from the English Registration dropdown button
+      if (gTerms && gTerms.length) {
+        var btns = document.querySelectorAll('#root main button');
+        for (var i = 0; i < btns.length; i++) {
+          var bt = normStr(btns[i].textContent || '').replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); });
+          if (!bt) continue;
+          for (var j = 0; j < gTerms.length; j++) {
+            var tn = normStr(gTerms[j].name || '').replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); });
+            if (tn && bt.indexOf(tn) !== -1) return String(gTerms[j].id);
+          }
+        }
+      }
+      var saved = sessionStorage.getItem('gz-acc-term') || localStorage.getItem('gz-acc-term') || '';
+      if (saved && saved !== 'all') return saved;
+      return '';
     } catch (e) {
       return '';
     }

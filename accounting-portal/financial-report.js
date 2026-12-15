@@ -303,8 +303,10 @@
       sel.onchange = function () {
         termId = sel.value || 'all';
         try {
-          sessionStorage.setItem('gz-acc-term', termId);
-          localStorage.setItem('gz-acc-term', termId);
+          if (termId && termId !== 'all') {
+            sessionStorage.setItem('gz-acc-term', termId);
+            localStorage.setItem('gz-acc-term', termId);
+          }
         } catch (e) {}
         loadData();
       };
