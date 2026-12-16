@@ -1,0 +1,327 @@
+<?php
+/**
+ * Quick-Pay (Self-Service Tuition + Optional Book Package) Helper Library
+ * Public URL: https://panel.ghazalify.com/quick-pay.php
+ *
+ * CRITICAL ACCOUNTING RULES:
+ *  - Lookup is 100% READ-ONLY against ghazali1_Acc.
+ *  - Never write to ghazali1_Acc.students or receipts before Zibal /v1/verify
+ *    returns result === 100 (or 201) AND status === 1 AND exact Rial amount matches.
+ *  - All amounts in ghazali1_Acc are in TOMANS; Zibal API uses RIALS (Tomans * 10).
+ */
+
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/zibal.php';
+require_once __DIR__ . '/sms.php';
+require_once __DIR__ . '/bookstore.php';
+require_once __DIR__ . '/bookstore-internal.php';
+
+function qp_ensure_schema(PDO $panel_pdo): void
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+
+    $panel_pdo->exec("
+        CREATE TABLE IF NOT EXISTS zibal_quick_pay_logs (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            student_code VARCHAR(40) NOT NULL,
+            entered_phone VARCHAR(32) NOT NULL,
+            acc_student_id INT NULL,
+            term_id INT NULL,
+            term_name VARCHAR(80) NULL,
+            student_name VARCHAR(160) NULL,
+            ip_address VARCHAR(64) NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_code (student_code),
+            KEY idx_phone (entered_phone),
+            KEY idx_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $panel_pdo->exec("
+        CREATE TABLE IF NOT EXISTS zibal_quick_pay_sessions (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            token VARCHAR(48) NOT NULL UNIQUE,
+            student_code VARCHAR(40) NOT NULL,
+            entered_phone VARCHAR(32) NOT NULL,
+            acc_student_id INT NOT NULL,
+            term_id INT NOT NULL,
+            term_label VARCHAR(80) NOT NULL,
+            student_name VARCHAR(160) NOT NULL,
+            level_name VARCHAR(80) NOT NULL DEFAULT '',
+            class_type VARCHAR(60) NOT NULL DEFAULT '',
+            tuition_toman INT NOT NULL DEFAULT 0,
+            include_books TINYINT(1) NOT NULL DEFAULT 0,
+            book_package_code VARCHAR(80) NULL,
+            books_json MEDIUMTEXT NULL,
+            books_toman INT NOT NULL DEFAULT 0,
+            fee_toman INT NOT NULL DEFAULT 0,
+            total_toman INT NOT NULL DEFAULT 0,
+            amount_rial BIGINT NOT NULL DEFAULT 0,
+            track_id BIGINT NULL,
+            ref_number VARCHAR(64) NULL,
+            card_number VARCHAR(32) NULL,
+            status ENUM('pending','paid','failed') NOT NULL DEFAULT 'pending',
+            applied_to_acc TINYINT(1) NOT NULL DEFAULT 0,
+            acc_receipt_id INT NULL,
+            bs_order_id INT NULL,
+            book_pickup_code VARCHAR(16) NULL,
+            sms_sent TINYINT(1) NOT NULL DEFAULT 0,
+            sms_response TEXT NULL,
+            paid_at DATETIME NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_track (track_id),
+            KEY idx_code (student_code),
+            KEY idx_status (status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+}
+
+function qp_norm_digits(string $s): string
+{
+    $s = strtr(trim($s), [
+        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+        '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+        '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+    ]);
+    return preg_replace('/\s+/', '', $s);
+}
+
+function qp_norm_level_key(string $level): string
+{
+    $s = qp_norm_digits($level);
+    $s = strtoupper($s);
+    $s = preg_replace('/[^A-Z0-9]+/', '', $s);
+    return $s;
+}
+
+/**
+ * Find the target term for Quick-Pay:
+ * Prioritizes Winter 1 (زمستان ۱) as requested; falls back to newest term.
+ */
+function qp_find_target_term(PDO $acc): ?array
+{
+    $rows = $acc->query("SELECT id, name, status FROM terms ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) return null;
+
+    // 1) Prefer Winter 1 / زمستان 1
+    foreach ($rows as $r) {
+        $n = strtolower(qp_norm_digits((string)($r['name'] ?? '')));
+        if (strpos($n, 'winter1') !== false || strpos($n, 'winter 1') !== false || strpos($n, 'زمستان1') !== false || strpos($n, 'زمستان 1') !== false) {
+            return $r;
+        }
+    }
+    // 2) Fallback: active term
+    foreach ($rows as $r) {
+        if (strtolower((string)($r['status'] ?? '')) === 'active') {
+            return $r;
+        }
+    }
+    // 3) Fallback: latest term
+    return $rows[0];
+}
+
+/**
+ * Match a student's level string (e.g. "B2", "PI 1", "UI3", "K2") against bs_packages catalog.
+ */
+function qp_match_book_package(PDO $panel_pdo, string $level, string $student_code): ?array
+{
+    $norm = qp_norm_level_key($level);
+    if ($norm === '') return null;
+
+    $catalog = bs_student_priced_catalog($panel_pdo);
+    $matched = null;
+    foreach ($catalog as $pkgCode => $pkg) {
+        if (strpos((string)$pkgCode, 'سایر') !== false) continue;
+        $pNorm = qp_norm_level_key((string)$pkgCode);
+        if ($pNorm !== '' && $pNorm === $norm) {
+            $matched = $pkg;
+            break;
+        }
+    }
+    // Secondary match: try prefix without trailing spaces/dashes or common aliases (e.g. FCE 1 -> FCE1)
+    if (!$matched) {
+        foreach ($catalog as $pkgCode => $pkg) {
+            if (strpos((string)$pkgCode, 'سایر') !== false) continue;
+            $pNorm = qp_norm_level_key((string)$pkgCode);
+            if ($pNorm !== '' && (strpos($norm, $pNorm) === 0 || strpos($pNorm, $norm) === 0)) {
+                if (abs(strlen($norm) - strlen($pNorm)) <= 1) {
+                    $matched = $pkg;
+                    break;
+                }
+            }
+        }
+    }
+    if (!$matched || empty($matched['items']) || (int)$matched['total'] <= 0) {
+        return null;
+    }
+
+    // Check if student already ordered this exact package recently (last 60 days, non-returned)
+    $pkgCode = (string)$matched['code'];
+    $st = $panel_pdo->prepare("
+        SELECT id, pickup_code, status, created_at
+        FROM bs_orders
+        WHERE student_code = ?
+          AND status <> 'returned'
+          AND created_at >= DATE_SUB(NOW(), INTERVAL 60 DAY)
+        ORDER BY id DESC
+        LIMIT 10
+    ");
+    $st->execute([$student_code]);
+    $recentOrders = $st->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($recentOrders as $ord) {
+        $ist = $panel_pdo->prepare("SELECT book_title FROM bs_order_items WHERE order_id = ?");
+        $ist->execute([(int)$ord['id']]);
+        $orderedTitles = array_map('trim', $ist->fetchAll(PDO::FETCH_COLUMN));
+        $pkgTitles = array_map(static function ($it) { return trim((string)$it['title']); }, $matched['items']);
+        if ($pkgTitles && count(array_intersect($pkgTitles, $orderedTitles)) === count($pkgTitles)) {
+            return [
+                'already_ordered' => true,
+                'pickup_code' => (string)($ord['pickup_code'] ?? ''),
+                'code' => $pkgCode,
+            ];
+        }
+    }
+
+    return [
+        'already_ordered' => false,
+        'code' => $pkgCode,
+        'items' => $matched['items'],
+        'total' => (int)$matched['total'],
+        'total_label' => (string)$matched['total_label'],
+    ];
+}
+
+/**
+ * Lookup English student in target term (Winter 1) by studentCode ONLY (read-only on ghazali1_Acc).
+ */
+function qp_lookup_student(PDO $panel_pdo, string $raw_code, string $raw_phone): array
+{
+    qp_ensure_schema($panel_pdo);
+
+    $code = qp_norm_digits($raw_code);
+    $phone = sms_normalize_phone($raw_phone);
+
+    if ($code === '' || !preg_match('/^[0-9A-Za-z\-]{2,24}$/', $code)) {
+        return ['ok' => false, 'error' => 'لطفاً شماره پرونده را به درستی وارد کنید.'];
+    }
+    if ($phone === '') {
+        return ['ok' => false, 'error' => 'لطفاً شماره همراه معتبر (۱۱ رقمی با شروع ۰۹) وارد کنید.'];
+    }
+
+    $acc = accounting_pdo();
+    $term = qp_find_target_term($acc);
+    if (!$term) {
+        return ['ok' => false, 'error' => 'ترم فعالی در سیستم حسابداری یافت نشد.'];
+    }
+    $termId = (int)$term['id'];
+    $termName = (string)$term['name'];
+
+    $st = $acc->prepare("
+        SELECT id, firstName, lastName, studentCode, phone, level, classType, totalPayable, amountPaid, debt, status, termId
+        FROM students
+        WHERE termId = ? AND TRIM(studentCode) = ?
+        ORDER BY id DESC
+        LIMIT 1
+    ");
+    $st->execute([$termId, $code]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+
+    if (!$row) {
+        // Check if this studentCode exists in any other term for a friendlier message
+        $stAny = $acc->prepare("SELECT firstName, lastName FROM students WHERE TRIM(studentCode) = ? ORDER BY id DESC LIMIT 1");
+        $stAny->execute([$code]);
+        $any = $stAny->fetch(PDO::FETCH_ASSOC);
+
+        // Log lookup attempt in panel DB (never touches ghazali1_Acc)
+        $panel_pdo->prepare("INSERT INTO zibal_quick_pay_logs (student_code, entered_phone, term_id, term_name, ip_address) VALUES (?, ?, ?, ?, ?)")
+            ->execute([$code, $phone, $termId, $termName, (string)($_SERVER['REMOTE_ADDR'] ?? '')]);
+
+        if ($any) {
+            $nm = trim((string)$any['firstName'] . ' ' . (string)$any['lastName']);
+            return [
+                'ok' => false,
+                'error' => "پروندهٔ {$nm} (شماره {$code}) هنوز برای ترم {$termName} در سیستم ثبت نشده است. لطفاً به واحد حسابداری پیام دهید.",
+            ];
+        }
+        return [
+            'ok' => false,
+            'error' => "شماره پرونده {$code} در سیستم یافت نشد. لطفاً شماره پرونده را مجدداً بررسی کنید.",
+        ];
+    }
+
+    $fullName = trim((string)($row['firstName'] ?? '') . ' ' . (string)($row['lastName'] ?? ''));
+    $level = trim((string)($row['level'] ?? ''));
+    $classType = trim((string)($row['classType'] ?? ''));
+    $totalPayable = max(0, (int)($row['totalPayable'] ?? 0));
+    $amountPaid = max(0, (int)($row['amountPaid'] ?? 0));
+    $debt = max(0, (int)($row['debt'] ?? max(0, $totalPayable - $amountPaid)));
+    $isSettled = (strtolower((string)($row['status'] ?? '')) === 'paid' || $debt <= 0);
+
+    // Log lookup in panel DB (captures parent phone for DB without touching ghazali1_Acc)
+    try {
+        $panel_pdo->prepare("
+            INSERT INTO zibal_quick_pay_logs (student_code, entered_phone, acc_student_id, term_id, term_name, student_name, ip_address)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ")->execute([$code, $phone, (int)$row['id'], $termId, $termName, $fullName, (string)($_SERVER['REMOTE_ADDR'] ?? '')]);
+    } catch (Throwable $e) {
+        // non-blocking
+    }
+
+    $bookPkg = qp_match_book_package($panel_pdo, $level, $code);
+
+    return [
+        'ok' => true,
+        'student' => [
+            'acc_student_id' => (int)$row['id'],
+            'student_code' => $code,
+            'full_name' => $fullName,
+            'level' => $level,
+            'class_type' => $classType,
+            'term_id' => $termId,
+            'term_name' => $termName,
+            'entered_phone' => $phone,
+            'total_payable' => $totalPayable,
+            'amount_paid' => $amountPaid,
+            'debt' => $debt,
+            'is_settled' => $isSettled,
+        ],
+        'books' => $bookPkg,
+    ];
+}
+
+function qp_generate_token(): string
+{
+    return bin2hex(random_bytes(16));
+}
+
+function qp_format_toman(int $amount): string
+{
+    return number_format($amount, 0, '.', ',');
+}
+
+function qp_send_confirmation_sms(array $sess, string $ref_number, string $pickup_code = ''): array
+{
+    $phone = sms_normalize_phone((string)($sess['entered_phone'] ?? ''));
+    if ($phone === '') {
+        return ['ok' => false, 'reason' => 'empty_phone'];
+    }
+    $name = trim((string)($sess['student_name'] ?? ''));
+    $term = trim((string)($sess['term_label'] ?? ''));
+    $total = qp_format_toman((int)($sess['tuition_toman'] ?? 0) + (int)($sess['books_toman'] ?? 0));
+
+    if ($pickup_code !== '') {
+        $text = "آکادمی زبان غزال\n"
+            . "پرداخت شهریه {$term} و کتاب برای {$name} ({$total} تومان) با موفقیت انجام شد.\n"
+            . "کد تحویل کتاب: {$pickup_code}\n"
+            . "کد رهگیری: {$ref_number}";
+    } else {
+        $text = "آکادمی زبان غزال\n"
+            . "پرداخت شهریه {$term} برای {$name} ({$total} تومان) با موفقیت انجام شد.\n"
+            . "کد رهگیری: {$ref_number}";
+    }
+
+    return sms_send_once($phone, $text);
+}
