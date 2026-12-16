@@ -1,0 +1,2488 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "مستندات پلتفرم جامع پرداختی زیبال",
+    "description": "## مقدمه\n\nاین مستندات جهت آسانی استفاده شما از سرویس‌های زیبال جمع آوری شده‌اند. در صورت بروز هر گونه سوال با تیم فنی زیبال تماس بگیرید. وظیفه همکاران ما پاسخ به پیام‌های شما در اسرع وقت می‌باشد.\nلطفا قبل از پیاده‌سازی به نکات زیر توجه نمایید:\n- تمامی درخواست‌های شما از طریق بخش توسعه‌دهندگان - فراخوانی‌ها قابل مشاهده هستند.\n- API‌های زیبال RESTful می‌باشند و درخواست‌ها و پاسخ‌ها به صورت **JSON** رد و بدل می‌شوند.\n- Status Code تمامی درخواست‌های موفق، `200` و تمامی درخواست‌های نامعتبر `400` و خطاهای داخلی سرور زیبال `500` می‌باشد که در این صورت شما می‌توانید با توجه به `message` و `result` و بررسی پارامترهای ارسالی، علت بروز خطا را دریابید.\n- زیبال تنها به درخواست‌هایی که از طرف IP های اعلامی شما ارسال شوند پاسخ خواهد داد.\n- در صورت دریافت هر گونه خطا از جانب زیبال، پس از بررسی مقادیر ارسالی خود، این خطا را به همراه مقادیر ارسالی و مقادیر پاسخ‌ دریافتی را برای ما ارسال کنید. از امکان بروز خطا توسط زیبال باخبریم و به سرعت در راستای حل مشکل قدم برخواهیم داشت!\n- تیم فنی زیبال از طریق بخش پشتیبانی سایت، چت آنلاین و ایمیل `info@zibal.ir` به سوالات شما در سریعترین زمان ممکن پاسخ خواهد داد.\n## احراز هویت\nزیبال از طریق هدر Authorization جهت احراز هویت درخواست‌ها استفاده می‌کند.\nبه این ترتیب تمامی درخواست‌های شما بایستی حاوی هدر به شکل زیر باشد:  \n\n\n``` \nAuthorization: Bearer {{ACCESS TOKEN}} \n```\n\n\nشما میتوانید با مراجعه به حساب کاربری/توسعه دهندگان/گزینه API Token ها، ACCESS TOKEN مربوط به خود را ایجاد نمایید.\nهر پنل کاربری می‌تواند بینهایت ACCESS TOKEN از زیبال با دسترسی به API های متفاوت دریافت کند.\nامکان محدودسازی برای IP های دلخواه و همچنین ایجاد محدودیت در سطح دسترسی ACCESS TOKEN ها با مراجعه به پنل کاربری امکان پذیر می‌باشد.\n",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.zibal.ir",
+      "description": "سرور اصلی زیبال"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "کیف پول",
+      "description": "عملیات مربوط به مدیریت و مشاهده موجودی کیف پول‌ها.\n"
+    },
+    {
+      "name": "گزارشات",
+      "description": "دریافت گزارشات تسویه، درگاه و استرداد.\n"
+    },
+    {
+      "name": "ذی‌نفع‌ها",
+      "description": "هر حساب کاربری در زیبال، می‌تواند بی‌نهایت ذی‌نفع داشته باشد. این ذی‌نفع‌ها در تسهیم به ازای هر سفارش در درگاه پرداخت اینترنتی و همچنین تسویه مبالغ استفاده می‌شوند.\nبا استفاده از پایانه‌یتعریف ذی‌نفعو یا داخل پنل کاربری زیبال شما می‌توانید با ارسال شماره شبای آن‌ها ذی‌نفع‌های خود را در سیستم زیبال تعریف کرده و پس از تایید آن‌ها، درخواست‌ تسویه برای آن حساب‌ها صادر نمایید.\n"
+    },
+    {
+      "name": "استرداد (Refund)",
+      "description": "عملیات مربوط به استرداد وجه تراکنش‌ها.\n"
+    },
+    {
+      "name": "جداول",
+      "description": "## کدهای نتیجه\n\n### جدول کدهای نتیجه عمومی\n\n| کد | توضیحات |\n| :--- | :--- |\n| 1 | موفق |\n| 2 | API Key به درستی ارسال نشده است. |\n| 3 | API Key صحیح نیست. |\n| 4 | اجازه دسترسی به این سرویس صادر نشده‌است. |\n| 5 | callbackUrl نامعتبر است. |\n| 6 | مقدار ورودی نامعتبر است |\n| 7 | IP ارسال‌کننده درخواست نامعتبر می‌باشد. |\n| 8 | API Key غیرفعال است. |\n| 9 | حداقل مبلغ باید 1000 ریال باشد. |\n| 21 | شماره شبای وارد شده معتبر نیست.( 26 کاراکتر و شروع با IR و بدون خط تیره (-) و فاصله) |\n| 29 | موجودی کیف‌پول کارمزد برای این عملیات کافی نیست |\n| 44 | با ورودی های داده شده شبای مورد نظر یافت نشد |\n| 45 | سرویس دهنده ها برای استعلام در دسترس نیستند |\n\n### جدول کدهای نتیجه کیف پول\n\n| کد | توضیحات |\n| :--- | :--- |\n| 10 | کیف پول انتخاب شده وجود ندارد. |\n| 11 | مبلغ درخواستی از موجودی کیف پول بیشتر است. |\n| 12 | حداقل مبلغ تسویه 10000 ریال است. |\n| 13 | تاخیر تسویه از حد مجاز اکانت شما کمتر است. |\n| 14 | درخواست تسویه مورد نظر وجود ندارد. |\n| 15 | این مقدار تاخیر تسویه برای حساب کاربری شما مجاز نمی‌باشد. |\n| 16 | دسترسی این نوع درخواست تسویه برای کیف پول مورد نظر وجود ندارد. |\n| 17 | امکان ثبت درخواست تسویه آنی برای مبالغ بیشتر از 100 میلیون تومان وجود ندارد. |\n| 18 | مرچنت درگاه مورد نظر مورد یافت نشد و یا غیر فعال است. |\n\n### جدول کدهای نتیجه ذی‌نفع‌ها\n\n| کد | توضیحات |\n| :--- | :--- |\n| 20 | نام وارد نشده‌است. |\n| 21 | شماره شبای وارد شده نامعتبر است (شروع با IR و 26 کاراکتر) |\n| 22 | ذی‌نفع قبلا ثبت شده است. |\n| 23 | ذی‌نفع نامعتبر است. |\n| 24 | ذی‌نفع غیرفعال است. |\n| 25 | امکان ویرایش ذی‌نفع فعال وجود ندارد. |\n| 26 | مقدار اعتبار استعلام شبای شما به پایان رسیده است. |\n\n### جدول کدهای نتیجه استرداد\n\n| کد | توضیحات |\n| :--- | :--- |\n| 1 | تراکنشی یافت نشد |\n| 2 | کیف پول مورد نظر یافت نشد. |\n| 3 | ریفاند این تراکنش در حال پردازش است |\n| 4 | ریفاند این تراکنش انجام شده است |\n| 5 | تراکنش درخواست شده موفق نبوده است |\n| 6 | مبلغ وارد شده از مبلغ تراکنش بیشتر است |\n| 7 | امکان ریفاند این تراکنش به دلیل عدم دسترسی به شماره کارت میسر نیست. |\n| 8 | شماره کارت معتبر نیست. |\n| 9 | موجودی شما برای انجام این ریفاند کافی نیست |\n| 10 | مبلغ ریفاند قابل انجام از 1000 تومان کمتر است. |\n| 11 | موجودی کیف پول شما برای کسر کارمزد این ریفاند کافی نیست |\n| 14 | حساب متصل بانکداری شرکتی یافت نشد. |\n| 15 | ریفاند از بانکداری شرکتی از ساعت ۱۱:۵۰ تا ۱۲ امکان پذیر نمی‌باشد. |\n| 16 | ریفاند از منبع بانک خاورمیانه از ساعت ۱۲ تا ۲ شب امکان‌پذیر نمی‌باشد. |\n| 17 | مبلغ ریفاند از منبع بانکداری شرکتی نمی‌تواند بیشتر از ۱۰۰ میلیون تومان باشد. |\n| 18 | خطا در تبدیل شماره کارت به شبا ریفاند از منبع بانکداری شرکتی |\n| 19 | ریفاند از منبع بانکداری شرکتی این تراکنش به مشکل خورده است و تا ساعاتی دیگر این ریفاند بررسی می‌شود. |\n| 20 | خطا در کارت به شبا: شبا قابل استعلام و واریز نبود |\n| 500 | خطای ناشناخته در ریفاند بانکداری شرکتی - بررسی می‌کنیم. |\n\n## جداول مشخصات\n\n### جدول مشخصات ذی‌نفع\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| id | int | شناسه ذی‌نفع |\n| bankAccount | string | شماره شبای ذی‌نفع |\n| name | string | نام ذی‌نفع |\n| status | int | 0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده |\n\n### جدول فیلتر ذی‌نفع‌ها\n\nاین شیء جهت فیلتر کردن گزارشات بر اساس ذی‌نفع‌ها مورد استفاده قرار می‌‌گیرد. لازم به ذکر است ارسال تنها یکی از پارامترهای id یا bankAccount کافی است.\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| id | int | شناسه ذی‌نفع |\n| bankAccount | string | شماره شبای ذی‌نفع |\n\n### جدول جزئیات تسویه\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| createdAt | ISO-Date | تاریخ ایجاد تسویه یا انجام تراکنش |\n| amount | long | مبلغ تسویه (ریال) |\n| type | int | 1: تراکنش تسهیمی درگاه، 2: تسویه کیف پول |\n| transactionId | String | مقدار trackId تراکنش درگاه برمیگردد |\n| transactionOrderId | String | شناسه سفارش تراکنش که کاربر ارسال کرده است |\n| description | String | توضیحات |\n| subMerchant | Object | اطلاعات صاحب حساب مقصد (در صورت استفاده از تسویه بدون ثبت ذی‌نفع) |\n| checkoutRequestId | String | شناسه رهگیری تسویه |\n| uniqueCode | String | شناسه یکتا |\n\n### جدول جزئیات صف تسویه\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| id | string | شناسه تسویه (قابل استفاده برای لغو تسویه) |\n| createdAt | String | تاریخ شمسی ایجاد آیتم تسویه |\n| amount | long | مبلغ تسویه (ریال) |\n| description | String | توضیحات |\n| type | int | 1: تراکنش تسهیمی درگاه، 2: تسویه کیف پول |\n| transactionId | String | مقدار trackId تراکنش درگاه برمیگردد |\n| transactionOrderId | String | شناسه سفارش تراکنش که کاربر ارسال کرده است |\n\n### جدول مشخصات تسویه\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| details | Array[Object] | جزئیات هر تسویه (در صورتی که verbose == true ارسال می‌شود) |\n| settlementDate | string (ISO-Date) | تاریخ واریز به فرمت ISO-Date |\n| type | int | 3: تسویه به حساب بانکی |\n| persianSettlementDate | string | تاریخ واریز به فرمت شمسی |\n| refNumber | string | شناسه مرجع |\n| amount | long | مبلغ تسویه (به ریال) |\n| status | int | وضعیت تسویه (۰: موفق - ۱: برگشت‌خورده به حساب - ۲: اصلاح به کیف‌پول) |\n| subMerchant | Object | ذی‌نفع تسویه (در صورتی که verbose == false تنها bankAccount ارسال می‌شود.) |\n\n### جدول مشخصات تراکنش درگاه آنلاین\n\n| پارامتر | نوع | توضیحات | ارسال فقط در حالت verbose=true |\n| :--- | :--- | :--- | :--- |\n| amount | Long | مبلغ تراکنش (ریال) | - |\n| trackId | Long | شناسه تراکنش | - |\n| orderId | String | شماره سفارش فروشگاه شما | - |\n| status | int | وضعیت تراکنش | - |\n| paidAt | ISO-Date | تاریخ و زمان پرداخت تراکنش | - |\n| refNumber | String | شناسه مرجع یکتای بانکی | بله |\n| description | String | توضیحات | بله |\n| mobile | String | تلفن همراه پرداخت کننده | بله |\n| cardNumber | String | شماره کارت mask شده پرداخت کننده | بله |\n| multiplexingInfos | Array[Object] | لیستی از آیتم‌های تسهیم | بله |\n\n### جدول مشخصات استرداد\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| refundId | String | شناسه استرداد |\n| checkoutDetail | Object | شیء ای حاوی اطلاعات واریز |\n| transactionDetail | Object | شیء ای حاوی اطلاعات تراکنش درگاه |\n| statusEn | String | وضعیت استرداد |\n| status | int | وضعیت استرداد |\n\n### جدول مشخصات کیف پول\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| id | int | شناسه هر کیف پول - این شناسه در پنل کاربری نیز قابل رویت می‌باشد |\n| name | string | نام کیف پول |\n| balance | long | موجودی کیف پول (به ریال) |\n| withdrawableBalance | long | جمع قابل برداشت (برای تسویه لحظه ای) به ریال |\n\n### جدول کارمزد تسویه\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| wage | long | کارمزد تسویه به ریال |\n| sufficient | boolean | آیا موجودی کیف پول به همراه کارمزد برای انجام این تسویه کافی است یا نه. |\n\n### جدول آیتم تسهیم\n\nاین شیء اطلاعات تسهیم و مبلغ واریز شده بابت این تراکنش را نشان می‌دهد.\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| id | int | شناسه ذی‌نفع در زیبال |\n| bankAccount | string | شماره شبای ذی‌نفع |\n| amount | long | مبلغ سهم ذی نفع |\n\n### جدول وضعیت استرداد\n\n| مقدار | نوع | statusEn |\n| :--- | :--- | :--- |\n| 0 | در انتظار پردازش | PENDING |\n| 1 | پردازش شده در انتظار واریز | ALLOCATED |\n| 2 | موفق | DONE |\n| 3 | ناموفق | FAILED |\n\n### جدول نوع استرداد\n\n| مقدار | نوع |\n| :--- | :--- |\n| 1 | در لحظه - این سیستم، از کارافتاده است |\n| 3 | ریفاند psp - این سیستم، از کارافتاده است |\n| 4 | از طربق بانکداری شرکتی |\n\n### جدول مشخصات صاحب حساب\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| name | String | نام صاحب حساب |\n| bankAccount | String | شماره شبا |\n| bankName | String | نام بانک |\n| deposit | String | شماره حساب |\n\n### جدول مشخصات کد پستی\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| address | Object | شیء آدرس (به بخش جداول، جدول مشخصات آدرس مراجعه کنید.) |\n\n### جدول مشخصات آدرس\n\n| پارامتر | نوع | توضیحات |\n| :--- | :--- | :--- |\n| province | String | استان |\n| town | String | شهر |\n| district | String | منطقه |\n| street | String | خیابان اصلی |\n| street2 | String | خیابان فرعی |\n| number | String | پلاک |\n| floor | String | طبفه |\n| sideFloor | String | واحد |\n| buildingName | String | نام ساختمان |\n| description | String | توضیحات |\n"
+    }
+  ],
+  "paths": {
+    "/v1/wallet/list": {
+      "get": {
+        "tags": [
+          "کیف پول"
+        ],
+        "summary": "لیست کیف پول‌ها",
+        "description": "از این پایانه می‌توانید جهت بازیابی لیست کیف‌پول‌ها به همراه وضعیت و مقدار موجودی آن‌ها استفاده نمایید.",
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "description": "پیغام حاوی نتیجه درخواست",
+                      "type": "string",
+                      "example": "موفق"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید.",
+                      "example": 1
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "اطلاعات و موجودی کیف‌ پول‌ها. مشخصات کیف پول",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "description": "شناسه هر کیف پول - این شناسه در پنل کاربری نیز قابل رویت می‌باشد"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "نام کیف پول"
+                          },
+                          "balance": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "موجودی کیف پول (به ریال)"
+                          },
+                          "withdrawableBalance": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "جمع قابل برداشت (برای تسویه لحظه ای) به ریال"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "message": "موفق",
+                  "result": 1,
+                  "data": [
+                    {
+                      "name": "اصلی زیبال",
+                      "withdrawableBalance": 105000,
+                      "balance": 185000,
+                      "id": 1010101
+                    },
+                    {
+                      "balance": 954000,
+                      "withdrawableBalance": 105000,
+                      "name": "حقوق کارکنان",
+                      "id": 1010450
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/balance": {
+      "post": {
+        "tags": [
+          "کیف پول"
+        ],
+        "summary": "دریافت موجودی",
+        "description": "از این پایانه می‌توانید جهت استعلام موجودی یک کیف پول استفاده نمایید.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "description": "شناسه کیف پول",
+                    "example": 1010101
+                  }
+                }
+              },
+              "example": {
+                "id": 1010101
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "پیغام حاوی نتیجه درخواست",
+                      "example": "موفق"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید.",
+                      "example": 1
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "اطلاعات و موجودی کیف‌ پول‌ها. مشخصات کیف پول",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "description": "شناسه هر کیف پول - این شناسه در پنل کاربری نیز قابل رویت می‌باشد"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "نام کیف پول"
+                          },
+                          "balance": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "موجودی کیف پول (به ریال)"
+                          },
+                          "withdrawableBalance": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "جمع قابل برداشت (برای تسویه لحظه ای) به ریال"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "message": "موفق",
+                  "result": 1,
+                  "data": [
+                    {
+                      "balance": 185000,
+                      "withdrawableBalance": 105000,
+                      "name": "اصلی زیبال",
+                      "id": 1010101
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/refund": {
+      "post": {
+        "tags": [
+          "استرداد (Refund)"
+        ],
+        "summary": "استرداد",
+        "description": "از این پایانه می‌توانید جهت استرداد وجه تراکنش‌های درگاه استفاده کنید.\nاسترداد وجه،‌ به دو روش قابل انجام است:\n1. Refund: در این روش پول از حساب متصل شما، برداشت شده و به کارت پرداخت کننده تراکنش، استرداد می‌شود. مبلغ تراکنش درگاه،‌ همچنان با شما تسویه خواهد شد. امکان استرداد بخشی از مبلغ تراکنش در این روش وجود دارد. محدودیت زمانی و یا تعدادی روی درخواست ریفاند تراکنش وجود ندارد. این روش برای همه تراکنش‌های موفق قابل انجام است.\n2. Reverse: در این روش، پول از طریق شاپرک به کارت مبدا برگشت داده می‌شود و پولی به حساب شما واریز و یا برداشت نمی‌شود. در این روش کل مبلغ، به مبدا استرداد شده و قابلیت استرداد بخشی از مبلغ رو نداریم. ریورس معمولا تا یک ساعت پس از انجام تراکنش قابل انجام است. همه درگاه‌ها قابلیت ریورس را ندارند، در حال حاضر فقط درگاه‌های سپ، سپهر، آپ و سداد از ریورس پشتیبانی می‌کنند.\n\n**نکته:** جهت استفاده از قابلیت استرداد وجه تراکنش های درگاه، باید ابتدا دسترسی بانکداری شرکتی خود را فعال کرده باشید. پس از فعال‌سازی حساب شما، با استفاده از این وب سرویس، مبلغ استرداد وجه از مبدا حساب متصل بانکداری شرکتی با کاربر شما تسویه‌ خواهد شد.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "trackId",
+                  "accountId"
+                ],
+                "properties": {
+                  "trackId": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "شناسه تراکنش موفق درگاه پرداخت زیبال",
+                    "example": 2808993485
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "description": "شناسه حساب بانکداری شرکتی متصل",
+                    "example": "677b99b16f38030013011ed7"
+                  },
+                  "tryReverse": {
+                    "type": "boolean",
+                    "description": "مقدار دیفالت برابر false می‌باشد.\nاگر tryReverse=true: اولویت با ریورس باشد، و اگر ریورس امکان پذیر نبود، ریفاند انجام شود.\nاگر tryReverse=false: ریفاند انجام شود.\n",
+                    "default": false
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "مبلغ مورد نظر به ریال برای ریفاند که باید حتما کوچک تر یا مساوی مبلغ تراکنش باشد.\nدر صورت نفرستادن مبلغ، کل مبلغ به کاربر استرداد خواهد شد.\nاگر tryReverse:true ارسال شود و مبلغ مربوط به بخشی از تراکنش باشد، ریفاند صورت میگیرد.\n",
+                    "example": 30000
+                  },
+                  "cardNumber": {
+                    "type": "string",
+                    "description": "در صورت ارسال این فیلد، ریفاند به این شماره کارت انجام می‌شود.",
+                    "example": 6037991122334455
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "توضیحات استرداد وجه",
+                    "example": "استرداد وجه سفارش شماره ۱۲۳۴"
+                  }
+                }
+              },
+              "examples": {
+                "tryReverseTrue": {
+                  "summary": "نمونه در حالت tryReverse=true",
+                  "value": {
+                    "trackId": 2808993485,
+                    "accountId": "677b99b16f38030013011ed7",
+                    "tryReverse": true
+                  }
+                },
+                "tryReverseFalse": {
+                  "summary": "نمونه در حالت tryReverse=false",
+                  "value": {
+                    "trackId": 2808993485,
+                    "accountId": "677b99b16f38030013011ed7",
+                    "amount": 30000,
+                    "tryReverse": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "description": "وضعیت درخواست"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "کد نتیجه درخواست. اگر result==1 باشد درخواست استرداد موفق ثبت شده است."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "پیغام حاوی نتیجه درخواست"
+                    },
+                    "data": {
+                      "description": "شیء ای حاوی اطلاعات استرداد",
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "description": "بدنه پاسخ در صورتیکه reverse انجام شده باشد.",
+                          "properties": {
+                            "reversed": {
+                              "type": "boolean",
+                              "description": "ریورس انجام شده است؟"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "description": "بدنه پاسخ در صورتیکه refund انجام شده باشد.",
+                          "properties": {
+                            "reversed": {
+                              "type": "boolean",
+                              "description": "ریورس انجام شده است؟"
+                            },
+                            "remaining": {
+                              "type": "integer",
+                              "format": "int64",
+                              "description": "باقی مانده مبلغ قابل استرداد"
+                            },
+                            "split": {
+                              "type": "array",
+                              "description": "لیستی از شی",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "wageAmount": {
+                                    "type": "integer",
+                                    "format": "int64",
+                                    "description": "مبلغ کارمزد"
+                                  },
+                                  "amount": {
+                                    "type": "integer",
+                                    "format": "int64",
+                                    "description": "مبلغ استرداد"
+                                  },
+                                  "predictedTime": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "description": "پیش بینی زمان واریز"
+                                  },
+                                  "refundId": {
+                                    "type": "string",
+                                    "description": "شناسه استرداد"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "examples": {
+                  "reverseResponse": {
+                    "summary": "پاسخ در صورتیکه reverse انجام شده باشد",
+                    "value": {
+                      "status": true,
+                      "result": 1,
+                      "message": "موفق",
+                      "data": {
+                        "reversed": true
+                      }
+                    }
+                  },
+                  "refundResponse": {
+                    "summary": "پاسخ در صورتیکه refund انجام شده باشد",
+                    "value": {
+                      "status": true,
+                      "result": 1,
+                      "message": "با موفقیت ثبت شد.",
+                      "data": {
+                        "reversed": false,
+                        "remaining": 49950000,
+                        "split": [
+                          {
+                            "wageAmount": 0,
+                            "amount": 30000,
+                            "predictedTime": "2025-05-13T10:45:00.898717",
+                            "refundId": "184787"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/report/checkout": {
+      "post": {
+        "tags": [
+          "گزارشات"
+        ],
+        "summary": "گزارش تسویه",
+        "description": "گزارش واریزی‌ها",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fromDate": {
+                    "type": "string",
+                    "description": "تسویه‌های بعد از این تاریخ در پاسخ ارسال می‌شوند (ISO-Date یا Unix Timestamp)",
+                    "example": "2017-10-10T03:45:00"
+                  },
+                  "toDate": {
+                    "type": "string",
+                    "description": "تسویه‌های قبل از این تاریخ در پاسخ ارسال می‌شوند (ISO-Date یا Unix Timestamp)",
+                    "example": 1547079300000
+                  },
+                  "page": {
+                    "type": "integer",
+                    "default": 1,
+                    "description": "شماره صفحه (از 1 شروع می‌شود)",
+                    "example": 1
+                  },
+                  "size": {
+                    "type": "integer",
+                    "default": 100,
+                    "description": "تعداد گزارشات در هر صفحه",
+                    "example": 10
+                  },
+                  "subMerchants": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "شناسه ذی‌نفع",
+                          "example": "sjUEMh"
+                        },
+                        "bankAccount": {
+                          "type": "string",
+                          "description": "شماره شبای ذی‌نفع",
+                          "example": "IR110011001100110011001100"
+                        }
+                      }
+                    },
+                    "description": "در صورت ارسال این پارامتر، گزارشات تسویه با ذی‌نفع‌های ارسالی در پاسخ ارسال می‌شوند (مشخصات فیلتر ذی‌نفع‌ها)"
+                  },
+                  "transactionTrackId": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "جستجوی تسویه مربوط به یک تراکنش درگاه با trackId یا شماره تراکنش",
+                    "example": 123456
+                  },
+                  "verbose": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "در صورت true بودن این پارامتر، آرایه details ارسال می‌شود.",
+                    "example": true
+                  }
+                }
+              },
+              "example": {
+                "verbose": true,
+                "page": 1,
+                "size": 10,
+                "subMerchants": [
+                  {
+                    "id": "sjUEMh"
+                  },
+                  {
+                    "bankAccount": "IR110011001100110011001100"
+                  }
+                ],
+                "fromDate": "2017-10-10T03:45:00",
+                "toDate": 1547079300000
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "پیغام حاوی نتیجه درخواست"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "تعداد کل نتایج"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "لیستی از اشیا (مشخصات تسویه)",
+                        "properties": {
+                          "details": {
+                            "type": "array",
+                            "description": "جزئیات هر تسویه (در صورتی که verbose == true ارسال می‌شود) (مشخصات جزئیات تسویه)",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "createdAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "description": "تاریخ ایجاد تسویه یا انجام تراکنش"
+                                },
+                                "amount": {
+                                  "type": "integer",
+                                  "format": "int64",
+                                  "description": "مبلغ تسویه (ریال)"
+                                },
+                                "type": {
+                                  "type": "integer",
+                                  "description": "نوع (1: تراکنش تسهیمی درگاه، 2: تسویه کیف پول)"
+                                },
+                                "transactionId": {
+                                  "type": "string",
+                                  "description": "مقدار trackId تراکنش درگاه برمیگردد"
+                                },
+                                "transactionOrderId": {
+                                  "type": "string",
+                                  "description": "شناسه سفارش تراکنش که کاربر ارسال کرده است"
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "description": "توضیحات"
+                                },
+                                "subMerchant": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "شناسه ذی‌نفع"
+                                    },
+                                    "bankAccount": {
+                                      "type": "string",
+                                      "description": "شماره شبای ذی‌نفع"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "description": "نام ذی‌نفع"
+                                    },
+                                    "status": {
+                                      "type": "integer",
+                                      "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)"
+                                    }
+                                  },
+                                  "description": "اطلاعات صاحب حساب مقصد (مشخصات ذی‌نفع)"
+                                },
+                                "checkoutRequestId": {
+                                  "type": "string",
+                                  "description": "شناسه رهگیری تسویه"
+                                },
+                                "uniqueCode": {
+                                  "type": "string",
+                                  "description": "شناسه یکتا"
+                                }
+                              }
+                            }
+                          },
+                          "settlementDate": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "تاریخ واریز به فرمت ISO-Date"
+                          },
+                          "type": {
+                            "type": "integer",
+                            "description": "نوع تسویه (3: تسویه به حساب بانکی)"
+                          },
+                          "persianSettlementDate": {
+                            "type": "string",
+                            "description": "تاریخ واریز به فرمت شمسی"
+                          },
+                          "refNumber": {
+                            "type": "string",
+                            "description": "شناسه مرجع"
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "مبلغ تسویه (به ریال)"
+                          },
+                          "status": {
+                            "type": "integer",
+                            "description": "وضعیت تسویه (۰: موفق - ۱: برگشت‌خورده به حساب - ۲: اصلاح به کیف‌پول)"
+                          },
+                          "subMerchant": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "شناسه ذی‌نفع"
+                              },
+                              "bankAccount": {
+                                "type": "string",
+                                "description": "شماره شبای ذی‌نفع"
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "نام ذی‌نفع"
+                              },
+                              "status": {
+                                "type": "integer",
+                                "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)"
+                              }
+                            },
+                            "description": "مشخصات ذی‌نفع تسویه. در صورتی که ``verbose == false`` تنها ``bankAccount`` ارسال میشود"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "verboseTrue": {
+                    "summary": "در حالت verbose=true",
+                    "value": {
+                      "message": "موفق",
+                      "result": 1,
+                      "total": 4,
+                      "data": [
+                        {
+                          "settlementDate": "2018-12-29T15:45:00.691000",
+                          "persianSettlementDate": "1397/10/08 عصر",
+                          "refNumber": "971008062240101",
+                          "amount": 825000,
+                          "subMerchant": {
+                            "id": "sjUEMh",
+                            "bankAccount": "IR001100110011001100110011",
+                            "name": "همایون شجریان",
+                            "status": 1
+                          },
+                          "details": [
+                            {
+                              "createdAt": "2018-12-07T19:56:40",
+                              "amount": 350000,
+                              "type": 3,
+                              "transactionId": "123",
+                              "transactionOrderId": "123",
+                              "description": "تراکنش کارتخوان",
+                              "checkoutRequestId": "5586506",
+                              "uniqueCode": "PANEL-1703126436348-cOL2bD-10000"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "verboseFalse": {
+                    "summary": "در حالت verbose=false",
+                    "value": {
+                      "message": "موفق",
+                      "result": 1,
+                      "total": 4,
+                      "data": [
+                        {
+                          "settlementDate": "2018-12-29T15:45:00.571000",
+                          "persianSettlementDate": "1397/10/08 عصر",
+                          "refNumber": "9710080122411111",
+                          "amount": 1880000,
+                          "details": [],
+                          "subMerchant": {
+                            "bankAccount": "IR110011001100110011001100",
+                            "name": "همایون شجریان",
+                            "id": "sjUEMh",
+                            "status": 1
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/report/checkout/queue": {
+      "post": {
+        "tags": [
+          "گزارشات"
+        ],
+        "summary": "صف تسویه",
+        "description": "درخواست‌های تسویه از زمان ثبت‌شدن تا اطلاع به بانک در صف تسویه قرار می‌گیرند. از طریق این پایانه می‌توانید این صف را مشاهده نمایید و در صورت نیاز، درخواست تسویه را لغو نمایید.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subMerchants": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "شناسه ذی‌نفع",
+                          "example": "sjUEMh"
+                        },
+                        "bankAccount": {
+                          "type": "string",
+                          "description": "شماره شبای ذی‌نفع",
+                          "example": "IR110011001100110011001100"
+                        }
+                      }
+                    },
+                    "description": "در صورت ارسال این پارامتر، صف تسویه با ذی‌نفع‌های ارسالی در پاسخ ارسال می‌شوند (مشخصات فیلتر ذی‌نفع‌ها)"
+                  },
+                  "verbose": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "در صورت true بودن این پارامتر، اطلاعات اضافی ذی‌نفع (name و id) در شیء subMerchant و همچنین details ارسال می‌شود.",
+                    "example": false
+                  }
+                }
+              },
+              "example": {
+                "verbose": false,
+                "subMerchants": [
+                  {
+                    "id": "sjUEMh"
+                  },
+                  {
+                    "bankAccount": "IR110011001100110011001100"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "پیغام حاوی نتیجه درخواست"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "اطلاعات صف تسویه (مشخصات جزئیات صف تسویه)",
+                        "properties": {
+                          "details": {
+                            "type": "array",
+                            "description": "جزئیات هر درخواست تسویه (در صورتی که verbose == true ارسال می‌شود) (مشخصات جزئیات صف تسویه)",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "شناسه تسویه (قابل استفاده برای لغو تسویه)"
+                                },
+                                "createdAt": {
+                                  "type": "string",
+                                  "description": "تاریخ شمسی ایجاد آیتم تسویه"
+                                },
+                                "amount": {
+                                  "type": "integer",
+                                  "format": "int64",
+                                  "description": "مبلغ تسویه (ریال)"
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "description": "توضیحات"
+                                },
+                                "type": {
+                                  "type": "integer",
+                                  "description": "نوع (1: تراکنش تسهیمی درگاه، 2: تسویه کیف پول)"
+                                },
+                                "transactionId": {
+                                  "type": "string",
+                                  "description": "مقدار trackId تراکنش درگاه برمیگردد"
+                                },
+                                "transactionOrderId": {
+                                  "type": "string",
+                                  "description": "شناسه سفارش تراکنش که کاربر ارسال کرده است"
+                                }
+                              }
+                            }
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "مبلغ تسویه (به ریال)"
+                          },
+                          "wage": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true,
+                            "description": "کارمزد تسویه"
+                          },
+                          "persianPredictedCheckoutDate": {
+                            "type": "string",
+                            "description": "تاریخ شمسی پیش‌بینی شده واریز (بر اساس سیکل پایا و تنظیمات تسویه)"
+                          },
+                          "predictedCheckoutDate": {
+                            "type": "string",
+                            "description": "تاریخ پیش‌بینی شده واریز (بر اساس سیکل پایا و تنظیمات تسویه) (فرمت : YYYY/MM/DD)"
+                          },
+                          "subMerchant": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "شناسه ذی‌نفع"
+                                  },
+                                  "bankAccount": {
+                                    "type": "string",
+                                    "description": "شماره شبای ذی‌نفع"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "description": "نام ذی‌نفع"
+                                  },
+                                  "status": {
+                                    "type": "integer",
+                                    "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)"
+                                  }
+                                }
+                              }
+                            ],
+                            "description": "مشخصات ذی‌نفع تسویه. در صورتی که ``verbose == false`` تنها ``bankAccount`` ارسال میشود"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "verboseTrue": {
+                    "summary": "در حالت verbose=true",
+                    "value": {
+                      "data": [
+                        {
+                          "amount": 888000000,
+                          "subMerchant": {
+                            "id": "9Sv12t",
+                            "bankAccount": "IR110011001100110011001100",
+                            "name": "فاطمه معتمدآریا"
+                          },
+                          "persianPredictedCheckoutDate": "1397/10/09",
+                          "predictedCheckoutDate": "2018/12/30",
+                          "details": [
+                            {
+                              "type": 3,
+                              "amount": 202000,
+                              "createdAt": "1398/01/29-16:33:44",
+                              "description": ""
+                            }
+                          ]
+                        }
+                      ],
+                      "message": "موفق",
+                      "result": 1
+                    }
+                  },
+                  "verboseFalse": {
+                    "summary": "در حالت verbose=false",
+                    "value": {
+                      "data": [
+                        {
+                          "amount": 7209000,
+                          "subMerchant": {
+                            "bankAccount": "IR001100110011001100110011"
+                          },
+                          "details": [],
+                          "persianPredictedCheckoutDate": "1397/10/09",
+                          "predictedCheckoutDate": "2018/12/30"
+                        }
+                      ],
+                      "message": "موفق",
+                      "result": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/report/checkout/inquire": {
+      "post": {
+        "tags": [
+          "گزارشات"
+        ],
+        "summary": "استعلام تسویه",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "walletId"
+                ],
+                "properties": {
+                  "checkoutRequestId": {
+                    "type": "string",
+                    "description": "شناسه رهگیری تسویه (یا uniqueCode ارسال شود)",
+                    "example": "1"
+                  },
+                  "uniqueCode": {
+                    "type": "string",
+                    "description": "شناسه یکتا به ازای هر تسویه یکتا. این شناسه برای درخواست‌‌های تسویه از یک کیف پول، یکتا است و در صورتی که دو بار یک شناسه در درخواست تسویه ارسال شود، زیبال درخواست دوم را نمی‌پذیرد.",
+                    "example": "unique-code-123"
+                  },
+                  "walletId": {
+                    "type": "string",
+                    "description": "شناسه کیف‌پول مبدا",
+                    "example": "1234"
+                  }
+                }
+              },
+              "example": {
+                "checkoutRequestId": "1",
+                "walletId": "1234"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "پاسخ استعلام تسویه (وابسته به وضعیت تسویه)"
+                    }
+                  }
+                },
+                "examples": {
+                  "success": {
+                    "summary": "در صورت پردازش موفق تسویه",
+                    "value": {
+                      "message": "موفق",
+                      "result": 1,
+                      "data": {
+                        "status": "واریز شده",
+                        "type": "checkout",
+                        "checkoutStatus": 0,
+                        "amount": 100000,
+                        "bankAccount": "IRXXXXXXXXXXXXXXX",
+                        "subMerchantName": "همایون شجریان",
+                        "refCode": "XXXXXX",
+                        "trackId": "XXXXXX",
+                        "settlementDate": "2022-03-21T13:45:00.654000",
+                        "settlementDateJalali": "1401/01/01-13:45:00",
+                        "settlementDateJalaliPretty": "01 فروردین 13:45",
+                        "details": [
+                          {
+                            "amount": 100000,
+                            "checkoutWage": 10000,
+                            "checkoutWageMode": 1,
+                            "checkoutRequestId": "1"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "pending": {
+                    "summary": "در انتظار تسویه",
+                    "value": {
+                      "message": "موفق",
+                      "result": 1,
+                      "data": {
+                        "status": "در انتظار واریز",
+                        "type": "checkoutQueue",
+                        "amount": 20000,
+                        "subMerchantName": "همایون شجریان",
+                        "checkoutAt": "2022-03-26T15:53:44.232000",
+                        "checkoutAtJalali": "1401/01/06-15:53:44",
+                        "checkoutAtJalaliPretty": "امروز ۱۵:۵۳",
+                        "checkoutWage": 10000,
+                        "checkoutWageMode": 1,
+                        "bankAccount": "IRXXXXXXXXXXXXXXX"
+                      }
+                    }
+                  },
+                  "canceled": {
+                    "summary": "لغو شده",
+                    "value": {
+                      "message": "موفق",
+                      "result": 1,
+                      "data": {
+                        "status": "لغو شده",
+                        "type": "canceledCheckout",
+                        "amount": 20000,
+                        "bankAccount": "IRXXXXXXXXXXXXXXX",
+                        "subMerchantName": "محمد زمان زاده",
+                        "canceledAtJalali": "1401/01/06-15:55:19",
+                        "canceledAtJalaliPretty": "امروز ۱۵:۵۵"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/gateway/report/transaction": {
+      "post": {
+        "tags": [
+          "گزارشات"
+        ],
+        "summary": "گزارش تراکنش های درگاه پرداخت",
+        "description": "‌از این پایانه می‌توانید جهت دریافت گزارشات هر درگاه پرداخت استفاده نمایید.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "merchantId"
+                ],
+                "properties": {
+                  "merchantId": {
+                    "type": "string",
+                    "description": "کد مرچنت درگاه مورد نظر",
+                    "example": "5b86d252f92ea1048015ae35"
+                  },
+                  "fromDate": {
+                    "type": "string",
+                    "description": "تسویه‌های بعد از این تاریخ در پاسخ ارسال می‌شوند (ISO-Date یا Unix Timestamp)",
+                    "example": "2019-04-18T18:28:39.342000"
+                  },
+                  "toDate": {
+                    "type": "string",
+                    "description": "تسویه‌های قبل از این تاریخ در پاسخ ارسال می‌شوند (ISO-Date یا Unix Timestamp)",
+                    "example": "2019-04-19T18:28:39.342000"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "default": 1,
+                    "description": "شماره صفحه (از 1 شروع می‌شود)",
+                    "example": 1
+                  },
+                  "size": {
+                    "type": "integer",
+                    "default": 100,
+                    "description": "تعداد گزارشات در هر صفحه",
+                    "example": 10
+                  },
+                  "verbose": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "در صورت true بودن این پارامتر، شماره کارت mask شده (یا شماره شبای پرداخت‌کننده در تراکنش‌های پل‌پی)، توضیحات تراکنش، جزئیات تسهیم و تلفن همراه هم ارسال می‌شود.",
+                    "example": false
+                  },
+                  "trackId": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "فیلتر شناسه تراکنش",
+                    "example": 3719987
+                  },
+                  "status": {
+                    "type": "integer",
+                    "description": "1: پرداخت موفق و verify شده، 2: پرداخت موفق و verify نشده",
+                    "example": 1
+                  },
+                  "orderId": {
+                    "type": "string",
+                    "description": "فیلتر شماره سفارش ارسالی",
+                    "example": "1234"
+                  },
+                  "mobile": {
+                    "type": "string",
+                    "description": "فیلتر تلفن همراه",
+                    "example": "09120000000"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "فیلتر مبلغ",
+                    "example": 1000000
+                  },
+                  "cardNumber": {
+                    "type": "string",
+                    "description": "جستجو بر اساس شماره کارت",
+                    "example": "504706******8732"
+                  },
+                  "iban": {
+                    "type": "string",
+                    "description": "جستجو بر اساس شماره شبای پرداخت‌کننده در تراکنش‌های پل‌پی: شبای کامل (با یا بدون IR) یا حداقل 4 رقم آخر شبا",
+                    "example": "IR540560000000000000448001"
+                  },
+                  "transactionType": {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      1
+                    ],
+                    "description": "فیلتر نوع تراکنش (0: پرداخت کارتی، 1: پرداخت پل‌پی)",
+                    "example": 1
+                  }
+                }
+              },
+              "example": {
+                "size": 10,
+                "page": 1,
+                "merchantId": "5b86d252f92ea1048015ae35",
+                "verbose": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "message": "پیغام حاوی نتیجه درخواست"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "تعداد کل نتایج"
+                    },
+                    "sum": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "جمع کل مبلغ تراکنش ها"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "آرایه‌ای حاوی اطلاعات تراکنش‌ها (مشخصات تراکنش درگاه آنلاین)",
+                        "properties": {
+                          "amount": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "مبلغ تراکنش (ریال)"
+                          },
+                          "trackId": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "شناسه تراکنش"
+                          },
+                          "orderId": {
+                            "type": "string",
+                            "description": "شماره سفارش فروشگاه شما"
+                          },
+                          "status": {
+                            "type": "integer",
+                            "description": "وضعیت تراکنش (1: پرداخت موفق و verify شده، 2: پرداخت موفق و verify نشده)"
+                          },
+                          "transactionType": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ],
+                            "description": "نوع تراکنش (0: پرداخت کارتی، 1: پرداخت پل‌پی)"
+                          },
+                          "paidAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "تاریخ و زمان پرداخت تراکنش"
+                          },
+                          "refNumber": {
+                            "type": "string",
+                            "description": "شناسه مرجع یکتای بانکی (ارسال فقط در حالت verbose=true)"
+                          },
+                          "description": {
+                            "type": "string",
+                            "description": "توضیحات (ارسال فقط در حالت verbose=true)"
+                          },
+                          "mobile": {
+                            "type": "string",
+                            "description": "تلفن همراه پرداخت کننده (ارسال فقط در حالت verbose=true)"
+                          },
+                          "cardNumber": {
+                            "type": "string",
+                            "description": "شماره کارت mask شده پرداخت کننده؛ در تراکنش‌های پل‌پی null است (ارسال فقط در حالت verbose=true)"
+                          },
+                          "iban": {
+                            "type": "string",
+                            "description": "شماره شبای پرداخت‌کننده در تراکنش‌های پل‌پی؛ در تراکنش‌های کارتی null است (ارسال فقط در حالت verbose=true)"
+                          },
+                          "multiplexingInfos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "شناسه ذی‌نفع در زیبال"
+                                },
+                                "bankAccount": {
+                                  "type": "string",
+                                  "description": "شماره شبای ذی‌نفع"
+                                },
+                                "amount": {
+                                  "type": "integer",
+                                  "format": "int64",
+                                  "description": "مبلغ سهم ذی نفع"
+                                }
+                              }
+                            },
+                            "description": "لیستی از شی آیتم تسهیم (ارسال فقط در حالت verbose=true) (مشخصات آیتم تسهیم)"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "verboseTrue": {
+                    "summary": "در حالت verbose=true",
+                    "value": {
+                      "total": 1,
+                      "result": 1,
+                      "sum": 1000000,
+                      "message": "موفق",
+                      "data": [
+                        {
+                          "cardNumber": "504706******8732",
+                          "amount": 1000000,
+                          "trackId": 123456,
+                          "orderId": "1234",
+                          "description": "پرداخت کاربر 11",
+                          "status": 1,
+                          "mobile": "09120000000",
+                          "multiplexingInfos": [
+                            {
+                              "amount": 600000,
+                              "bankAccount": "IR000100000000010988060005",
+                              "id": "self"
+                            }
+                          ],
+                          "paidAt": "2019-04-18T18:28:39.342000",
+                          "refNumber": "12355070545",
+                          "transactionType": 0,
+                          "iban": null
+                        }
+                      ]
+                    }
+                  },
+                  "verboseFalse": {
+                    "summary": "در حالت verbose=false",
+                    "value": {
+                      "total": 1,
+                      "result": 1,
+                      "sum": 1000000,
+                      "message": "موفق",
+                      "data": [
+                        {
+                          "amount": 1000000,
+                          "trackId": 3719987,
+                          "orderId": "",
+                          "status": 1,
+                          "paidAt": "2019-04-18T18:28:39.342000",
+                          "refNumber": "12355070545",
+                          "transactionType": 0
+                        }
+                      ]
+                    }
+                  },
+                  "polpayVerboseTrue": {
+                    "summary": "تراکنش پل‌پی در حالت verbose=true",
+                    "value": {
+                      "total": 1,
+                      "result": 1,
+                      "sum": 1500000,
+                      "message": "موفق",
+                      "data": [
+                        {
+                          "cardNumber": null,
+                          "iban": "IR540560************448001",
+                          "amount": 1500000,
+                          "trackId": 123457,
+                          "orderId": "1235",
+                          "description": "پرداخت کاربر 12",
+                          "status": 1,
+                          "transactionType": 1,
+                          "mobile": "09120000000",
+                          "multiplexingInfos": [],
+                          "paidAt": "2019-04-18T18:30:12.120000",
+                          "refNumber": "TRX-1K2M3N4P-A7F3E9B2-C4D5"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/refund/inquiry": {
+      "post": {
+        "tags": [
+          "استرداد (Refund)"
+        ],
+        "summary": "استعلام استرداد",
+        "description": "‌از این پایانه می‌توانید جهت دریافت استعلام استرداد وجه استفاده نمایید.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refundId": {
+                    "type": "integer",
+                    "description": "شناسه استرداد که در پایانه درخواست ریفاند برگشت داده شده است (یا transactionTrackId ارسال شود)",
+                    "example": 2859410818
+                  },
+                  "transactionTrackId": {
+                    "type": "integer",
+                    "description": "شناسه تراکنش موفق درگاه پرداخت زیبال",
+                    "example": 3038512507
+                  }
+                }
+              },
+              "examples": {
+                "byRefundId": {
+                  "summary": "با استفاده از refundId",
+                  "value": {
+                    "refundId": 2859410818
+                  }
+                },
+                "byTrackId": {
+                  "summary": "با استفاده از transactionTrackId",
+                  "value": {
+                    "transactionTrackId": 3038512507
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "پیغام حاوی نتیجه درخواست"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "data": {
+                      "description": "شیء ای حاوی اطلاعات استرداد (به بخش جداول، جدول مشخصات استرداد مراجعه کنید.)",
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "description": "نمونه پاسخ زیبال برای ریفاند بانکداری شرکتی",
+                            "type": "object",
+                            "properties": {
+                              "refundId": {
+                                "type": "string",
+                                "description": "شناسه استرداد"
+                              },
+                              "checkoutDetail": {
+                                "type": "object",
+                                "description": "شیء ای حاوی اطلاعات واریز (مشخصات تسویه)",
+                                "properties": {
+                                  "details": {
+                                    "type": "array",
+                                    "description": "جزئیات هر تسویه (در صورتی که verbose == true ارسال می‌شود) (مشخصات جزئیات تسویه)",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "createdAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "description": "تاریخ ایجاد تسویه یا انجام تراکنش"
+                                        },
+                                        "amount": {
+                                          "type": "integer",
+                                          "format": "int64",
+                                          "description": "مبلغ تسویه (ریال)"
+                                        },
+                                        "type": {
+                                          "type": "integer",
+                                          "description": "نوع (1: تراکنش تسهیمی درگاه، 2: تسویه کیف پول)"
+                                        },
+                                        "transactionId": {
+                                          "type": "string",
+                                          "description": "مقدار trackId تراکنش درگاه برمیگردد"
+                                        },
+                                        "transactionOrderId": {
+                                          "type": "string",
+                                          "description": "شناسه سفارش تراکنش که کاربر ارسال کرده است"
+                                        },
+                                        "description": {
+                                          "type": "string",
+                                          "description": "توضیحات"
+                                        },
+                                        "subMerchant": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "description": "شناسه ذی‌نفع"
+                                            },
+                                            "bankAccount": {
+                                              "type": "string",
+                                              "description": "شماره شبای ذی‌نفع"
+                                            },
+                                            "name": {
+                                              "type": "string",
+                                              "description": "نام ذی‌نفع"
+                                            },
+                                            "status": {
+                                              "type": "integer",
+                                              "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)"
+                                            }
+                                          },
+                                          "description": "اطلاعات صاحب حساب مقصد (مشخصات ذی‌نفع)"
+                                        },
+                                        "checkoutRequestId": {
+                                          "type": "string",
+                                          "description": "شناسه رهگیری تسویه"
+                                        },
+                                        "uniqueCode": {
+                                          "type": "string",
+                                          "description": "شناسه یکتا"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "settlementDate": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "description": "تاریخ واریز به فرمت ISO-Date"
+                                  },
+                                  "type": {
+                                    "type": "integer",
+                                    "description": "نوع تسویه (3: تسویه به حساب بانکی)"
+                                  },
+                                  "persianSettlementDate": {
+                                    "type": "string",
+                                    "description": "تاریخ واریز به فرمت شمسی"
+                                  },
+                                  "refNumber": {
+                                    "type": "string",
+                                    "description": "شناسه مرجع"
+                                  },
+                                  "amount": {
+                                    "type": "integer",
+                                    "format": "int64",
+                                    "description": "مبلغ تسویه (به ریال)"
+                                  },
+                                  "status": {
+                                    "type": "integer",
+                                    "description": "وضعیت تسویه (۰: موفق - ۱: برگشت‌خورده به حساب - ۲: اصلاح به کیف‌پول)"
+                                  },
+                                  "subMerchant": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "description": "شناسه ذی‌نفع"
+                                          },
+                                          "bankAccount": {
+                                            "type": "string",
+                                            "description": "شماره شبای ذی‌نفع"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "description": "نام ذی‌نفع"
+                                          },
+                                          "status": {
+                                            "type": "integer",
+                                            "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "bankAccount": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "description": "ذی‌نفع تسویه (در صورتی که verbose == false تنها bankAccount ارسال می‌شود.) (مشخصات ذی‌نفع)"
+                                  },
+                                  "description": "شیء ای حاوی اطلاعات واریز (مشخصات تسویه)"
+                                }
+                              },
+                              "transactionDetail": {
+                                "type": "object",
+                                "description": "شیء ای حاوی اطلاعات تراکنش درگاه (مشخصات تراکنش درگاه آنلاین)",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "format": "int64",
+                                    "description": "مبلغ تراکنش (ریال)"
+                                  },
+                                  "trackId": {
+                                    "type": "integer",
+                                    "format": "int64",
+                                    "description": "شناسه تراکنش"
+                                  },
+                                  "orderId": {
+                                    "type": "string",
+                                    "description": "شماره سفارش فروشگاه شما"
+                                  },
+                                  "status": {
+                                    "type": "integer",
+                                    "description": "وضعیت تراکنش (1: پرداخت موفق و verify شده، 2: پرداخت موفق و verify نشده)"
+                                  },
+                                  "paidAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "description": "تاریخ و زمان پرداخت تراکنش"
+                                  },
+                                  "refNumber": {
+                                    "type": "string",
+                                    "description": "شناسه مرجع یکتای بانکی (ارسال فقط در حالت verbose=true)"
+                                  },
+                                  "description": {
+                                    "type": "string",
+                                    "description": "توضیحات (ارسال فقط در حالت verbose=true)"
+                                  },
+                                  "mobile": {
+                                    "type": "string",
+                                    "description": "تلفن همراه پرداخت کننده (ارسال فقط در حالت verbose=true)"
+                                  },
+                                  "cardNumber": {
+                                    "type": "string",
+                                    "description": "شماره کارت mask شده پرداخت کننده (ارسال فقط در حالت verbose=true)"
+                                  },
+                                  "multiplexingInfos": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "description": "شناسه ذی‌نفع در زیبال"
+                                        },
+                                        "bankAccount": {
+                                          "type": "string",
+                                          "description": "شماره شبای ذی‌نفع"
+                                        },
+                                        "amount": {
+                                          "type": "integer",
+                                          "format": "int64",
+                                          "description": "مبلغ سهم ذی نفع"
+                                        }
+                                      }
+                                    },
+                                    "description": "لیستی از شی آیتم تسهیم (ارسال فقط در حالت verbose=true) (مشخصات آیتم تسهیم)"
+                                  }
+                                }
+                              },
+                              "statusEn": {
+                                "type": "string",
+                                "description": "وضعیت استرداد (EN) (به بخش جداول، جدول وضعیت استرداد مراجعه کنید.)"
+                              },
+                              "status": {
+                                "type": "integer",
+                                "description": "وضعیت استرداد (به بخش جداول، جدول وضعیت استرداد مراجعه کنید.)"
+                              },
+                              "description": {
+                                "type": "string",
+                                "description": "توضیح ریفاند"
+                              },
+                              "wage": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "کارمزد"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "تاریخ ایجاد"
+                              },
+                              "statusFa": {
+                                "type": "string",
+                                "description": "وضعیت استرداد (FA)"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "description": "نمونه پاسخ زیبال برای درخواست‌های reverse",
+                          "properties": {
+                            "reversed": {
+                              "type": "boolean"
+                            },
+                            "reversedAt": {
+                              "type": "string"
+                            },
+                            "reversedAtJalali": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "examples": {
+                  "refundInquiry": {
+                    "summary": "پاسخ ریفاند بانکداری شرکتی",
+                    "value": {
+                      "result": 1,
+                      "data": [
+                        {
+                          "description": "توضیح ریفاند",
+                          "checkoutRequestId": "6834327ef9b7e476dd6120e8",
+                          "transactionDetail": {
+                            "type": "gateway",
+                            "amount": 806000,
+                            "trackId": 273650645,
+                            "orderId": "1627715152",
+                            "status": 15,
+                            "paidAt": "2025-07-31T11:36:35.889000",
+                            "refNumber": "328700571578",
+                            "psp": "sadad"
+                          },
+                          "checkoutDetail": {
+                            "amount": 30000,
+                            "subMerchant": {
+                              "bankAccount": "IR760180000000338903306133",
+                              "name": "‌علی‌ قدیری‌ نیا"
+                            },
+                            "refNumber": "140403050622656531",
+                            "settlementDate": "2025-05-26T13:45:00.411000",
+                            "persianSettlementDate": "1404/03/05-13:45:00"
+                          },
+                          "amount": 30000,
+                          "status": 2,
+                          "wage": 0,
+                          "createdAt": "2025-05-26T12:51:03.428000",
+                          "statusEn": "PAID",
+                          "statusFa": "پرداخت شده",
+                          "refundId": "188420"
+                        }
+                      ]
+                    }
+                  },
+                  "reverseInquiry": {
+                    "summary": "پاسخ درخواست‌های reverse",
+                    "value": {
+                      "reversed": true,
+                      "reversedAt": "2025-05-26T12:51:03.428000",
+                      "reversedAtJalali": "1401/01/01-13:45:00"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/refund/list": {
+      "post": {
+        "tags": [
+          "استرداد (Refund)"
+        ],
+        "summary": "گزارش استرداد",
+        "description": "‌از این پایانه می‌توانید جهت دریافت گزارشات استرداد وجه استفاده نمایید.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "description": "وضعیت استرداد (به بخش جداول، جدول وضعیت استرداد مراجعه کنید.)",
+                      "example": 0
+                    },
+                    "description": "آرایه‌ای از وضعیت استرداد (به بخش جداول، جدول وضعیت استرداد مراجعه کنید.)"
+                  },
+                  "type": {
+                    "type": "integer",
+                    "description": "نوع استرداد (به بخش جداول، جدول نوع استرداد مراجعه کنید.)",
+                    "example": 4
+                  },
+                  "page": {
+                    "type": "integer",
+                    "default": 1,
+                    "description": "شماره صفحه (از 1 شروع می‌شود)",
+                    "example": 1
+                  },
+                  "size": {
+                    "type": "integer",
+                    "default": 100,
+                    "description": "تعداد گزارشات در هر صفحه",
+                    "example": 3
+                  },
+                  "fromDate": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "استردادهای بعد از این تاریخ در پاسخ ارسال می‌شوند",
+                    "example": "2022-11-10T03:45:00"
+                  },
+                  "toDate": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "استردادهای قبل از این تاریخ در پاسخ ارسال می‌شوند",
+                    "example": "2022-12-01T03:45:00"
+                  }
+                }
+              },
+              "example": {
+                "status": [
+                  0,
+                  3
+                ],
+                "type": 4,
+                "page": 1,
+                "size": 3,
+                "fromDate": "2022-11-10T03:45:00",
+                "toDate": "2022-12-01T03:45:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "تعداد کل نتایج"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "لیستی از استرداد ها (مشخصات استرداد)",
+                        "properties": {
+                          "refundId": {
+                            "type": "string",
+                            "description": "شناسه استرداد"
+                          },
+                          "checkoutDetail": {
+                            "type": "object",
+                            "description": "شیء ای حاوی اطلاعات واریز (به بخش جداول، جدول مشخصات تسویه مراجعه کنید.)",
+                            "properties": {
+                              "details": {
+                                "type": "array",
+                                "description": "جزئیات هر تسویه (در صورتی که verbose == true ارسال می‌شود) (به بخش جداول، جدول جزئیات تسویه مراجعه کنید.)",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "createdAt": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "description": "تاریخ ایجاد تسویه یا انجام تراکنش"
+                                    },
+                                    "amount": {
+                                      "type": "integer",
+                                      "format": "int64",
+                                      "description": "مبلغ تسویه (ریال)"
+                                    },
+                                    "type": {
+                                      "type": "integer",
+                                      "description": "نوع (1: تراکنش تسهیمی درگاه، 2: تسویه کیف پول)"
+                                    },
+                                    "transactionId": {
+                                      "type": "string",
+                                      "description": "مقدار trackId تراکنش درگاه برمیگردد"
+                                    },
+                                    "transactionOrderId": {
+                                      "type": "string",
+                                      "description": "شناسه سفارش تراکنش که کاربر ارسال کرده است"
+                                    },
+                                    "description": {
+                                      "type": "string",
+                                      "description": "توضیحات"
+                                    },
+                                    "subMerchant": {
+                                      "type": "object",
+                                      "description": "اطلاعات صاحب حساب مقصد (مشخصات ذی‌نفع)",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "description": "شناسه ذی‌نفع"
+                                        },
+                                        "bankAccount": {
+                                          "type": "string",
+                                          "description": "شماره شبای ذی‌نفع"
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "description": "نام ذی‌نفع"
+                                        },
+                                        "status": {
+                                          "type": "integer",
+                                          "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)"
+                                        }
+                                      }
+                                    },
+                                    "checkoutRequestId": {
+                                      "type": "string",
+                                      "description": "شناسه رهگیری تسویه"
+                                    },
+                                    "uniqueCode": {
+                                      "type": "string",
+                                      "description": "شناسه یکتا"
+                                    }
+                                  }
+                                }
+                              },
+                              "settlementDate": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "تاریخ واریز به فرمت ISO-Date"
+                              },
+                              "type": {
+                                "type": "integer",
+                                "description": "نوع تسویه (3: تسویه به حساب بانکی)"
+                              },
+                              "persianSettlementDate": {
+                                "type": "string",
+                                "description": "تاریخ واریز به فرمت شمسی"
+                              },
+                              "refNumber": {
+                                "type": "string",
+                                "description": "شناسه مرجع"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "مبلغ تسویه (به ریال)"
+                              },
+                              "status": {
+                                "type": "integer",
+                                "description": "وضعیت تسویه (۰: موفق - ۱: برگشت‌خورده به حساب - ۲: اصلاح به کیف‌پول)"
+                              },
+                              "subMerchant": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "description": "شناسه ذی‌نفع"
+                                      },
+                                      "bankAccount": {
+                                        "type": "string",
+                                        "description": "شماره شبای ذی‌نفع"
+                                      },
+                                      "name": {
+                                        "type": "string",
+                                        "description": "نام ذی‌نفع"
+                                      },
+                                      "status": {
+                                        "type": "integer",
+                                        "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "bankAccount": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                ],
+                                "description": "ذی‌نفع تسویه (در صورتی که verbose == false تنها bankAccount ارسال می‌شود.) (به بخش جداول، جدول مشخصات ذی‌نفع مراجعه کنید.)"
+                              }
+                            }
+                          },
+                          "transactionDetail": {
+                            "type": "object",
+                            "description": "شیء ای حاوی اطلاعات تراکنش درگاه (به بخش جداول، جدول مشخصات تراکنش درگاه آنلاین مراجعه کنید.)",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "مبلغ تراکنش (ریال)"
+                              },
+                              "trackId": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "شناسه تراکنش"
+                              },
+                              "orderId": {
+                                "type": "string",
+                                "description": "شماره سفارش فروشگاه شما"
+                              },
+                              "status": {
+                                "type": "integer",
+                                "description": "وضعیت تراکنش (1: پرداخت موفق و verify شده، 2: پرداخت موفق و verify نشده)"
+                              },
+                              "paidAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "تاریخ و زمان پرداخت تراکنش"
+                              },
+                              "refNumber": {
+                                "type": "string",
+                                "description": "شناسه مرجع یکتای بانکی (ارسال فقط در حالت verbose=true)"
+                              },
+                              "description": {
+                                "type": "string",
+                                "description": "توضیحات (ارسال فقط در حالت verbose=true)"
+                              },
+                              "mobile": {
+                                "type": "string",
+                                "description": "تلفن همراه پرداخت کننده (ارسال فقط در حالت verbose=true)"
+                              },
+                              "cardNumber": {
+                                "type": "string",
+                                "description": "شماره کارت mask شده پرداخت کننده (ارسال فقط در حالت verbose=true)"
+                              },
+                              "multiplexingInfos": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "شناسه ذی‌نفع در زیبال"
+                                    },
+                                    "bankAccount": {
+                                      "type": "string",
+                                      "description": "شماره شبای ذی‌نفع"
+                                    },
+                                    "amount": {
+                                      "type": "integer",
+                                      "format": "int64",
+                                      "description": "مبلغ سهم ذی نفع"
+                                    }
+                                  }
+                                },
+                                "description": "لیستی از شی آیتم تسهیم (ارسال فقط در حالت verbose=true) (مشخصات آیتم تسهیم)"
+                              }
+                            }
+                          },
+                          "statusEn": {
+                            "type": "string",
+                            "description": "وضعیت استرداد (EN) (به بخش جداول، جدول وضعیت استرداد مراجعه کنید.)"
+                          },
+                          "status": {
+                            "type": "integer",
+                            "description": "وضعیت استرداد (به بخش جداول، جدول وضعیت استرداد مراجعه کنید.)"
+                          },
+                          "description": {
+                            "type": "string",
+                            "description": "توضیح ریفاند"
+                          },
+                          "wage": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "کارمزد"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "تاریخ ایجاد"
+                          },
+                          "statusFa": {
+                            "type": "string",
+                            "description": "وضعیت استرداد (FA)"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "result": 1,
+                  "data": [
+                    {
+                      "description": "توضیح ریفاند",
+                      "checkoutRequestId": "6834327ef9b7e476dd6120e8",
+                      "transactionDetail": {
+                        "type": "gateway",
+                        "amount": 806000,
+                        "trackId": 273650645,
+                        "orderId": "1627715152",
+                        "status": 15,
+                        "paidAt": "2025-07-31T11:36:35.889000",
+                        "refNumber": "328700571578",
+                        "psp": "sadad"
+                      },
+                      "checkoutDetail": {
+                        "amount": 30000,
+                        "subMerchant": {
+                          "bankAccount": "IR760180000000338903306133",
+                          "name": "‌علی‌ قدیری‌ نیا"
+                        },
+                        "refNumber": "140403050622656531",
+                        "settlementDate": "2025-05-26T13:45:00.411000",
+                        "persianSettlementDate": "1404/03/05-13:45:00"
+                      },
+                      "amount": 30000,
+                      "status": 2,
+                      "wage": 0,
+                      "createdAt": "2025-05-26T12:51:03.428000",
+                      "statusEn": "PAID",
+                      "statusFa": "پرداخت شده",
+                      "refundId": "188420"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subMerchant/create": {
+      "post": {
+        "tags": [
+          "ذی‌نفع‌ها"
+        ],
+        "summary": "تعریف ذی‌نفع",
+        "description": "از این پایانه جهت تعریف ذی‌نفع و ثبت آن در سیستم زیبال جهت استفاده در سفارش‌های دارای تسهیم استفاده کنید.\nاین سرویس به صورت پیش‌فرض برای کلیدهای ساخته‌شده غیرفعال است. لطفا در صورت نیاز به استفاده این سرویس و جهت فعال‌سازی با ما در تماس باشید.\n\n### تایید / رد شدن ذی‌نفع‌ها\nپس از فراخوانی موفقیت‌آمیز این پایانه، وضعیت ذی‌نفع‌ها به در حال بررسی تغییر می‌کنند. کارشناسان زیبال با بررسی اطلاعات وارد شده نسبت به تایید / رد کردن ذی‌نفع‌های ثبت‌شده در ساعات کاری در کسری از ثانیه و در باقی زمان‌ها تا 8 ساعت اقدام می‌کنند. این وضعیت‌ها در پنل کاربری شما قابل مشاهده خواهد بود و همچنین از طریق متدPOSTبه آدرسcallbackUrlاعلامی ارسال می‌شوند. \n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "bankAccount",
+                  "name"
+                ],
+                "properties": {
+                  "bankAccount": {
+                    "type": "string",
+                    "description": "شماره شبای ذی‌نفع در حال تعریف",
+                    "example": "IR120620000000246388553648"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "نام ذی‌نفع (شماره شبای ارسالی می‌بایست به این نام باشد. در غیر این‌صورت ذی‌نفع غیرفعال خواهد ماند.)",
+                    "example": "شرکت راهکار نوین زیبال"
+                  },
+                  "callbackUrl": {
+                    "type": "string",
+                    "description": "آدرسی که زیبال تغییر وضعیت این ذی‌نفع را به آن ارسال می‌کند. باید با `https://` شروع شود؛ آدرس با `http://`، پورت نامعتبر یا دامنه‌ی نامعتبر با کد نتیجه 5 رد می‌شود. آدرسی که به IP داخلی برسد فراخوانی نمی‌شود. زیبال فقط یک ریدایرکت 307 یا 308 را دنبال می‌کند و ریدایرکت از `https://` به `http://` را دنبال نمی‌کند. اگر پاسخی دریافت نکند ارسال را تکرار می‌کند، پس ممکن است یک وضعیت بیش از یک بار برسد.",
+                    "example": "https://yourapiurl.com/submerchants"
+                  }
+                }
+              },
+              "example": {
+                "bankAccount": "IR120620000000246388553648",
+                "name": "شرکت راهکار نوین زیبال",
+                "callbackUrl": "https://yourapiurl.com/submerchants"
+              }
+            }
+          }
+        },
+        "callbacks": {
+          "subMerchantCallback": {
+            "{$request.body#/callbackUrl}": {
+              "post": {
+                "description": "زیبال تغییر وضعیت ذی‌نفع را به این آدرس ارسال می‌کند.",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "subMerchant": {
+                            "type": "object",
+                            "description": "اطلاعات ذی‌نفع (مشخصات ذی‌نفع)",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "شناسه ذی‌نفع"
+                              },
+                              "bankAccount": {
+                                "type": "string",
+                                "description": "شماره شبای ذی‌نفع"
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "نام ذی‌نفع"
+                              },
+                              "status": {
+                                "type": "integer",
+                                "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "موفق"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "ذی‌نفع اضافه‌شده (مشخصات ذی‌نفع)",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "شناسه ذی‌نفع",
+                          "example": "TfZsw2"
+                        },
+                        "bankAccount": {
+                          "type": "string",
+                          "description": "شماره شبای ذی‌نفع",
+                          "example": "IR120620000000246388553648"
+                        },
+                        "name": {
+                          "type": "string",
+                          "description": "نام ذی‌نفع",
+                          "example": "شرکت راهکارنوین زیبال"
+                        },
+                        "status": {
+                          "type": "integer",
+                          "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)",
+                          "example": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "TfZsw2",
+                    "name": "شرکت راهکارنوین زیبال",
+                    "bankAccount": "IR120620000000246388553648",
+                    "status": 1
+                  },
+                  "result": 1,
+                  "message": "موفق"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subMerchant/list": {
+      "post": {
+        "tags": [
+          "ذی‌نفع‌ها"
+        ],
+        "summary": "لیست ذی‌نفع‌های ثبت‌شده",
+        "description": "از این پایانه جهت مشاهده لیست ذی‌نفع‌های ثبت‌شده استفاده نمایید.\nاین سرویس به صورت پیش‌فرض برای کلیدهای ساخته‌شده غیرفعال است. لطفا در صورت نیاز به استفاده این سرویس و جهت فعال‌سازی با ما در تماس باشید.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subMerchant": {
+                    "type": "object",
+                    "description": "این شیء جهت فیلتر کردن گزارشات بر اساس ذی‌نفع‌ها مورد استفاده قرار می‌‌گیرد. ارسال تنها یکی از پارامترهای id یا bankAccount کافی است. (مشخصات فیلتر ذی‌نفع‌ها)",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "شناسه ذی‌نفع"
+                      },
+                      "bankAccount": {
+                        "type": "string",
+                        "description": "شماره شبای ذی‌نفع"
+                      }
+                    }
+                  },
+                  "page": {
+                    "type": "integer",
+                    "description": "شماره صفحه (از 1 شروع می‌شود)",
+                    "example": 1
+                  },
+                  "size": {
+                    "type": "integer",
+                    "description": "تعداد گزارشات در هر صفحه",
+                    "example": 10
+                  }
+                }
+              },
+              "example": {
+                "subMerchant": {
+                  "bankAccount": "IR120620000000246388553648"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "پیغام حاوی نتیجه درخواست"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "تعداد کل نتایج"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "لیست ذی‌نفع‌های اضافه‌شده (مشخصات ذی‌نفع)",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "شناسه ذی‌نفع",
+                            "example": "TfZsw2"
+                          },
+                          "bankAccount": {
+                            "type": "string",
+                            "description": "شماره شبای ذی‌نفع",
+                            "example": "IR120620000000246388553648"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "نام ذی‌نفع",
+                            "example": "شرکت راهکارنوین زیبال"
+                          },
+                          "status": {
+                            "type": "integer",
+                            "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)",
+                            "example": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "TfZsw2",
+                      "name": "شرکت راهکارنوین زیبال",
+                      "bankAccount": "IR120620000000246388553648",
+                      "status": 1
+                    },
+                    {
+                      "id": "FVm29A",
+                      "name": "اصغر فرهادی",
+                      "bankAccount": "IR120620000000442233114455",
+                      "status": 1
+                    }
+                  ],
+                  "result": 1,
+                  "total": 2,
+                  "message": "موفق"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subMerchant/edit": {
+      "post": {
+        "tags": [
+          "ذی‌نفع‌ها"
+        ],
+        "summary": "ویرایش ذی‌نفع",
+        "description": "‌از این پایانه می‌توانید برای ویرایش ذی‌نفع‌های غیرفعال خود استفاده نمایید.\nاین سرویس به صورت پیش‌فرض برای کلیدهای ساخته‌شده غیرفعال است. لطفا در صورت نیاز به استفاده این سرویس و جهت فعال‌سازی با ما در تماس باشید.\n**نکته:** این پایانه تنها جهت ویرایش ذی‌نفع‌های غیرفعال استفاده می‌شود. ارسال حداقل یکی از دو پارامتر `name` و `bankAccount` جهت تغییر اجباری می‌باشد.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "bankAccount",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "شناسه‌ ذی‌نفعی که تمایل به ویرایش آن را دارید.",
+                    "example": "TfZsw2"
+                  },
+                  "bankAccount": {
+                    "type": "string",
+                    "description": "شماره شبای ویرایش‌ شده",
+                    "example": "IR120620000000246388553648"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "نام ویرایش‌ شده",
+                    "example": "زیبال 2"
+                  },
+                  "callbackUrl": {
+                    "type": "string",
+                    "description": "آدرس جدید برای دریافت تغییر وضعیت ذی‌نفع. آدرس جدید باید با `https://` شروع شود (مانند پایانه‌ی تعریف ذی‌نفع). آدرسی که از قبل ثبت شده، حتی اگر `http://` باشد، بدون تغییر پذیرفته می‌شود.",
+                    "example": "https://yourapiurl.com/submerchants"
+                  }
+                }
+              },
+              "example": {
+                "id": "TfZsw2",
+                "name": "زیبال 2",
+                "bankAccount": "IR120620000000246388553648"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "موفق",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "پیغام حاوی نتیجه درخواست"
+                    },
+                    "result": {
+                      "type": "integer",
+                      "description": "به بخش جداول، کدهای نتیجه مراجعه کنید."
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "ذی‌نفع ویرایش‌ شده (مشخصات ذی‌نفع)",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "شناسه ذی‌نفع",
+                          "example": "TfZsw2"
+                        },
+                        "bankAccount": {
+                          "type": "string",
+                          "description": "شماره شبای ذی‌نفع",
+                          "example": "IR120620000000246388553648"
+                        },
+                        "name": {
+                          "type": "string",
+                          "description": "نام ذی‌نفع",
+                          "example": "شرکت راهکارنوین زیبال"
+                        },
+                        "status": {
+                          "type": "integer",
+                          "description": "وضعیت ذی‌نفع (0: در انتظار تایید، 1: تایید شده، 2: رد شده، -1: حذف شده)",
+                          "example": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "TfZsw2",
+                    "name": "زیبال 2",
+                    "bankAccount": "IR120620000000246388553648"
+                  },
+                  "result": 1,
+                  "message": "موفق"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Authorization: Bearer ACCESS_TOKEN"
+      }
+    }
+  }
+}
