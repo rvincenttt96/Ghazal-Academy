@@ -986,6 +986,7 @@ function assignments_supervisor_classes(PDO $pdo) {
     $st = $pdo->query("
         SELECT c.id, c.title, c.schedule, c.schedule_type, c.class_type,
                u.full_name AS teacher_name,
+               (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id = c.id) AS student_count,
                COUNT(DISTINCT a.id) AS assignment_count,
                COUNT(DISTINCT CASE WHEN s.stored_name <> '' THEN s.id END) AS submission_count,
                COUNT(DISTINCT CASE WHEN s.review_status IS NOT NULL AND s.review_status <> '' THEN s.id END) AS graded_count
@@ -999,6 +1000,44 @@ function assignments_supervisor_classes(PDO $pdo) {
         ORDER BY c.title
     ");
     return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Aggregated 13-session assignment matrix for Supervisor view.
+ * Built directly from assignments + assignment_submissions (independent of attendance/homework_status).
+ * Returns [class_id => [session_no => stats_array]].
+ */
+function assignments_supervisor_matrix(PDO $pdo) {
+    $st = $pdo->query("
+        SELECT a.class_id,
+               a.session_no,
+               COUNT(DISTINCT a.id) AS asg_count,
+               COUNT(DISTINCT CASE WHEN s.stored_name <> '' THEN s.id END) AS sub_count,
+               COUNT(DISTINCT CASE WHEN s.review_status = 'complete' THEN s.id END) AS complete_count,
+               COUNT(DISTINCT CASE WHEN s.review_status = 'incomplete' THEN s.id END) AS incomplete_count,
+               COUNT(DISTINCT CASE WHEN s.review_status = 'not_submitted' THEN s.id END) AS not_submitted_count,
+               COUNT(DISTINCT CASE WHEN s.review_status IS NOT NULL AND s.review_status <> '' THEN s.id END) AS graded_count
+        FROM assignments a
+        JOIN classes c ON c.id = a.class_id
+        LEFT JOIN terms t ON t.id = c.term_id
+        LEFT JOIN assignment_submissions s ON s.assignment_id = a.id
+        WHERE a.status = 'published' AND a.session_no BETWEEN 1 AND 13 AND " . assignments_class_sql() . "
+        GROUP BY a.class_id, a.session_no
+    ");
+    $matrix = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $cid = (int)$row['class_id'];
+        $sno = (int)$row['session_no'];
+        $matrix[$cid][$sno] = [
+            'asg_count' => (int)$row['asg_count'],
+            'sub_count' => (int)$row['sub_count'],
+            'complete_count' => (int)$row['complete_count'],
+            'incomplete_count' => (int)$row['incomplete_count'],
+            'not_submitted_count' => (int)$row['not_submitted_count'],
+            'graded_count' => (int)$row['graded_count'],
+        ];
+    }
+    return $matrix;
 }
 
 function assignments_parse_due($raw) {

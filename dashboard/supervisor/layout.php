@@ -369,9 +369,6 @@ $teachers_info_active = in_array($current_page, [
                 <a href="report-card.php" class="nav-item <?= $current_page == 'report-card.php' ? 'active' : '' ?>">
                     <span class="nav-icon">📊</span> Report Card
                 </a>
-                <a href="homework.php" class="nav-item <?= $current_page == 'homework.php' ? 'active' : '' ?>">
-                    <span class="nav-icon">📝</span> Assignment Status
-                </a>
                 <a href="assignments.php" class="nav-item <?= $current_page == 'assignments.php' ? 'active' : '' ?>">
                     <span class="nav-icon">📎</span> Assignments
                 </a>
@@ -456,9 +453,6 @@ $teachers_info_active = in_array($current_page, [
                 </a>
                 <a href="report-card.php" class="nav-item <?= $current_page == 'report-card.php' ? 'active' : '' ?>">
                     <span class="nav-icon">📊</span> Report Card
-                </a>
-                <a href="homework.php" class="nav-item <?= $current_page == 'homework.php' ? 'active' : '' ?>">
-                    <span class="nav-icon">📝</span> Assignment Status
                 </a>
                 <a href="assignments.php" class="nav-item <?= $current_page == 'assignments.php' ? 'active' : '' ?>">
                     <span class="nav-icon">📎</span> Assignments

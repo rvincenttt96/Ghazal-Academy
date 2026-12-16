@@ -1,23 +1,93 @@
 (function () {
     const filterInput = document.getElementById('asgClassFilter');
     const cardsWrap = document.getElementById('asgClassCards');
+    const matrixBody = document.getElementById('asgMatrixBody');
     const emptyEl = document.getElementById('asgClassEmpty');
-    if (filterInput && cardsWrap) {
-        filterInput.addEventListener('input', function () {
-            const q = (filterInput.value || '').trim().toLowerCase();
-            let shown = 0;
+    const tabBar = document.querySelector('[data-asg-tabs]');
+    const dayBar = document.querySelector('[data-asg-day-filter]');
+    const panelCards = document.getElementById('asgPanelCards');
+    const panelMatrix = document.getElementById('asgPanelMatrix');
+
+    let activeDay = 'all';
+    let activeView = (panelMatrix && !panelMatrix.hidden) ? 'matrix' : 'cards';
+
+    function applyUnifiedFilter() {
+        const q = filterInput ? (filterInput.value || '').trim().toLowerCase() : '';
+        let shownCards = 0;
+        let shownRows = 0;
+
+        if (cardsWrap) {
             cardsWrap.querySelectorAll('[data-hay]').forEach(function (card) {
                 const hay = (card.getAttribute('data-hay') || '');
-                const on = !q || hay.indexOf(q) !== -1;
+                const day = (card.getAttribute('data-day') || 'other');
+                const on = (!q || hay.indexOf(q) !== -1) && (activeDay === 'all' || day === activeDay);
                 card.hidden = !on;
                 if (on) {
-                    shown += 1;
+                    shownCards += 1;
                 }
             });
-            if (emptyEl) {
-                emptyEl.hidden = shown > 0;
+        }
+        if (matrixBody) {
+            matrixBody.querySelectorAll('tr[data-hay]').forEach(function (tr) {
+                const hay = (tr.getAttribute('data-hay') || '');
+                const day = (tr.getAttribute('data-day') || 'other');
+                const on = (!q || hay.indexOf(q) !== -1) && (activeDay === 'all' || day === activeDay);
+                tr.hidden = !on;
+                if (on) {
+                    shownRows += 1;
+                }
+            });
+        }
+        if (emptyEl) {
+            const count = activeView === 'matrix' ? shownRows : shownCards;
+            emptyEl.hidden = count > 0;
+        }
+    }
+
+    if (tabBar && panelCards && panelMatrix) {
+        tabBar.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-view]');
+            if (!btn) {
+                return;
             }
+            const nextView = btn.getAttribute('data-view') === 'matrix' ? 'matrix' : 'cards';
+            activeView = nextView;
+            tabBar.querySelectorAll('[data-view]').forEach(function (t) {
+                const isOn = t.getAttribute('data-view') === nextView;
+                t.classList.toggle('is-active', isOn);
+                t.setAttribute('aria-selected', isOn ? 'true' : 'false');
+            });
+            panelCards.hidden = nextView === 'matrix';
+            panelMatrix.hidden = nextView !== 'matrix';
+            if (window.history && typeof window.history.replaceState === 'function') {
+                const url = new URL(window.location.href);
+                if (nextView === 'matrix') {
+                    url.searchParams.set('view', 'matrix');
+                } else {
+                    url.searchParams.delete('view');
+                }
+                window.history.replaceState(null, '', url.toString());
+            }
+            applyUnifiedFilter();
         });
+    }
+
+    if (dayBar) {
+        dayBar.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-day]');
+            if (!btn) {
+                return;
+            }
+            activeDay = btn.getAttribute('data-day') || 'all';
+            dayBar.querySelectorAll('[data-day]').forEach(function (b) {
+                b.classList.toggle('is-on', b === btn);
+            });
+            applyUnifiedFilter();
+        });
+    }
+
+    if (filterInput && (cardsWrap || matrixBody)) {
+        filterInput.addEventListener('input', applyUnifiedFilter);
     }
 
     const root = document.querySelector('[data-asg-supervisor]');
@@ -34,7 +104,8 @@
     const fileBase = boot.file || 'assignment-file.php';
     const sessionMax = parseInt(boot.session_max || '14', 10);
     let items = boot.assignments || [];
-    let filterSession = 0;
+    const initSess = parseInt(boot.initial_session || '0', 10);
+    let filterSession = (initSess >= 1 && initSess <= sessionMax) ? initSess : 0;
     let activeDetailId = 0;
     let subsReqSeq = 0;
 
