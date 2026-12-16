@@ -234,6 +234,224 @@ function term_plan_seed_level_templates(PDO $pdo) {
     return $n;
 }
 
+function term_plan_custom_ensure_schema(PDO $pdo) {
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS term_plan_custom_templates (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                level_key VARCHAR(64) NOT NULL UNIQUE,
+                display_label VARCHAR(120) NOT NULL,
+                sessions_json MEDIUMTEXT NOT NULL,
+                updated_by INT NULL DEFAULT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+    } catch (Throwable $e) {
+        error_log('term_plan_custom_templates create: ' . $e->getMessage());
+    }
+}
+
+function term_plan_custom_norm_key($raw) {
+    $s = trim((string)$raw);
+    if ($s === '') {
+        return '';
+    }
+    $s = strtr($s, [
+        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+        '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+        '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+    ]);
+    $s = strtoupper($s);
+    $s = preg_replace('/[^A-Z0-9\x{0600}-\x{06FF}]+/u', '', $s);
+    return mb_substr((string)$s, 0, 60, 'UTF-8');
+}
+
+function term_plan_custom_list(PDO $pdo) {
+    term_plan_custom_ensure_schema($pdo);
+    try {
+        $rows = $pdo->query("SELECT id, level_key, display_label, sessions_json, updated_at FROM term_plan_custom_templates ORDER BY display_label ASC")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return [];
+    }
+    $out = [];
+    foreach ($rows as $r) {
+        $sess = json_decode((string)($r['sessions_json'] ?? ''), true);
+        if (!is_array($sess)) $sess = [];
+        $taskCount = 0;
+        $filledSessions = 0;
+        foreach ($sess as $sno => $items) {
+            if (is_array($items) && count($items) > 0) {
+                $filledSessions++;
+                $taskCount += count($items);
+            }
+        }
+        $out[] = [
+            'id' => (int)$r['id'],
+            'level_key' => (string)$r['level_key'],
+            'display_label' => (string)$r['display_label'],
+            'sessions' => $sess,
+            'filled_sessions' => $filledSessions,
+            'task_count' => $taskCount,
+            'updated_at' => (string)($r['updated_at'] ?? ''),
+        ];
+    }
+    return $out;
+}
+
+function term_plan_custom_get(PDO $pdo, $raw_level) {
+    term_plan_custom_ensure_schema($pdo);
+    $key = term_plan_custom_norm_key($raw_level);
+    if ($key === '') return null;
+    try {
+        $st = $pdo->prepare("SELECT id, level_key, display_label, sessions_json, updated_at FROM term_plan_custom_templates WHERE level_key = ? LIMIT 1");
+        $st->execute([$key]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$r) return null;
+        $sess = json_decode((string)($r['sessions_json'] ?? ''), true);
+        return [
+            'id' => (int)$r['id'],
+            'level_key' => (string)$r['level_key'],
+            'display_label' => (string)$r['display_label'],
+            'sessions' => is_array($sess) ? $sess : [],
+            'updated_at' => (string)($r['updated_at'] ?? ''),
+        ];
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+function term_plan_custom_save(PDO $pdo, $display_label, array $sessions, $user_id = 0) {
+    term_plan_custom_ensure_schema($pdo);
+    $display_label = trim((string)$display_label);
+    $key = term_plan_custom_norm_key($display_label);
+    if ($key === '') {
+        throw new Exception('نام لول را وارد کنید (مثلاً B1 یا FCE 2).');
+    }
+    $clean = [];
+    $totalTasks = 0;
+    for ($i = 1; $i <= 13; $i++) {
+        $rawList = $sessions[$i] ?? ($sessions[(string)$i] ?? []);
+        if (!is_array($rawList)) continue;
+        $items = [];
+        foreach ($rawList as $t) {
+            $t = trim((string)$t);
+            if ($t !== '') {
+                $items[] = mb_substr($t, 0, 240, 'UTF-8');
+                $totalTasks++;
+            }
+        }
+        if ($items) {
+            $clean[(string)$i] = $items;
+        }
+    }
+    if ($totalTasks === 0) {
+        throw new Exception('حداقل یک تسک در یکی از جلسات وارد کنید.');
+    }
+    $json = json_encode($clean, JSON_UNESCAPED_UNICODE);
+    $pdo->prepare("
+        INSERT INTO term_plan_custom_templates (level_key, display_label, sessions_json, updated_by, updated_at)
+        VALUES (?, ?, ?, ?, NOW())
+        ON DUPLICATE KEY UPDATE
+            display_label = VALUES(display_label),
+            sessions_json = VALUES(sessions_json),
+            updated_by = VALUES(updated_by),
+            updated_at = NOW()
+    ")->execute([$key, $display_label, $json, (int)$user_id ?: null]);
+    return [
+        'level_key' => $key,
+        'display_label' => $display_label,
+        'filled_sessions' => count($clean),
+        'task_count' => $totalTasks,
+    ];
+}
+
+function term_plan_custom_delete(PDO $pdo, $raw_level) {
+    term_plan_custom_ensure_schema($pdo);
+    $key = term_plan_custom_norm_key($raw_level);
+    if ($key === '') return;
+    $pdo->prepare("DELETE FROM term_plan_custom_templates WHERE level_key = ?")->execute([$key]);
+}
+
+/**
+ * Resolves the template (custom DB template first, built-in track second) for any class title.
+ */
+function term_plan_resolve_template_for_title(PDO $pdo, $title) {
+    $title = trim((string)$title);
+    if ($title === '') return null;
+    // 1) Custom DB template exact normalized match
+    $custom = term_plan_custom_get($pdo, $title);
+    if ($custom && !empty($custom['sessions'])) {
+        return [
+            'source' => 'custom',
+            'level_key' => $custom['level_key'],
+            'display_label' => $custom['display_label'],
+            'sessions' => $custom['sessions'],
+        ];
+    }
+    // 2) Built-in track template
+    $builtKey = term_plan_detect_level_key($title);
+    if ($builtKey !== '') {
+        // Also check if a custom template overrides this built-in key
+        $customOver = term_plan_custom_get($pdo, $builtKey);
+        if ($customOver && !empty($customOver['sessions'])) {
+            return [
+                'source' => 'custom',
+                'level_key' => $customOver['level_key'],
+                'display_label' => $customOver['display_label'],
+                'sessions' => $customOver['sessions'],
+            ];
+        }
+        $data = term_plan_tracks_data();
+        $sessions = $data[$builtKey]['sessions'] ?? [];
+        if ($sessions) {
+            return [
+                'source' => 'builtin',
+                'level_key' => $builtKey,
+                'display_label' => $builtKey,
+                'sessions' => $sessions,
+            ];
+        }
+    }
+    return null;
+}
+
+function term_plan_custom_apply_to_matching_classes(PDO $pdo, $raw_level, $user_id = 0) {
+    $key = term_plan_custom_norm_key($raw_level);
+    if ($key === '') return ['applied' => 0, 'skipped_checked' => 0];
+    if (!function_exists('term_sql_teaching')) {
+        require_once __DIR__ . '/terms.php';
+    }
+    $sql = "
+        SELECT c.id, c.title, c.class_type
+        FROM classes c
+        LEFT JOIN terms t ON c.term_id = t.id
+        WHERE IFNULL(c.is_deleted, 0) = 0
+          AND IFNULL(c.is_archived, 0) = 0
+          AND (t.id IS NULL OR IFNULL(t.is_deleted, 0) = 0)
+    ";
+    $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    $applied = 0;
+    $skipped = 0;
+    foreach ($rows as $row) {
+        $rKey = term_plan_custom_norm_key((string)$row['title']);
+        if ($rKey !== $key) continue;
+        // Pass empty old_title so sync_level_template treats it as an update while still protecting teacher checks
+        $res = term_plan_sync_level_template($pdo, (int)$row['id'], '__FORCE_CHECK__', (string)$row['title'], (int)$user_id, $row, false);
+        if (!empty($res['updated'])) {
+            $applied++;
+        } elseif (($res['reason'] ?? '') === 'teacher_has_checks') {
+            $skipped++;
+        }
+    }
+    return ['applied' => $applied, 'skipped_checked' => $skipped];
+}
+
 function term_plan_apply_level_template(PDO $pdo, $class_id, $title = '', $user_id = 0, array $class = []) {
     term_plan_ensure_schema($pdo);
     $class_id = (int)$class_id;
@@ -255,15 +473,11 @@ function term_plan_apply_level_template(PDO $pdo, $class_id, $title = '', $user_
             $title = (string)$found['title'];
         }
     }
-    $key = term_plan_detect_level_key($title);
-    if ($key === '') {
+    $resolved = term_plan_resolve_template_for_title($pdo, $title);
+    if (!$resolved || empty($resolved['sessions'])) {
         return false;
     }
-    $data = term_plan_tracks_data();
-    $sessions = $data[$key]['sessions'] ?? [];
-    if (!$sessions) {
-        return false;
-    }
+    $sessions = $resolved['sessions'];
     $cnt = $pdo->prepare("SELECT COUNT(*) FROM term_plan_tasks WHERE class_id = ? AND source = 'supervisor'");
     $cnt->execute([$class_id]);
     if ((int)$cnt->fetchColumn() > 0) {
@@ -282,6 +496,7 @@ function term_plan_apply_level_template(PDO $pdo, $class_id, $title = '', $user_
 
 /**
  * Syncs a class's supervisor Term Plan tasks when its level changes (or when explicitly forced).
+ * - Checks custom DB templates FIRST, then built-in tracks.
  * - If $force === false (automatic on Placement edit): only replaces existing supervisor tasks
  *   when the detected level key actually changed AND the teacher has not checked off any task yet.
  * - If $force === true (manual reload button in Supervisor Term Plan): replaces all supervisor
@@ -303,16 +518,13 @@ function term_plan_sync_level_template(PDO $pdo, $class_id, $old_title, $new_tit
         $class = $found;
     }
     $new_title = trim((string)($new_title !== '' ? $new_title : ($class['title'] ?? '')));
-    $old_key = term_plan_detect_level_key((string)$old_title);
-    $new_key = term_plan_detect_level_key($new_title);
-    if ($new_key === '') {
+    $resolved = term_plan_resolve_template_for_title($pdo, $new_title);
+    if (!$resolved || empty($resolved['sessions'])) {
         return ['updated' => false, 'reason' => 'no_template', 'level_key' => ''];
     }
-    $data = term_plan_tracks_data();
-    $sessions = $data[$new_key]['sessions'] ?? [];
-    if (!$sessions) {
-        return ['updated' => false, 'reason' => 'no_template', 'level_key' => $new_key];
-    }
+    $new_key = (string)$resolved['level_key'];
+    $old_key = ($old_title === '__FORCE_CHECK__') ? '__FORCE_CHECK__' : term_plan_custom_norm_key((string)$old_title);
+    $sessions = $resolved['sessions'];
 
     $cnt = $pdo->prepare("SELECT COUNT(*) FROM term_plan_tasks WHERE class_id = ? AND source = 'supervisor'");
     $cnt->execute([$class_id]);
@@ -335,7 +547,6 @@ function term_plan_sync_level_template(PDO $pdo, $class_id, $old_title, $new_tit
         }
     }
 
-    // Clear old supervisor template tasks across all sessions, then load the new level's template
     if ($existing_sup > 0) {
         $pdo->prepare("DELETE FROM term_plan_tasks WHERE class_id = ? AND source = 'supervisor'")->execute([$class_id]);
     }

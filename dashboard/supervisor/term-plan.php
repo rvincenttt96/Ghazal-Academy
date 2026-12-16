@@ -20,6 +20,7 @@ $tracks = function_exists('term_plan_tracks_status') ? term_plan_tracks_status($
             <p>با اکسل تسک جلسات را وارد کنید، بعد روی کارت کلاس ادیت و ریمارک بنویسید</p>
         </div>
         <div class="tp-head-actions">
+            <a class="tp-btn tp-btn-green" href="term-plan-builder.php" style="background:rgba(81,181,178,.18);color:#99f6e4;border:1px solid rgba(81,181,178,.4);">ساخت و مدیریت قالب لول‌ها</a>
             <a class="tp-btn tp-btn-ghost" href="term-plan-template.php">نمونه اکسل</a>
             <a class="tp-btn tp-btn-green" href="term-plan-export.php">خروجی واردشده‌ها</a>
             <form id="tpImportForm" action="term-plan-import.php" method="post" enctype="multipart/form-data" style="margin:0">

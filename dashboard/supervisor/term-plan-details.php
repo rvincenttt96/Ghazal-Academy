@@ -19,7 +19,8 @@ require_once 'layout.php';
 list($progress, $sessions) = term_plan_sessions_payload($pdo, $class);
 $badge = term_plan_day_badge($class);
 $time = term_plan_display_time($class);
-$tpl_level_key = function_exists('term_plan_detect_level_key') ? term_plan_detect_level_key((string)($class['title'] ?? '')) : '';
+$tpl_resolved = function_exists('term_plan_resolve_template_for_title') ? term_plan_resolve_template_for_title($pdo, (string)($class['title'] ?? '')) : null;
+$tpl_level_key = $tpl_resolved ? (string)($tpl_resolved['display_label'] ?: $tpl_resolved['level_key']) : '';
 
 // Load General Term Plan voice if any
 require_once '../../includes/qc.php';
