@@ -2,6 +2,7 @@
 /includes/db.php
 /includes/auth.php
 /includes/rollcall-config.php
+/includes/zibal-config.php
 /includes/directadmin-config.php
 /includes/liara-ai-config.php
 /includes/identity-config.php
