@@ -28,18 +28,30 @@ function students_info_quiz_labels() {
     return quizzes_labels();
 }
 
+function students_info_norm_phone($raw) {
+    $s = trim((string)$raw);
+    if ($s === '') return '';
+    $s = strtr($s, [
+        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+        '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+        '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+    ]);
+    return preg_replace('/\s+/', '', $s);
+}
+
 function students_info_list(PDO $pdo, $q = '') {
     $q = trim((string)$q);
     $sql = "
-        SELECT u.id, u.username, u.full_name, u.phone, u.avatar
+        SELECT u.id, u.username, u.full_name, u.phone, u.father_phone, u.mother_phone, u.avatar
         FROM users u
         WHERE u.role = 'student' AND u.is_deleted = 0
     ";
     $params = [];
     if ($q !== '') {
-        $sql .= " AND (u.username LIKE ? OR u.full_name LIKE ? OR u.phone LIKE ?)";
+        $sql .= " AND (u.username LIKE ? OR u.full_name LIKE ? OR u.phone LIKE ? OR u.father_phone LIKE ? OR u.mother_phone LIKE ?)";
         $like = '%' . $q . '%';
-        $params = [$like, $like, $like];
+        $params = [$like, $like, $like, $like, $like];
     }
     $sql .= " ORDER BY CAST(u.username AS UNSIGNED), u.username, u.full_name";
     $st = $pdo->prepare($sql);
@@ -50,6 +62,9 @@ function students_info_list(PDO $pdo, $q = '') {
         $row['first_name'] = $first;
         $row['last_name'] = $last;
         $row['file_number'] = (string)($row['username'] ?? '');
+        $row['phone'] = (string)($row['phone'] ?? '');
+        $row['father_phone'] = (string)($row['father_phone'] ?? '');
+        $row['mother_phone'] = (string)($row['mother_phone'] ?? '');
     }
     unset($row);
     return $rows;
@@ -57,7 +72,7 @@ function students_info_list(PDO $pdo, $q = '') {
 
 function students_info_find_student(PDO $pdo, $user_id) {
     $st = $pdo->prepare("
-        SELECT id, username, full_name, phone, avatar
+        SELECT id, username, full_name, phone, father_phone, mother_phone, avatar
         FROM users
         WHERE id = ? AND role = 'student' AND is_deleted = 0
         LIMIT 1
@@ -71,10 +86,13 @@ function students_info_find_student(PDO $pdo, $user_id) {
     $row['first_name'] = $first;
     $row['last_name'] = $last;
     $row['file_number'] = (string)($row['username'] ?? '');
+    $row['phone'] = (string)($row['phone'] ?? '');
+    $row['father_phone'] = (string)($row['father_phone'] ?? '');
+    $row['mother_phone'] = (string)($row['mother_phone'] ?? '');
     return $row;
 }
 
-function students_info_update(PDO $pdo, $user_id, $file_number, $first_name, $last_name, $phone) {
+function students_info_update(PDO $pdo, $user_id, $file_number, $first_name, $last_name, $phone, $father_phone = '', $mother_phone = '') {
     $student = students_info_find_student($pdo, $user_id);
     if (!$student) {
         throw new Exception('دانش‌آموز پیدا نشد.');
@@ -82,7 +100,9 @@ function students_info_update(PDO $pdo, $user_id, $file_number, $first_name, $la
     $file_number = trim((string)$file_number);
     $first_name = trim((string)$first_name);
     $last_name = trim((string)$last_name);
-    $phone = trim((string)$phone);
+    $phone = students_info_norm_phone($phone);
+    $father_phone = students_info_norm_phone($father_phone);
+    $mother_phone = students_info_norm_phone($mother_phone);
     $full_name = students_info_join_name($first_name, $last_name);
     if ($full_name === '') {
         throw new Exception('اسم و فامیل را وارد کنید.');
@@ -97,9 +117,9 @@ function students_info_update(PDO $pdo, $user_id, $file_number, $first_name, $la
     }
     $pdo->prepare("
         UPDATE users
-        SET username = ?, full_name = ?, phone = ?
+        SET username = ?, full_name = ?, phone = ?, father_phone = ?, mother_phone = ?
         WHERE id = ? AND role = 'student' AND is_deleted = 0
-    ")->execute([$file_number, $full_name, $phone, (int)$student['id']]);
+    ")->execute([$file_number, $full_name, $phone, $father_phone !== '' ? $father_phone : null, $mother_phone !== '' ? $mother_phone : null, (int)$student['id']]);
 
     try {
         require_once __DIR__ . '/identity-sync.php';
@@ -118,12 +138,14 @@ function students_info_update(PDO $pdo, $user_id, $file_number, $first_name, $la
     return students_info_find_student($pdo, (int)$student['id']);
 }
 
-function students_info_create(PDO $pdo, $file_number, $first_name, $last_name, $phone) {
+function students_info_create(PDO $pdo, $file_number, $first_name, $last_name, $phone, $father_phone = '', $mother_phone = '') {
     require_once __DIR__ . '/identity-sync.php';
     $file_number = trim((string)$file_number);
     $first_name = trim((string)$first_name);
     $last_name = trim((string)$last_name);
-    $phone = trim((string)$phone);
+    $phone = students_info_norm_phone($phone);
+    $father_phone = students_info_norm_phone($father_phone);
+    $mother_phone = students_info_norm_phone($mother_phone);
     $full_name = students_info_join_name($first_name, $last_name);
     if ($full_name === '') {
         throw new Exception('اسم و فامیل را وارد کنید.');
@@ -142,15 +164,15 @@ function students_info_create(PDO $pdo, $file_number, $first_name, $last_name, $
     if ($existing) {
         $pdo->prepare("
             UPDATE users
-            SET full_name = ?, password = ?, role = 'student', phone = ?, is_deleted = 0
+            SET full_name = ?, password = ?, role = 'student', phone = ?, father_phone = ?, mother_phone = ?, is_deleted = 0
             WHERE id = ?
-        ")->execute([$full_name, $hash, $phone, (int)$existing['id']]);
+        ")->execute([$full_name, $hash, $phone, $father_phone !== '' ? $father_phone : null, $mother_phone !== '' ? $mother_phone : null, (int)$existing['id']]);
         $user_id = (int)$existing['id'];
     } else {
         $pdo->prepare("
-            INSERT INTO users (full_name, username, password, role, phone, is_deleted)
-            VALUES (?, ?, ?, 'student', ?, 0)
-        ")->execute([$full_name, $file_number, $hash, $phone]);
+            INSERT INTO users (full_name, username, password, role, phone, father_phone, mother_phone, is_deleted)
+            VALUES (?, ?, ?, 'student', ?, ?, ?, 0)
+        ")->execute([$full_name, $file_number, $hash, $phone, $father_phone !== '' ? $father_phone : null, $mother_phone !== '' ? $mother_phone : null]);
         $user_id = (int)$pdo->lastInsertId();
     }
     try {
@@ -518,7 +540,18 @@ function students_info_header_key($raw) {
         'نام کامل' => 'full_name',
         'phone' => 'phone',
         'شماره تماس' => 'phone',
+        'شماره دانش آموز' => 'phone',
         'موبایل' => 'phone',
+        'father_phone' => 'father_phone',
+        'fatherphone' => 'father_phone',
+        'شماره پدر' => 'father_phone',
+        'موبایل پدر' => 'father_phone',
+        'شماره همراه پدر' => 'father_phone',
+        'mother_phone' => 'mother_phone',
+        'motherphone' => 'mother_phone',
+        'شماره مادر' => 'mother_phone',
+        'موبایل مادر' => 'mother_phone',
+        'شماره همراه مادر' => 'mother_phone',
         'term' => 'term',
         'ترم' => 'term',
         'level' => 'level',
@@ -565,7 +598,7 @@ function students_info_rows_as_assoc(array $rows) {
 }
 
 function students_info_student_headers() {
-    return ['file_number', 'first_name', 'last_name', 'phone'];
+    return ['file_number', 'first_name', 'last_name', 'phone', 'father_phone', 'mother_phone'];
 }
 
 function students_info_history_headers() {
@@ -591,6 +624,8 @@ function students_info_export_sheets(PDO $pdo) {
             $s['first_name'],
             $s['last_name'],
             $s['phone'] ?? '',
+            $s['father_phone'] ?? '',
+            $s['mother_phone'] ?? '',
         ];
         $history = students_info_history($pdo, (int)$s['id']);
         if (!$history) {
@@ -633,7 +668,7 @@ function students_info_template_sheets() {
     return [
         'Students' => [
             students_info_student_headers(),
-            ['1110', 'Sara', 'Ahmadi', '09120000000'],
+            ['1110', 'Sara', 'Ahmadi', '09120000000', '09121111111', '09122222222'],
         ],
         'History' => [
             students_info_history_headers(),
@@ -708,7 +743,9 @@ function students_info_import(PDO $pdo, $tmp_path) {
         $first = trim((string)($item['first_name'] ?? ''));
         $last = trim((string)($item['last_name'] ?? ''));
         $full = trim((string)($item['full_name'] ?? ''));
-        $phone = trim((string)($item['phone'] ?? ''));
+        $phone = students_info_norm_phone($item['phone'] ?? '');
+        $father_phone = students_info_norm_phone($item['father_phone'] ?? '');
+        $mother_phone = students_info_norm_phone($item['mother_phone'] ?? '');
         if ($full === '') {
             $full = students_info_join_name($first, $last);
         }
@@ -719,22 +756,32 @@ function students_info_import(PDO $pdo, $tmp_path) {
         if ($file === '') {
             $file = identity_next_code($pdo);
         }
-        $st = $pdo->prepare("SELECT id, full_name, phone FROM users WHERE username = ? AND role = 'student' LIMIT 1");
+        $st = $pdo->prepare("SELECT id, full_name, phone, father_phone, mother_phone FROM users WHERE username = ? AND role = 'student' LIMIT 1");
         $st->execute([$file]);
         $existing = $st->fetch(PDO::FETCH_ASSOC);
         $password = $file;
         try {
             if ($existing) {
-                $pdo->prepare('UPDATE users SET full_name = ?, phone = ?, is_deleted = 0 WHERE id = ?')
-                    ->execute([$full, $phone !== '' ? $phone : ($existing['phone'] ?? ''), (int)$existing['id']]);
+                $pdo->prepare('UPDATE users SET full_name = ?, phone = ?, father_phone = ?, mother_phone = ?, is_deleted = 0 WHERE id = ?')
+                    ->execute([
+                        $full,
+                        $phone !== '' ? $phone : ($existing['phone'] ?? ''),
+                        $father_phone !== '' ? $father_phone : ($existing['father_phone'] ?? null),
+                        $mother_phone !== '' ? $mother_phone : ($existing['mother_phone'] ?? null),
+                        (int)$existing['id'],
+                    ]);
                 $user_id = (int)$existing['id'];
                 $updated++;
             } else {
                 $hash = password_hash($password, PASSWORD_DEFAULT);
                 $pdo->prepare("
-                    INSERT INTO users (full_name, username, password, role, phone, is_deleted)
-                    VALUES (?, ?, ?, 'student', ?, 0)
-                ")->execute([$full, $file, $hash, $phone]);
+                    INSERT INTO users (full_name, username, password, role, phone, father_phone, mother_phone, is_deleted)
+                    VALUES (?, ?, ?, 'student', ?, ?, ?, 0)
+                ")->execute([
+                    $full, $file, $hash, $phone,
+                    $father_phone !== '' ? $father_phone : null,
+                    $mother_phone !== '' ? $mother_phone : null,
+                ]);
                 $user_id = (int)$pdo->lastInsertId();
                 $created++;
             }

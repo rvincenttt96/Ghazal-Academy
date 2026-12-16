@@ -25,7 +25,9 @@ try {
             $input['file_number'] ?? '',
             $input['first_name'] ?? '',
             $input['last_name'] ?? '',
-            $input['phone'] ?? ''
+            $input['phone'] ?? '',
+            $input['father_phone'] ?? '',
+            $input['mother_phone'] ?? ''
         );
         $code = $created['file_number'] ?? '';
         echo json_encode([
@@ -54,7 +56,9 @@ try {
             $input['file_number'] ?? '',
             $input['first_name'] ?? '',
             $input['last_name'] ?? '',
-            $input['phone'] ?? ''
+            $input['phone'] ?? '',
+            $input['father_phone'] ?? '',
+            $input['mother_phone'] ?? ''
         );
         echo json_encode(['success' => true, 'message' => 'اطلاعات دانش‌آموز ذخیره شد.'], JSON_UNESCAPED_UNICODE);
         exit;

@@ -33,7 +33,18 @@ $labels = students_info_quiz_labels();
     <div>
         <div class="text-white-50 small mb-1">Students Information</div>
         <h4 class="mb-1"><?= htmlspecialchars($student['first_name'] . ' ' . $student['last_name']) ?></h4>
-        <div>شماره پرونده: <strong><?= htmlspecialchars($student['file_number']) ?></strong></div>
+        <div class="mb-2">شماره پرونده: <strong style="font-variant-numeric:tabular-nums;"><bdi dir="ltr"><?= htmlspecialchars($student['file_number']) ?></bdi></strong></div>
+        <div class="d-flex flex-wrap gap-2">
+            <?php if (!empty($student['phone'])): ?>
+                <a class="si-pill text-decoration-none text-white" href="tel:<?= htmlspecialchars($student['phone']) ?>">خودش: <bdi dir="ltr" style="font-variant-numeric:tabular-nums;"><?= htmlspecialchars($student['phone']) ?></bdi></a>
+            <?php endif; ?>
+            <?php if (!empty($student['father_phone'])): ?>
+                <a class="si-pill text-decoration-none" style="background:rgba(56,189,248,.16);color:#bae6fd;border:1px solid rgba(56,189,248,.3);" href="tel:<?= htmlspecialchars($student['father_phone']) ?>">پدر: <bdi dir="ltr" style="font-variant-numeric:tabular-nums;"><?= htmlspecialchars($student['father_phone']) ?></bdi></a>
+            <?php endif; ?>
+            <?php if (!empty($student['mother_phone'])): ?>
+                <a class="si-pill text-decoration-none" style="background:rgba(244,114,182,.16);color:#fbcfe8;border:1px solid rgba(244,114,182,.3);" href="tel:<?= htmlspecialchars($student['mother_phone']) ?>">مادر: <bdi dir="ltr" style="font-variant-numeric:tabular-nums;"><?= htmlspecialchars($student['mother_phone']) ?></bdi></a>
+            <?php endif; ?>
+        </div>
     </div>
     <a class="btn btn-outline-light" href="students-info.php">بازگشت به لیست</a>
 </div>
