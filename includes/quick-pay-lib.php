@@ -99,28 +99,13 @@ function qp_norm_level_key(string $level): string
 
 /**
  * Find the target term for Quick-Pay:
- * Prioritizes Winter 1 (زمستان ۱) as requested; falls back to newest term.
+ * Automatically targets the newest term in ghazali1_Acc (currently Winter 1,
+ * and seamlessly switches to Winter 2 / Spring 1 / etc. as soon as a new term is created).
  */
 function qp_find_target_term(PDO $acc): ?array
 {
-    $rows = $acc->query("SELECT id, name, status FROM terms ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
-    if (!$rows) return null;
-
-    // 1) Prefer Winter 1 / زمستان 1
-    foreach ($rows as $r) {
-        $n = strtolower(qp_norm_digits((string)($r['name'] ?? '')));
-        if (strpos($n, 'winter1') !== false || strpos($n, 'winter 1') !== false || strpos($n, 'زمستان1') !== false || strpos($n, 'زمستان 1') !== false) {
-            return $r;
-        }
-    }
-    // 2) Fallback: active term
-    foreach ($rows as $r) {
-        if (strtolower((string)($r['status'] ?? '')) === 'active') {
-            return $r;
-        }
-    }
-    // 3) Fallback: latest term
-    return $rows[0];
+    $row = $acc->query("SELECT id, name, status FROM terms ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
 }
 
 /**
