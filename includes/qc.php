@@ -186,13 +186,25 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
 
     $is_off_cal = !empty($class['is_off_calendar']);
     $start = '';
-    if ($is_off_cal && !empty($class['custom_start_date'])) {
-        $custom_ymd = term_plan_parse_date_value($class['custom_start_date']);
-        if ($custom_ymd && preg_match('/^\d{4}-\d{2}-\d{2}$/', $custom_ymd)) {
-            $start = $custom_ymd;
+    if ($is_off_cal) {
+        if (function_exists('term_plan_offcal_start_ymd')) {
+            $start = term_plan_offcal_start_ymd($class);
+        } elseif (!empty($class['custom_start_date'])) {
+            $custom_ymd = term_plan_parse_date_value($class['custom_start_date']);
+            if ($custom_ymd && preg_match('/^\d{4}-\d{2}-\d{2}$/', $custom_ymd)) {
+                $start = $custom_ymd;
+            }
+        }
+        if ($start === '' || $start === '0000-00-00') {
+            $created = trim((string)($class['created_at'] ?? ''));
+            if ($created !== '' && preg_match('/^(\d{4}-\d{2}-\d{2})/', $created, $m)) {
+                $start = $m[1];
+            } else {
+                $start = date('Y-m-d');
+            }
         }
     }
-    if ($start === '' || $start === '0000-00-00') {
+    if (!$is_off_cal && ($start === '' || $start === '0000-00-00')) {
         $start = trim((string)($class['starts_on'] ?? $class['term_starts_on'] ?? ''));
         if ($start === '' || $start === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $start)) {
             if (!empty($class['term_id'])) {
@@ -206,16 +218,20 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
         $start = date('Y-m-d');
     }
 
-    // Generate class calendar dates according to schedule_type or off-calendar days
-    $class_days = [];
-    $ts = strtotime($start . ' 12:00:00');
-    $guard = 0;
-    while (count($class_days) < ($total_sessions + 20) && $guard < 300) {
-        $guard++;
-        if (term_plan_day_matches($class, $ts)) {
-            $class_days[] = date('Y-m-d', $ts);
+    // Generate class calendar dates according to schedule_type or off-calendar days & sessions_per_week
+    if (function_exists('term_plan_generate_session_ymd_list')) {
+        $class_days = term_plan_generate_session_ymd_list($class, $start, null, $total_sessions + 20);
+    } else {
+        $class_days = [];
+        $ts = strtotime($start . ' 12:00:00');
+        $guard = 0;
+        while (count($class_days) < ($total_sessions + 20) && $guard < 300) {
+            $guard++;
+            if (term_plan_day_matches($class, $ts)) {
+                $class_days[] = date('Y-m-d', $ts);
+            }
+            $ts = strtotime('+1 day', $ts);
         }
-        $ts = strtotime('+1 day', $ts);
     }
 
     $makeups = [];
@@ -384,7 +400,9 @@ function qc_calculate_class(PDO $pdo, array $class) {
         return in_array($k, $exemptions, true);
     };
 
-    $total_sessions = (strtolower(trim((string)($class['class_type'] ?? ''))) === 'private') ? 10 : 13;
+    $total_sessions = !empty($class['total_sessions'])
+        ? min(13, max(1, (int)$class['total_sessions']))
+        : ((strtolower(trim((string)($class['class_type'] ?? ''))) === 'private') ? 10 : 13);
     $sessions = eas_compute_class_session_dates($pdo, $class, $total_sessions);
 
     // Active students in class
@@ -1221,7 +1239,9 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
         $exemptions = qc_get_class_exemptions($pdo, $cid);
 
         // Compute session schedule
-        $total_sessions = (strtolower(trim((string)($cl['class_type'] ?? ''))) === 'private') ? 10 : 13;
+        $total_sessions = !empty($cl['total_sessions'])
+            ? min(13, max(1, (int)$cl['total_sessions']))
+            : ((strtolower(trim((string)($cl['class_type'] ?? ''))) === 'private') ? 10 : 13);
         $sessions = eas_compute_class_session_dates($pdo, $cl, $total_sessions);
 
         // Find which session is scheduled for TODAY (if any)

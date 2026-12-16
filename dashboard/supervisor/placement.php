@@ -1540,8 +1540,17 @@ function toggleOffCal(el, silent) {
     const badge = card.querySelector('.js-offcal-badge');
     if (details) details.style.display = el.checked ? '' : 'none';
     if (badge) badge.style.display = el.checked ? '' : 'none';
-    if (el.checked && window.jalaliDatepicker) {
-        jalaliDatepicker.startWatch({ minDate: "attr", maxDate: "attr", time: false });
+    if (el.checked) {
+        const startInp = card.querySelector('.js-offcal-start');
+        if (startInp && !startInp.value.trim()) {
+            const p = new Date().toLocaleDateString('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' });
+            if (p && /^\d{4}\/\d{2}\/\d{2}$/.test(p)) {
+                startInp.value = p;
+            }
+        }
+        if (window.jalaliDatepicker) {
+            jalaliDatepicker.startWatch({ minDate: "attr", maxDate: "attr", time: false });
+        }
     }
     if (!silent) markCardDirty(card);
 }

@@ -731,11 +731,17 @@ function placement_save_class(PDO $pdo, array $input) {
     $custom_start_date = null;
     if ($is_off_calendar && !empty($input['custom_start_date'])) {
         $cs_raw = trim((string)$input['custom_start_date']);
+        if (!function_exists('jalali_parse_any_date') && is_file(__DIR__ . '/jalali.php')) {
+            require_once __DIR__ . '/jalali.php';
+        }
         if (function_exists('term_plan_parse_date_value')) {
             $custom_start_date = term_plan_parse_date_value($cs_raw);
         } elseif (function_exists('jalali_parse_any_date')) {
             $custom_start_date = jalali_parse_any_date($cs_raw);
         }
+    }
+    if ($is_off_calendar && ($custom_start_date === null || $custom_start_date === '')) {
+        $custom_start_date = date('Y-m-d');
     }
     $total_sessions = isset($input['total_sessions']) ? (int)$input['total_sessions'] : ($class_type === 'private' ? 10 : 13);
     if ($total_sessions < 1 || $total_sessions > 13) {
@@ -776,6 +782,14 @@ function placement_save_class(PDO $pdo, array $input) {
             $online_link = trim((string)($existing['online_link'] ?? ''));
         }
         $old_students = placement_class_student_ids($pdo, $class_id);
+        $schedule_changed = (
+            (int)($existing['is_off_calendar'] ?? 0) !== (int)$is_off_calendar ||
+            trim((string)($existing['custom_start_date'] ?? '')) !== trim((string)($custom_start_date ?? '')) ||
+            trim((string)($existing['week_days'] ?? '')) !== trim((string)($week_days ?? '')) ||
+            (int)($existing['sessions_per_week'] ?? 0) !== (int)($sessions_per_week ?? 0) ||
+            (int)($existing['total_sessions'] ?? 0) !== (int)$total_sessions ||
+            trim((string)($existing['schedule_type'] ?? '')) !== trim((string)$schedule_type)
+        );
         $pdo->prepare("
             UPDATE classes
             SET title = ?, class_type = ?, online_link = ?, schedule = ?, schedule_type = ?, teacher_id = ?,
@@ -787,6 +801,9 @@ function placement_save_class(PDO $pdo, array $input) {
             $is_off_calendar, $custom_start_date, $total_sessions, $sessions_per_week, $week_days,
             $forward_next, $class_id
         ]);
+        if ($schedule_changed && placement_table_exists($pdo, 'eas_management') && placement_column_exists($pdo, 'eas_management', 'session_dates_json')) {
+            $pdo->prepare("UPDATE eas_management SET session_dates_json = NULL WHERE class_id = ?")->execute([$class_id]);
+        }
         if (!$student_ids && $old_students && empty($input['roster_ready']) && empty($input['clear_roster'])) {
             $student_ids = $old_students;
         }

@@ -29,6 +29,7 @@ try {
             c.sessions_per_week,
             c.week_days,
             c.forward_next,
+            c.created_at,
             u_teacher.full_name as teacher_name,
             e.*,
             c.teacher_id,
@@ -1050,6 +1051,12 @@ require_once 'layout.php';
 
         <?php foreach ($classes as $class): 
             $badgeInfo = getDayBadgeClass($class['schedule_type']);
+            if (!empty($class['is_off_calendar']) && function_exists('term_plan_offcal_day_names')) {
+                $offDaysLbl = term_plan_offcal_day_names($class);
+                if ($offDaysLbl !== '') {
+                    $badgeInfo[1] = $offDaysLbl;
+                }
+            }
             $teacherName = $class['teacher_name'] ?? 'بدون مدرس';
             
             $classTypeKey = strtolower(trim((string)($class['class_type'] ?? '')));

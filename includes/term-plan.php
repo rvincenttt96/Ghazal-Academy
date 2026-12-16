@@ -170,11 +170,140 @@ function term_plan_session_total($class) {
     return term_plan_class_type_key($class) === 'private' ? 10 : 13;
 }
 
+function term_plan_offcal_weekdays(array $class, $start_ymd = '') {
+    $raw = $class['week_days'] ?? '';
+    $allowed = [];
+    if (is_array($raw)) {
+        $parts = $raw;
+    } else {
+        $parts = explode(',', (string)$raw);
+    }
+    foreach ($parts as $p) {
+        $p = trim((string)$p);
+        if ($p !== '' && ctype_digit($p)) {
+            $d = (int)$p;
+            if ($d >= 0 && $d <= 6 && !in_array($d, $allowed, true)) {
+                $allowed[] = $d;
+            }
+        }
+    }
+    if ($allowed) {
+        return $allowed;
+    }
+    // If off-calendar class has no explicit week_days, respect sessions_per_week
+    // instead of blindly falling back to 3-days-a-week schedule_type.
+    $spw = (int)($class['sessions_per_week'] ?? 0);
+    $want = strtolower(trim((string)($class['schedule_type'] ?? '')));
+    $pool = ($want === 'odd' || strpos($want, 'فرد') !== false) ? [0, 2, 4] : [6, 1, 3];
+    if ($spw >= 1 && $spw < 3) {
+        if ($start_ymd && preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_ymd)) {
+            $sw = (int)date('w', strtotime($start_ymd . ' 12:00:00'));
+            if ($spw === 1) {
+                return [$sw];
+            }
+            $idx = array_search($sw, $pool, true);
+            if ($idx !== false) {
+                $next = $pool[($idx + 1) % count($pool)];
+                return [$sw, $next];
+            }
+        }
+        return array_slice($pool, 0, $spw);
+    }
+    return $pool;
+}
+
+function term_plan_offcal_start_ymd(array $class) {
+    if (!empty($class['custom_start_date'])) {
+        $parsed = term_plan_parse_date_value($class['custom_start_date']);
+        if ($parsed && preg_match('/^\d{4}-\d{2}-\d{2}$/', $parsed)) {
+            return $parsed;
+        }
+    }
+    $created = trim((string)($class['created_at'] ?? ''));
+    if ($created !== '' && preg_match('/^(\d{4}-\d{2}-\d{2})/', $created, $m)) {
+        return $m[1];
+    }
+    return date('Y-m-d');
+}
+
+function term_plan_offcal_day_names(array $class) {
+    $map = [
+        6 => 'شنبه',
+        0 => 'یکشنبه',
+        1 => 'دوشنبه',
+        2 => 'سه‌شنبه',
+        3 => 'چهارشنبه',
+        4 => 'پنجشنبه',
+        5 => 'جمعه',
+    ];
+    $days = term_plan_offcal_weekdays($class, term_plan_offcal_start_ymd($class));
+    // Sort in Iranian week order: Sat(6), Sun(0), Mon(1), Tue(2), Wed(3), Thu(4), Fri(5)
+    $order = [6 => 0, 0 => 1, 1 => 2, 2 => 3, 3 => 4, 4 => 5, 5 => 6];
+    usort($days, function ($a, $b) use ($order) {
+        return ($order[$a] ?? 9) <=> ($order[$b] ?? 9);
+    });
+    $labels = [];
+    foreach ($days as $d) {
+        if (isset($map[$d])) {
+            $labels[] = $map[$d];
+        }
+    }
+    return $labels ? implode('، ', $labels) : '';
+}
+
+function term_plan_generate_session_ymd_list(array $class, $start, $end_ymd, $count) {
+    $count = max(1, (int)$count);
+    $is_off_cal = !empty($class['is_off_calendar']);
+    $out = [];
+    $ts = strtotime($start . ' 12:00:00');
+    $end_ts = $end_ymd ? strtotime($end_ymd . ' 12:00:00') : null;
+    if (!$ts) {
+        return $out;
+    }
+
+    if ($is_off_cal) {
+        $allowed = term_plan_offcal_weekdays($class, $start);
+        $spw = (int)($class['sessions_per_week'] ?? 0);
+        // Support multi-session on a single weekday (e.g. 2 consecutive sessions every Thursday)
+        $per_day = ($spw > count($allowed) && count($allowed) > 0)
+            ? (int)ceil($spw / count($allowed))
+            : 1;
+        $guard = 0;
+        while (count($out) < $count && $guard < 450) {
+            $guard++;
+            if ($end_ts !== null && $ts > $end_ts) {
+                break;
+            }
+            $w = (int)date('w', $ts);
+            if (in_array($w, $allowed, true)) {
+                $ymd = date('Y-m-d', $ts);
+                for ($r = 0; $r < $per_day && count($out) < $count; $r++) {
+                    $out[] = $ymd;
+                }
+            }
+            $ts = strtotime('+1 day', $ts);
+        }
+        return $out;
+    }
+
+    $guard = 0;
+    while (count($out) < $count && $guard < 400) {
+        $guard++;
+        if ($end_ts !== null && $ts > $end_ts) {
+            break;
+        }
+        if (term_plan_day_matches($class, $ts)) {
+            $out[] = date('Y-m-d', $ts);
+        }
+        $ts = strtotime('+1 day', $ts);
+    }
+    return $out;
+}
+
 function term_plan_day_matches($class, $ts) {
     $w = (int)date('w', $ts);
-    if (!empty($class['is_off_calendar']) && isset($class['week_days']) && trim((string)$class['week_days']) !== '') {
-        $allowed = is_array($class['week_days']) ? $class['week_days'] : explode(',', (string)$class['week_days']);
-        $allowed = array_map('intval', array_map('trim', $allowed));
+    if (!empty($class['is_off_calendar'])) {
+        $allowed = term_plan_offcal_weekdays($class, term_plan_offcal_start_ymd($class));
         return in_array($w, $allowed, true);
     }
     if ($w === 5) {
@@ -237,26 +366,24 @@ function term_plan_eas_dates($class) {
 
 function term_plan_calendar_dates($class, $limit) {
     $limit = max(1, (int)$limit);
-    $start = trim((string)($class['starts_on'] ?? $class['term_starts_on'] ?? ''));
-    if ($start === '' || $start === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $start)) {
-        return [];
-    }
-    $end = trim((string)($class['ends_on'] ?? $class['term_ends_on'] ?? ''));
-    if ($end === '' || $end === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) {
-        $end = date('Y-m-d', strtotime($start . ' +120 days'));
-    }
-    $out = [];
-    $ts = strtotime($start . ' 12:00:00');
-    $end_ts = strtotime($end . ' 12:00:00');
-    $guard = 0;
-    $n = 1;
-    while ($ts && $ts <= $end_ts && $n <= $limit && $guard < 400) {
-        $guard++;
-        if (term_plan_day_matches($class, $ts)) {
-            $out[$n] = date('Y-m-d', $ts);
-            $n++;
+    $is_off_cal = !empty($class['is_off_calendar']);
+    if ($is_off_cal) {
+        $start = term_plan_offcal_start_ymd($class);
+        $end = date('Y-m-d', strtotime($start . ' +240 days'));
+    } else {
+        $start = trim((string)($class['starts_on'] ?? $class['term_starts_on'] ?? ''));
+        if ($start === '' || $start === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $start)) {
+            return [];
         }
-        $ts = strtotime('+1 day', $ts);
+        $end = trim((string)($class['ends_on'] ?? $class['term_ends_on'] ?? ''));
+        if ($end === '' || $end === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) {
+            $end = date('Y-m-d', strtotime($start . ' +120 days'));
+        }
+    }
+    $list = term_plan_generate_session_ymd_list($class, $start, $end, $limit);
+    $out = [];
+    foreach ($list as $idx => $ymd) {
+        $out[$idx + 1] = $ymd;
     }
     return $out;
 }
@@ -304,6 +431,12 @@ function term_plan_h($s) {
 }
 
 function term_plan_day_badge($class) {
+    if (!empty($class['is_off_calendar'])) {
+        $lbl = term_plan_offcal_day_names($class);
+        if ($lbl !== '') {
+            return ['day-private', $lbl, 'offcal'];
+        }
+    }
     $type = strtolower((string)($class['schedule_type'] ?? ''));
     if ($type === 'even' || strpos($type, 'زوج') !== false) {
         return ['day-even', 'روزهای زوج', 'even'];
@@ -388,6 +521,7 @@ function term_plan_teacher_classes(PDO $pdo, $teacher_id) {
     }
     $sql = "
         SELECT c.id, c.title, c.schedule, c.schedule_type, c.class_type, c.class_time,
+               c.is_off_calendar, c.custom_start_date, c.total_sessions, c.sessions_per_week, c.week_days, c.created_at,
                t.starts_on, t.ends_on, $eas_col
         FROM classes c
         LEFT JOIN terms t ON c.term_id = t.id
@@ -411,6 +545,7 @@ function term_plan_supervisor_classes(PDO $pdo) {
     }
     $sql = "
         SELECT c.id, c.title, c.schedule, c.schedule_type, c.class_type, c.class_time,
+               c.is_off_calendar, c.custom_start_date, c.total_sessions, c.sessions_per_week, c.week_days, c.created_at,
                c.teacher_id, u.full_name AS teacher_name,
                t.starts_on, t.ends_on, $eas_col,
                COALESCE(tc.task_count, 0) AS task_count
@@ -439,6 +574,7 @@ function term_plan_find_class(PDO $pdo, $class_id, $teacher_id = 0) {
     }
     $sql = "
         SELECT c.id, c.title, c.schedule, c.schedule_type, c.class_type, c.class_time,
+               c.is_off_calendar, c.custom_start_date, c.total_sessions, c.sessions_per_week, c.week_days, c.created_at,
                c.teacher_id, u.full_name AS teacher_name,
                t.starts_on, t.ends_on, $eas_col
         FROM classes c
