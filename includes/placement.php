@@ -71,6 +71,85 @@ function placement_ensure_schema(PDO $pdo) {
         require_once __DIR__ . '/term-plan.php';
         term_plan_ensure_schema($pdo);
     }
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS placement_drafts (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                term_id INT NOT NULL,
+                user_id INT NOT NULL,
+                draft_json MEDIUMTEXT NOT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_placement_draft_term_user (term_id, user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+    } catch (Throwable $e) {
+        error_log('placement_drafts create: ' . $e->getMessage());
+    }
+}
+
+function placement_load_draft(PDO $pdo, int $term_id, int $user_id): ?array {
+    if ($term_id <= 0 || $user_id <= 0) {
+        return null;
+    }
+    placement_ensure_schema($pdo);
+    try {
+        $st = $pdo->prepare("SELECT draft_json, updated_at FROM placement_drafts WHERE term_id = ? AND user_id = ? LIMIT 1");
+        $st->execute([$term_id, $user_id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row || empty($row['draft_json'])) {
+            return null;
+        }
+        $dec = json_decode((string)$row['draft_json'], true);
+        if (!is_array($dec)) {
+            return null;
+        }
+        $dec['server_updated_at'] = (string)($row['updated_at'] ?? '');
+        return $dec;
+    } catch (Throwable $e) {
+        error_log('placement_load_draft: ' . $e->getMessage());
+        return null;
+    }
+}
+
+function placement_save_draft(PDO $pdo, int $term_id, int $user_id, array $draft): array {
+    if ($term_id <= 0 || $user_id <= 0) {
+        throw new Exception('شناسه ترم یا کاربر نامعتبر است.');
+    }
+    placement_ensure_schema($pdo);
+    $newCards = is_array($draft['new_cards'] ?? null) ? array_values($draft['new_cards']) : [];
+    $edits = is_array($draft['edits'] ?? null) ? $draft['edits'] : [];
+    if (empty($newCards) && empty($edits)) {
+        placement_clear_draft($pdo, $term_id, $user_id);
+        return ['cleared' => true, 'updated_at' => date('Y-m-d H:i:s')];
+    }
+    $clean = [
+        'term_id' => $term_id,
+        'saved_at' => (int)($draft['saved_at'] ?? (time() * 1000)),
+        'new_cards' => $newCards,
+        'edits' => $edits,
+    ];
+    $json = json_encode($clean, JSON_UNESCAPED_UNICODE);
+    if ($json === false) {
+        throw new Exception('خطا در کدگذاری پیش‌نویس.');
+    }
+    $pdo->prepare("
+        INSERT INTO placement_drafts (term_id, user_id, draft_json, updated_at)
+        VALUES (?, ?, ?, NOW())
+        ON DUPLICATE KEY UPDATE draft_json = VALUES(draft_json), updated_at = NOW()
+    ")->execute([$term_id, $user_id, $json]);
+    return ['cleared' => false, 'updated_at' => date('Y-m-d H:i:s')];
+}
+
+function placement_clear_draft(PDO $pdo, int $term_id, int $user_id): void {
+    if ($term_id <= 0 || $user_id <= 0) {
+        return;
+    }
+    placement_ensure_schema($pdo);
+    try {
+        $pdo->prepare("DELETE FROM placement_drafts WHERE term_id = ? AND user_id = ?")->execute([$term_id, $user_id]);
+    } catch (Throwable $e) {
+        error_log('placement_clear_draft: ' . $e->getMessage());
+    }
 }
 
 function placement_staff_rows(PDO $pdo) {

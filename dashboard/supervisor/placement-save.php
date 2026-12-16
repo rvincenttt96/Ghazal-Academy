@@ -17,10 +17,35 @@ try {
         $input = $_POST;
     }
     $action = (string)($input['action'] ?? 'save');
-    if (!in_array($action, ['save', 'create', 'delete'], true)) {
+    if (!in_array($action, ['save', 'create', 'delete', 'save_draft', 'load_draft', 'clear_draft'], true)) {
         throw new Exception('عملیات نامعتبر است.');
     }
     placement_ensure_schema($pdo);
+
+    if ($action === 'save_draft') {
+        $term_id = (int)($input['term_id'] ?? 0);
+        $user_id = (int)($_SESSION['user_id'] ?? 0);
+        $draft = is_array($input['draft'] ?? null) ? $input['draft'] : [];
+        $res = placement_save_draft($pdo, $term_id, $user_id, $draft);
+        echo json_encode(['success' => true, 'cleared' => !empty($res['cleared']), 'updated_at' => $res['updated_at']], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'load_draft') {
+        $term_id = (int)($input['term_id'] ?? 0);
+        $user_id = (int)($_SESSION['user_id'] ?? 0);
+        $draft = placement_load_draft($pdo, $term_id, $user_id);
+        echo json_encode(['success' => true, 'draft' => $draft], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'clear_draft') {
+        $term_id = (int)($input['term_id'] ?? 0);
+        $user_id = (int)($_SESSION['user_id'] ?? 0);
+        placement_clear_draft($pdo, $term_id, $user_id);
+        echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     if ($action === 'delete') {
         $pdo->beginTransaction();
