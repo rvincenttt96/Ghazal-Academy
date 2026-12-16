@@ -304,6 +304,56 @@ function term_plan_custom_list(PDO $pdo) {
     return $out;
 }
 
+/**
+ * Returns combined list of custom DB templates + built-in track templates (custom overrides built-in).
+ */
+function term_plan_all_templates_list(PDO $pdo) {
+    $custom = term_plan_custom_list($pdo);
+    $byKey = [];
+    foreach ($custom as $c) {
+        $c['source'] = 'custom';
+        $byKey[$c['level_key']] = $c;
+    }
+    if (function_exists('term_plan_tracks_data')) {
+        $tracks = term_plan_tracks_data();
+        if (is_array($tracks)) {
+            foreach ($tracks as $k => $row) {
+                $nk = term_plan_custom_norm_key((string)$k);
+                if ($nk === '' || isset($byKey[$nk])) continue;
+                $sess = is_array($row['sessions'] ?? null) ? $row['sessions'] : [];
+                $taskCount = 0;
+                $filled = 0;
+                foreach ($sess as $items) {
+                    if (is_array($items) && count($items) > 0) {
+                        $filled++;
+                        $taskCount += count($items);
+                    }
+                }
+                if ($taskCount === 0) continue;
+                $byKey[$nk] = [
+                    'id' => 0,
+                    'level_key' => $nk,
+                    'display_label' => (string)$k,
+                    'sessions' => $sess,
+                    'filled_sessions' => $filled,
+                    'task_count' => $taskCount,
+                    'updated_at' => '',
+                    'source' => 'builtin',
+                ];
+            }
+        }
+    }
+    $out = array_values($byKey);
+    usort($out, static function ($a, $b) {
+        // Custom first, then natural sort by display_label
+        if (($a['source'] ?? '') !== ($b['source'] ?? '')) {
+            return ($a['source'] === 'custom') ? -1 : 1;
+        }
+        return strnatcasecmp((string)$a['display_label'], (string)$b['display_label']);
+    });
+    return $out;
+}
+
 function term_plan_custom_get(PDO $pdo, $raw_level) {
     term_plan_custom_ensure_schema($pdo);
     $key = term_plan_custom_norm_key($raw_level);

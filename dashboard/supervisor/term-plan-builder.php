@@ -11,7 +11,7 @@ require_role('supervisor');
 term_plan_ensure_schema($pdo);
 term_plan_custom_ensure_schema($pdo);
 
-$saved_templates = term_plan_custom_list($pdo);
+$saved_templates = term_plan_all_templates_list($pdo);
 $level_suggestions = [];
 try {
     $acc_levels = placement_level_names();
@@ -162,13 +162,13 @@ sort($level_suggestions, SORT_NATURAL | SORT_FLAG_CASE);
         <a class="tpb-btn tpb-btn-ghost" href="term-plan.php">بازگشت به Term Plan</a>
     </div>
 
-    <!-- Saved Custom Templates -->
+    <!-- Saved & Built-in Templates -->
     <div class="tpb-card">
         <div class="tpb-sec-title">
-            <span>قالب‌های سفارشی ذخیره‌شده</span>
+            <span>قالب‌های موجود (سفارشی و پیش‌فرض)</span>
             <span style="font-size:.78rem;color:#94a3b8;font-variant-numeric:tabular-nums;" id="tpbSavedCount"><?= count($saved_templates) ?> قالب</span>
         </div>
-        <div class="tpb-saved-list" id="tpbSavedList"></div>
+        <div class="tpb-saved-list" id="tpbSavedList" style="max-height:190px;overflow-y:auto;padding-left:4px;"></div>
     </div>
 
     <!-- Step 0: Level Selection -->
@@ -373,15 +373,24 @@ sort($level_suggestions, SORT_NATURAL | SORT_FLAG_CASE);
             savedListEl.innerHTML = '<span style="color:#64748b;font-size:.84rem;">هنوز قالب سفارشی ذخیره نشده است. اولین قالب را پایین بسازید!</span>';
             return;
         }
-        savedListEl.innerHTML = savedList.map(t => `
+        savedListEl.innerHTML = savedList.map(t => {
+            const isCustom = t.source === 'custom';
+            const tag = isCustom
+                ? '<span style="font-size:.68rem;padding:1px 6px;border-radius:6px;background:rgba(16,185,129,.18);color:#6ee7b7;font-weight:800;">سفارشی</span>'
+                : '<span style="font-size:.68rem;padding:1px 6px;border-radius:6px;background:rgba(148,163,184,.16);color:#cbd5e1;font-weight:700;">پیش‌فرض</span>';
+            const delBtn = isCustom
+                ? `<button type="button" class="tpb-mini-act del js-del-tpl" data-key="${esc(t.level_key)}" data-lvl="${esc(t.display_label)}" title="حذف قالب سفارشی">×</button>`
+                : '';
+            return `
             <div class="tpb-saved-chip">
+                ${tag}
                 <strong><bdi dir="ltr">${esc(t.display_label)}</bdi></strong>
                 <small>${t.filled_sessions} جلسه · ${t.task_count} تسک</small>
                 <button type="button" class="tpb-mini-act js-edit-tpl" data-lvl="${esc(t.display_label)}">ویرایش</button>
                 <button type="button" class="tpb-mini-act js-apply-tpl" data-key="${esc(t.level_key)}" data-lvl="${esc(t.display_label)}">اعمال</button>
-                <button type="button" class="tpb-mini-act del js-del-tpl" data-key="${esc(t.level_key)}" data-lvl="${esc(t.display_label)}">×</button>
-            </div>
-        `).join('');
+                ${delBtn}
+            </div>`;
+        }).join('');
 
         savedListEl.querySelectorAll('.js-edit-tpl').forEach(btn => {
             btn.addEventListener('click', () => loadTemplateIntoBuilder(btn.getAttribute('data-lvl')));

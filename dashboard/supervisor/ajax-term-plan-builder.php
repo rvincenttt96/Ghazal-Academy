@@ -47,7 +47,7 @@ try {
             'message' => $msg,
             'template' => $saved,
             'applied' => $apply_res,
-            'list' => term_plan_custom_list($pdo),
+            'list' => term_plan_all_templates_list($pdo),
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -76,7 +76,7 @@ try {
         echo json_encode([
             'success' => true,
             'message' => 'قالب حذف شد.',
-            'list' => term_plan_custom_list($pdo),
+            'list' => term_plan_all_templates_list($pdo),
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
