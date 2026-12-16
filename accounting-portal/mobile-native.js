@@ -180,8 +180,12 @@
         /* Compact inline Back pill inside #root header — override 44x44 square button rule */
         'html.gz-app-ready.gz-mob-subpage #gzmHeaderBack{display:inline-flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;min-width:auto!important;max-width:none!important;height:36px!important;min-height:36px!important;padding:0 11px!important;border-radius:10px!important;border:1px solid rgba(255,255,255,0.16)!important;background:rgba(255,255,255,0.08)!important;color:#f8fafc!important;font-size:0.78rem!important;font-weight:700!important;cursor:pointer;flex:0 0 auto!important;white-space:nowrap!important;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),background-color 140ms ease;}' +
         '#gzmHeaderBack:active{transform:scale(0.95);background:rgba(255,255,255,0.16);}' +
-        /* Thumb-zone Bottom Tab Bar */
-        'html.gz-app-ready:not(.gz-mob-kbd) #gz-mob-bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(11,15,25,0.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid rgba(255,255,255,0.1);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));direction:rtl;box-shadow:0 -8px 28px rgba(0,0,0,0.45);}' +
+        /* Thumb-zone Bottom Tab Bar — z-index 40 stays BELOW React z-50 modals, and hides whenever a modal is open */
+        'html.gz-app-ready:not(.gz-mob-kbd):not(.gz-mob-modal-open) #gz-mob-bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(11,15,25,0.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid rgba(255,255,255,0.1);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));direction:rtl;box-shadow:0 -8px 28px rgba(0,0,0,0.45);}' +
+        /* Ensure React modals (Edit Payment, Add Student, Levels) fit inside 100dvh and SAVE CHANGES is never clipped */
+        '#root .fixed.inset-0{height:100dvh!important;max-height:100dvh!important;padding:12px 10px calc(16px + env(safe-area-inset-bottom,0px))!important;align-items:center!important;}' +
+        '#root .fixed.inset-0 > div{max-height:calc(100dvh - 28px - env(safe-area-inset-bottom,0px))!important;overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}' +
+        '#root .fixed.inset-0 form{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))!important;}' +
         '.gzm-nav-btn{border:none;background:transparent;color:#94a3b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;padding:4px 2px;border-radius:12px;font-size:0.68rem;font-weight:700;cursor:pointer;transition:transform 120ms cubic-bezier(0.23,1,0.32,1),color 140ms ease,background-color 140ms ease;}' +
         '.gzm-nav-btn:active{transform:scale(0.94);}' +
         '.gzm-nav-btn.is-on{color:#fb7185;background:rgba(225,29,72,0.14);}' +
@@ -260,6 +264,13 @@
     }
     var isSub = sec !== 'overview';
     document.documentElement.classList.toggle('gz-mob-subpage', isSub);
+
+    // Hide bottom tab bar while any React or custom modal is open so submit buttons are never obscured
+    var modalOpen = !!(
+      document.querySelector('#root .fixed.inset-0 form') ||
+      document.querySelector('.gzg-modal-bg.open, .gbs-modal-bg.open')
+    );
+    document.documentElement.classList.toggle('gz-mob-modal-open', modalOpen);
 
     var nav = document.getElementById('gz-mob-bottomnav');
     if (nav) {
