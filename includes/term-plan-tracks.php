@@ -280,6 +280,76 @@ function term_plan_apply_level_template(PDO $pdo, $class_id, $title = '', $user_
     return true;
 }
 
+/**
+ * Syncs a class's supervisor Term Plan tasks when its level changes (or when explicitly forced).
+ * - If $force === false (automatic on Placement edit): only replaces existing supervisor tasks
+ *   when the detected level key actually changed AND the teacher has not checked off any task yet.
+ * - If $force === true (manual reload button in Supervisor Term Plan): replaces all supervisor
+ *   tasks with the current level's default template.
+ */
+function term_plan_sync_level_template(PDO $pdo, $class_id, $old_title, $new_title, $user_id = 0, array $class = [], $force = false) {
+    term_plan_ensure_schema($pdo);
+    $class_id = (int)$class_id;
+    if ($class_id < 1) {
+        return ['updated' => false, 'reason' => 'invalid_class', 'level_key' => ''];
+    }
+    if (!$class) {
+        $st = $pdo->prepare("SELECT id, title, class_type FROM classes WHERE id = ? AND IFNULL(is_deleted, 0) = 0 LIMIT 1");
+        $st->execute([$class_id]);
+        $found = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$found) {
+            return ['updated' => false, 'reason' => 'not_found', 'level_key' => ''];
+        }
+        $class = $found;
+    }
+    $new_title = trim((string)($new_title !== '' ? $new_title : ($class['title'] ?? '')));
+    $old_key = term_plan_detect_level_key((string)$old_title);
+    $new_key = term_plan_detect_level_key($new_title);
+    if ($new_key === '') {
+        return ['updated' => false, 'reason' => 'no_template', 'level_key' => ''];
+    }
+    $data = term_plan_tracks_data();
+    $sessions = $data[$new_key]['sessions'] ?? [];
+    if (!$sessions) {
+        return ['updated' => false, 'reason' => 'no_template', 'level_key' => $new_key];
+    }
+
+    $cnt = $pdo->prepare("SELECT COUNT(*) FROM term_plan_tasks WHERE class_id = ? AND source = 'supervisor'");
+    $cnt->execute([$class_id]);
+    $existing_sup = (int)$cnt->fetchColumn();
+
+    if (!$force && $existing_sup > 0) {
+        if ($old_key === $new_key) {
+            return ['updated' => false, 'reason' => 'same_level', 'level_key' => $new_key];
+        }
+        // Protect teacher progress if they already checked off any task
+        $chk = $pdo->prepare("
+            SELECT COUNT(*)
+            FROM term_plan_task_checks tc
+            JOIN term_plan_tasks t ON t.id = tc.task_id
+            WHERE t.class_id = ? AND tc.is_checked = 1
+        ");
+        $chk->execute([$class_id]);
+        if ((int)$chk->fetchColumn() > 0) {
+            return ['updated' => false, 'reason' => 'teacher_has_checks', 'level_key' => $new_key];
+        }
+    }
+
+    // Clear old supervisor template tasks across all sessions, then load the new level's template
+    if ($existing_sup > 0) {
+        $pdo->prepare("DELETE FROM term_plan_tasks WHERE class_id = ? AND source = 'supervisor'")->execute([$class_id]);
+    }
+    $total = term_plan_session_total($class);
+    foreach ($sessions as $sno => $titles) {
+        $sno = (int)$sno;
+        if ($sno < 1 || $sno > $total) {
+            continue;
+        }
+        term_plan_replace_supervisor_tasks($pdo, $class_id, $sno, (array)$titles, (int)$user_id);
+    }
+    return ['updated' => true, 'reason' => 'applied', 'level_key' => $new_key];
+}
+
 function term_plan_apply_templates_to_open_classes(PDO $pdo, $user_id = 0) {
     if (!function_exists('term_sql_teaching')) {
         require_once __DIR__ . '/terms.php';

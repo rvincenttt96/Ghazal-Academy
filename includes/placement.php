@@ -793,7 +793,17 @@ function placement_save_class(PDO $pdo, array $input) {
         placement_set_students($pdo, $class_id, $student_ids);
         placement_upsert_interview($pdo, $class_id, $interview_date, $interview_time, $interviewer_id, $interviewer_name);
         $created = false;
-        if (function_exists('term_plan_apply_level_template')) {
+        if (function_exists('term_plan_sync_level_template')) {
+            try {
+                term_plan_sync_level_template($pdo, $class_id, (string)($existing['title'] ?? ''), $title, (int)($input['created_by'] ?? 0), [
+                    'id' => $class_id,
+                    'title' => $title,
+                    'class_type' => $class_type,
+                ], false);
+            } catch (Throwable $e) {
+                error_log('term_plan sync on placement update: ' . $e->getMessage());
+            }
+        } elseif (function_exists('term_plan_apply_level_template')) {
             try {
                 term_plan_apply_level_template($pdo, $class_id, $title, (int)($input['created_by'] ?? 0), [
                     'id' => $class_id,

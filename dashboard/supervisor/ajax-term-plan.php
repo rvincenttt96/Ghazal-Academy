@@ -55,6 +55,20 @@ try {
             'remark' => $remark,
         ]);
     }
+    if ($action === 'reload_level_template') {
+        if (!function_exists('term_plan_sync_level_template')) {
+            term_plan_json(['success' => false, 'message' => 'سرویس قالب ترم‌پلن در دسترس نیست.'], 500);
+        }
+        $res = term_plan_sync_level_template($pdo, $class_id, '', (string)($class['title'] ?? ''), $supervisor_id, $class, true);
+        if (empty($res['updated'])) {
+            term_plan_json(['success' => false, 'message' => 'برای لول فعلی این کلاس قالب پیش‌فرضی تعریف نشده است.'], 400);
+        }
+        term_plan_json([
+            'success' => true,
+            'level_key' => $res['level_key'] ?? '',
+            'message' => 'ترم‌پلن پیش‌فرض لول ' . ($res['level_key'] ?? '') . ' با موفقیت بارگذاری شد.',
+        ]);
+    }
     term_plan_json(['success' => false, 'message' => 'عملیات نامعتبر.'], 400);
 } catch (Exception $e) {
     term_plan_json(['success' => false, 'message' => $e->getMessage()], 400);
