@@ -30,6 +30,17 @@
     return document.documentElement.classList.contains('gz-app-ready') && !!document.querySelector('#root main');
   }
 
+  function isManager() {
+    try {
+      var raw = sessionStorage.getItem('ghazal-user');
+      if (!raw) return false;
+      var u = JSON.parse(raw);
+      return !!(u && String(u.role || '').toLowerCase() === 'manager');
+    } catch (e) {
+      return false;
+    }
+  }
+
   function detectSection() {
     var cl = document.documentElement.classList;
     if (cl.contains('gz-bs-open')) return 'bookstore';
@@ -150,12 +161,13 @@
   }
 
   function goBack() {
+    var homeSec = isManager() ? 'overview' : 'registration';
     var cur = detectSection();
     while (navHistory.length > 1 && navHistory[navHistory.length - 1] === cur) {
       navHistory.pop();
     }
-    var target = navHistory.length ? navHistory.pop() : 'overview';
-    if (!target || target === cur) target = 'overview';
+    var target = navHistory.length ? navHistory.pop() : homeSec;
+    if (!target || target === cur || (!isManager() && target === 'overview')) target = homeSec;
     navigateToSection(target);
     setTimeout(syncUI, 80);
   }
@@ -229,16 +241,34 @@
       header.insertBefore(backBtn, header.firstChild);
     }
 
-    if (!document.getElementById('gz-mob-bottomnav')) {
-      var nav = document.createElement('nav');
+    var mgr = isManager();
+    var nav = document.getElementById('gz-mob-bottomnav');
+    var expectedRole = mgr ? 'manager' : 'reception';
+    if (nav && nav.getAttribute('data-role') !== expectedRole) {
+      nav.remove();
+      nav = null;
+    }
+    if (!nav) {
+      nav = document.createElement('nav');
       nav.id = 'gz-mob-bottomnav';
+      nav.setAttribute('data-role', expectedRole);
       nav.setAttribute('aria-label', 'ناوبری موبایل');
-      nav.innerHTML =
-        '<button type="button" class="gzm-nav-btn" data-mnav="overview">' + ICONS.overview + '<span>داشبورد</span></button>' +
-        '<button type="button" class="gzm-nav-btn" data-mnav="registration">' + ICONS.registration + '<span>انگلیسی</span></button>' +
-        '<button type="button" class="gzm-nav-btn" data-mnav="german_registration">' + ICONS.german + '<span>آلمانی</span></button>' +
-        '<button type="button" class="gzm-nav-btn" data-mnav="bookstore">' + ICONS.bookstore + '<span>کتاب‌فروشی</span></button>' +
-        '<button type="button" class="gzm-nav-btn" data-mnav="__menu__">' + ICONS.menu + '<span>منو</span></button>';
+      if (mgr) {
+        nav.style.gridTemplateColumns = 'repeat(5,1fr)';
+        nav.innerHTML =
+          '<button type="button" class="gzm-nav-btn" data-mnav="overview">' + ICONS.overview + '<span>داشبورد</span></button>' +
+          '<button type="button" class="gzm-nav-btn" data-mnav="registration">' + ICONS.registration + '<span>انگلیسی</span></button>' +
+          '<button type="button" class="gzm-nav-btn" data-mnav="german_registration">' + ICONS.german + '<span>آلمانی</span></button>' +
+          '<button type="button" class="gzm-nav-btn" data-mnav="bookstore">' + ICONS.bookstore + '<span>کتاب‌فروشی</span></button>' +
+          '<button type="button" class="gzm-nav-btn" data-mnav="__menu__">' + ICONS.menu + '<span>منو</span></button>';
+      } else {
+        nav.style.gridTemplateColumns = 'repeat(4,1fr)';
+        nav.innerHTML =
+          '<button type="button" class="gzm-nav-btn" data-mnav="registration">' + ICONS.registration + '<span>انگلیسی</span></button>' +
+          '<button type="button" class="gzm-nav-btn" data-mnav="german_registration">' + ICONS.german + '<span>آلمانی</span></button>' +
+          '<button type="button" class="gzm-nav-btn" data-mnav="bookstore">' + ICONS.bookstore + '<span>کتاب‌فروشی</span></button>' +
+          '<button type="button" class="gzm-nav-btn" data-mnav="__menu__">' + ICONS.menu + '<span>منو</span></button>';
+      }
       nav.addEventListener('click', function (e) {
         var btn = e.target && e.target.closest('button[data-mnav]');
         if (!btn) return;
@@ -262,7 +292,8 @@
       navHistory.push(sec);
       if (navHistory.length > 15) navHistory.shift();
     }
-    var isSub = sec !== 'overview';
+    var homeSec = isManager() ? 'overview' : 'registration';
+    var isSub = sec !== homeSec;
     document.documentElement.classList.toggle('gz-mob-subpage', isSub);
 
     // Hide bottom tab bar while any React or custom modal is open so submit buttons are never obscured

@@ -389,7 +389,19 @@
     return root;
   }
 
+  function isManager() {
+    try {
+      var raw = sessionStorage.getItem('ghazal-user');
+      if (!raw) return false;
+      var u = JSON.parse(raw);
+      return !!(u && String(u.role || '').toLowerCase() === 'manager');
+    } catch (e) {
+      return false;
+    }
+  }
+
   function openReport() {
+    if (!isManager()) return;
     injectStyles();
     activeReport = true;
     document.documentElement.classList.remove('gz-german-open');
@@ -420,6 +432,11 @@
   }
 
   function ensureNavButtons() {
+    if (!isManager()) {
+      document.querySelectorAll('button[data-gz-finrep-nav="1"]').forEach(function (b) { b.remove(); });
+      closeReport();
+      return;
+    }
     document.querySelectorAll('aside nav').forEach(function (nav) {
       if (nav.querySelector('button[data-gz-finrep-nav="1"]')) return;
       var btn = document.createElement('button');

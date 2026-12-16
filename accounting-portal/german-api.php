@@ -567,6 +567,11 @@ try {
     }
 
     if ($action === 'financial_report') {
+        if (strtolower((string)($user['role'] ?? '')) !== 'manager') {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'دسترسی گزارش جامع مالی فقط مخصوص مدیر کل است.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
         $termId = trim((string)($_GET['termId'] ?? ''));
         ga_seed_default_classes($pdo, $termId);
         $filterTerm = ($termId !== '' && $termId !== 'all');
