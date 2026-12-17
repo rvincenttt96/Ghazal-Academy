@@ -593,11 +593,22 @@ function rollcall_send_late_sms($phone, $student_name, $jalali_date) {
     return ['ok' => false, 'message' => $msg];
 }
 
+function rollcall_teacher_owns_class(PDO $pdo, $class_id, $teacher_id) {
+    $class_id = (int)$class_id;
+    $teacher_id = (int)$teacher_id;
+    if ($class_id <= 0 || $teacher_id <= 0) {
+        return false;
+    }
+    $st = $pdo->prepare("SELECT 1 FROM classes WHERE id = ? AND teacher_id = ? AND is_deleted = 0 LIMIT 1");
+    $st->execute([$class_id, $teacher_id]);
+    return (bool)$st->fetchColumn();
+}
+
 function rollcall_notify_late(PDO $pdo, $class_id, $teacher_id, $user_id, $jalali_date) {
     $class_id = (int)$class_id;
     $teacher_id = (int)$teacher_id;
     $user_id = (int)$user_id;
-    if (!$class_id || !$teacher_id || !$user_id) {
+    if (!$class_id || !$user_id) {
         return ['ok' => false, 'message' => 'داده نامعتبر است.'];
     }
 

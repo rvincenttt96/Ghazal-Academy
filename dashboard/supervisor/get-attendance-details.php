@@ -38,6 +38,7 @@ try {
     }
 
     rollcall_ensure_reason_column($pdo);
+    rollcall_ensure_late_sms_log($pdo);
 
     $stmt = $pdo->prepare("
         SELECT
@@ -46,20 +47,25 @@ try {
             u.username AS student_code,
             a.status AS raw_status,
             a.is_present,
-            a.reason
+            a.reason,
+            (ls.user_id IS NOT NULL) AS is_late
         FROM users u
         JOIN class_students cs ON u.id = cs.user_id
         LEFT JOIN attendance a
             ON u.id = a.user_id
             AND a.class_id = ?
             AND a.class_date = ?
+        LEFT JOIN attendance_late_sms_log ls
+            ON ls.user_id = u.id
+            AND ls.class_id = ?
+            AND ls.class_date = ?
         WHERE
             cs.class_id = ?
             AND u.role = 'student'
             AND u.is_deleted = 0
         ORDER BY u.full_name
     ");
-    $stmt->execute([$class_id, $class_date, $class_id]);
+    $stmt->execute([$class_id, $class_date, $class_id, $class_date, $class_id]);
 
     $students = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
@@ -74,6 +80,7 @@ try {
             'status' => $status,
             'reason' => (string)($row['reason'] ?? ''),
             'recorded' => $has_row,
+            'is_late' => !empty($row['is_late']),
         ];
     }
 

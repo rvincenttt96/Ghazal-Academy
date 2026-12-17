@@ -943,6 +943,7 @@ function alocom_sync_due_classes(PDO $pdo, $now = null, $force_class_id = null, 
 
     $sql = "
         SELECT c.id, c.title, c.schedule, c.schedule_type, c.class_type, c.online_link,
+               c.is_off_calendar, c.week_days, c.custom_start_date, c.sessions_per_week, c.created_at,
                u.full_name AS teacher_name
         FROM classes c
         JOIN terms t ON c.term_id = t.id
@@ -958,7 +959,7 @@ function alocom_sync_due_classes(PDO $pdo, $now = null, $force_class_id = null, 
         $sql .= " AND c.id = ?";
         $params[] = (int)$force_class_id;
     } else {
-        $sql .= " AND c.schedule_type = ?";
+        $sql .= " AND ((IFNULL(c.is_off_calendar, 0) = 0 AND c.schedule_type = ?) OR IFNULL(c.is_off_calendar, 0) = 1)";
         $params[] = $today_type;
     }
     $stmt = $pdo->prepare($sql);
@@ -976,6 +977,24 @@ function alocom_sync_due_classes(PDO $pdo, $now = null, $force_class_id = null, 
     foreach ($classes as $class) {
         if (!$force_class_id && !alocom_class_is_online_room($class)) {
             continue;
+        }
+        // Respect off-calendar custom start date & exact week_days
+        if (!$force_class_id && !empty($class['is_off_calendar'])) {
+            $cs = trim((string)($class['custom_start_date'] ?? ''));
+            if ($cs !== '' && $cs !== '0000-00-00' && $today < $cs) {
+                continue;
+            }
+            if (!function_exists('term_plan_offcal_weekdays') && is_file(__DIR__ . '/term-plan.php')) {
+                require_once __DIR__ . '/term-plan.php';
+            }
+            if (function_exists('term_plan_offcal_weekdays')) {
+                $allowed_days = term_plan_offcal_weekdays($class, $cs !== '' ? $cs : $today);
+            } else {
+                $allowed_days = array_map('intval', array_filter(array_map('trim', explode(',', (string)($class['week_days'] ?? ''))), 'strlen'));
+            }
+            if ($allowed_days && !in_array($today_eng_weekday, $allowed_days, true)) {
+                continue;
+            }
         }
         $times = alocom_parse_schedule($class['schedule']);
         if (!$times) {
