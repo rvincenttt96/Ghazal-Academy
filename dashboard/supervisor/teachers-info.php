@@ -1,5 +1,5 @@
 <?php
-$title = 'Teachers Information';
+$title = "Teachers' Information";
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/teachers-info.php';
@@ -53,7 +53,7 @@ $err = trim((string)($_GET['error'] ?? ''));
 
 <div class="card si-card">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">Teachers Information</h5>
+        <h5 class="mb-0">Teachers' Information</h5>
         <span class="badge bg-light text-dark" id="tiCount" data-suffix=" استاد"><?= count($teachers) ?> استاد</span>
     </div>
     <div class="card-body p-0">

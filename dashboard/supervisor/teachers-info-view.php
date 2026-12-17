@@ -30,7 +30,7 @@ $terms = teachers_info_profile_by_term($pdo, (int)$teacher['id']);
 
 <div class="si-hero d-flex flex-wrap justify-content-between gap-3 align-items-center">
     <div>
-        <div class="text-white-50 small mb-1">Teachers Information</div>
+        <div class="text-white-50 small mb-1">Teachers' Information</div>
         <h4 class="mb-1"><?= htmlspecialchars(trim($teacher['first_name'] . ' ' . $teacher['last_name'])) ?></h4>
         <div>نام کاربری: <strong><?= htmlspecialchars($teacher['username']) ?></strong></div>
     </div>

@@ -230,7 +230,7 @@ require_role('supervisor');
                 <div class="card-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><path opacity=".4" fill="currentColor" d="M64 80c-8.8 0-16 7.2-16 16l0 320c0 8.8 7.2 16 16 16l272 0 0-80c0-26.5 21.5-48 48-48l80 0 0-208c0-8.8-7.2-16-16-16L64 80z"/><path fill="currentColor" d="M48 96c0-26.5 21.5-48 48-48l384 0c26.5 0 48 21.5 48 48l0 237.5c0 17-6.7 33.3-18.7 45.3L413.3 474.7c-12 12-28.3 18.7-45.3 18.7L96 493.4C69.5 493.4 48 471.9 48 445.4L48 96z"/></svg>
                 </div>
-                <h5 class="mb-1">Students Information</h5>
+                <h5 class="mb-1">Students' Information</h5>
             </div>
         </a>
     </div>
@@ -240,7 +240,7 @@ require_role('supervisor');
                 <div class="card-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path fill="currentColor" d="M224 352c-70.7 0-128 57.3-128 128l0 32c0 17.7 14.3 32 32 32l384 0c17.7 0 32-14.3 32-32l0-32c0-70.7-57.3-128-128-128l-192 0zM320 320a112 112 0 1 0 0-224 112 112 0 1 0 0 224z"/></svg>
                 </div>
-                <h5 class="mb-1">Teachers Information</h5>
+                <h5 class="mb-1">Teachers' Information</h5>
             </div>
         </a>
     </div>

@@ -348,7 +348,7 @@ $teachers_info_active = in_array($current_page, [
                     <span class="nav-icon">🏠</span> Dashboard
                 </a>
                 <a href="ai-assistance.php" class="nav-item <?= $current_page == 'ai-assistance.php' ? 'active' : '' ?>">
-                    <span class="nav-icon">💬</span> AI Assistance
+                    <span class="nav-icon">💬</span> AI Assistant
                 </a>
                 <a href="eas.php" class="nav-item <?= $current_page == 'eas.php' ? 'active' : '' ?>">
                     <span class="nav-icon">📋</span> EAS
@@ -388,16 +388,16 @@ $teachers_info_active = in_array($current_page, [
                     <span class="nav-icon">👥</span> Users' Classification
                 </a>
                 <a href="students-info.php" class="nav-item <?= !empty($students_info_active) ? 'active' : '' ?>">
-                    <span class="nav-icon">🗂️</span> Students Information
+                    <span class="nav-icon">🗂️</span> Students' Information
                 </a>
                 <a href="teachers-info.php" class="nav-item <?= !empty($teachers_info_active) ? 'active' : '' ?>">
-                    <span class="nav-icon">👩‍🏫</span> Teachers Information
+                    <span class="nav-icon">👩‍🏫</span> Teachers' Information
                 </a>
                 <a href="terms.php" class="nav-item <?= $current_page == 'terms.php' ? 'active' : '' ?>">
                     <span class="nav-icon">🗓️</span> Terms & Classes
                 </a>
                 <a href="qc.php" class="nav-item <?= $current_page == 'qc.php' ? 'active' : '' ?>">
-                    <span class="nav-icon">⭐</span> Teacher QC
+                    <span class="nav-icon">⭐</span> Teachers' QC
                 </a>
                 <a href="sms-center.php" class="nav-item <?= $current_page == 'sms-center.php' ? 'active' : '' ?>">
                     <span class="nav-icon">💬</span> SMS Center
@@ -429,7 +429,7 @@ $teachers_info_active = in_array($current_page, [
                     <span class="nav-icon">🏠</span> Dashboard
                 </a>
                 <a href="ai-assistance.php" class="nav-item <?= $current_page == 'ai-assistance.php' ? 'active' : '' ?>">
-                    <span class="nav-icon">💬</span> AI Assistance
+                    <span class="nav-icon">💬</span> AI Assistant
                 </a>
                 <a href="eas.php" class="nav-item <?= $current_page == 'eas.php' ? 'active' : '' ?>">
                     <span class="nav-icon">📋</span> EAS
@@ -469,16 +469,16 @@ $teachers_info_active = in_array($current_page, [
                     <span class="nav-icon">👥</span> Users' Classification
                 </a>
                 <a href="students-info.php" class="nav-item <?= !empty($students_info_active) ? 'active' : '' ?>">
-                    <span class="nav-icon">🗂️</span> Students Information
+                    <span class="nav-icon">🗂️</span> Students' Information
                 </a>
                 <a href="teachers-info.php" class="nav-item <?= !empty($teachers_info_active) ? 'active' : '' ?>">
-                    <span class="nav-icon">👩‍🏫</span> Teachers Information
+                    <span class="nav-icon">👩‍🏫</span> Teachers' Information
                 </a>
                 <a href="terms.php" class="nav-item <?= $current_page == 'terms.php' ? 'active' : '' ?>">
                     <span class="nav-icon">🗓️</span> Terms & Classes
                 </a>
                 <a href="qc.php" class="nav-item <?= $current_page == 'qc.php' ? 'active' : '' ?>">
-                    <span class="nav-icon">⭐</span> Teacher QC
+                    <span class="nav-icon">⭐</span> Teachers' QC
                 </a>
                 <a href="sms-center.php" class="nav-item <?= $current_page == 'sms-center.php' ? 'active' : '' ?>">
                     <span class="nav-icon">💬</span> SMS Center

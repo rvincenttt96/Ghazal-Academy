@@ -5,7 +5,7 @@ require_once '../../includes/terms.php';
 require_once '../../includes/qc.php';
 require_role('supervisor');
 
-$title = 'Teacher QC Management';
+$title = "Teachers' QC Management";
 $current_page = 'qc.php';
 require_once 'layout.php';
 
@@ -114,7 +114,7 @@ foreach ($teachers as $t) {
     <div class="sqc-header-card">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div>
-                <h1 class="h3 fw-bold text-white mb-1">🎯 سیستم کنترل کیفیت اساتید (Teacher QC)</h1>
+                <h1 class="h3 fw-bold text-white mb-1">🎯 سیستم کنترل کیفیت اساتید (Teachers' QC)</h1>
                 <p class="text-muted small mb-0">نمرات کلاسی بر اساس الگوریتم ۶ گانه خودکار و ارزیابی مستقیم سوپروایزر (۴۰ نمره)</p>
             </div>
             <div class="d-flex align-items-center gap-3">

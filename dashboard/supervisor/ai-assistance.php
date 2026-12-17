@@ -1,7 +1,7 @@
 <?php
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
-$title = 'AI Assistance';
+$title = 'AI Assistant';
 $current_page = 'ai-assistance.php';
 require_once 'layout.php';
 require_role('supervisor');

@@ -1113,7 +1113,7 @@ require_once 'layout.php';
                          data-teachername="<?= htmlspecialchars($teacherName, ENT_QUOTES, 'UTF-8') ?>"
                          <?php if ($teacher_id > 0): ?>
                          data-teacher-id="<?= $teacher_id ?>"
-                         title="دبل‌کلیک: Teachers Information"
+                         title="دبل‌کلیک: Teachers' Information"
                          ondblclick="openTeacherProfile(<?= $teacher_id ?>)"
                          <?php endif; ?>
                     >👨‍🏫 <?= htmlspecialchars($teacherName) ?></div>
@@ -1142,7 +1142,7 @@ require_once 'layout.php';
                         <?php foreach($students as $student): ?>
                             <span class="student-badge eas-student"
                                   data-student-id="<?= (int)$student['id'] ?>"
-                                  title="دبل‌کلیک: Students Information"
+                                  title="دبل‌کلیک: Students' Information"
                                   ondblclick="openStudentProfile(<?= (int)$student['id'] ?>)">
                                 <?= htmlspecialchars($student['full_name']) ?>
                                 <?php if (trim((string)($student['username'] ?? '')) !== ''): ?>

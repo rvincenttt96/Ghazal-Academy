@@ -65,7 +65,7 @@ $sms_preview = "اولیا گرامی (فامیلی) برنامه مطالعات
             <div class="sp-empty">
                 <div style="font-size:2.4rem;margin-bottom:8px;">📚</div>
                 <h5>دانش‌آموزی پیدا نشد</h5>
-                <p class="mb-0">اول از Students Information دانش‌آموز اضافه کنید.</p>
+                <p class="mb-0">اول از Students' Information دانش‌آموز اضافه کنید.</p>
             </div>
         <?php else: ?>
             <div class="sp-empty" id="spNoMatch" style="display:none">

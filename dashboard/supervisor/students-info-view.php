@@ -31,7 +31,7 @@ $labels = students_info_quiz_labels();
 
 <div class="si-hero d-flex flex-wrap justify-content-between gap-3 align-items-center">
     <div>
-        <div class="text-white-50 small mb-1">Students Information</div>
+        <div class="text-white-50 small mb-1">Students' Information</div>
         <h4 class="mb-1"><?= htmlspecialchars($student['first_name'] . ' ' . $student['last_name']) ?></h4>
         <div class="mb-2">شماره پرونده: <strong style="font-variant-numeric:tabular-nums;"><bdi dir="ltr"><?= htmlspecialchars($student['file_number']) ?></bdi></strong></div>
         <div class="d-flex flex-wrap gap-2">

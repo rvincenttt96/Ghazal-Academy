@@ -19,7 +19,7 @@ try {
 ?>
 <div id="sai-root" class="<?= $sai_class ?>" data-csrf="<?= htmlspecialchars($sai_csrf) ?>" data-mode="<?= $sai_mode ?>">
     <?php if ($sai_mode !== 'page'): ?>
-    <button type="button" class="sai-toggle" aria-expanded="false" title="AI Assistance">
+    <button type="button" class="sai-toggle" aria-expanded="false" title="AI Assistant">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M4 12a8 8 0 0 1 8-8h0a8 8 0 0 1 8 8v2.2a2.8 2.8 0 0 1-2.8 2.8H13l-3.4 3v-3H9.8A5.8 5.8 0 0 1 4 13.2z"/>
             <circle cx="9" cy="12" r="0.9" fill="currentColor" stroke="none"/>
@@ -28,11 +28,11 @@ try {
         </svg>
     </button>
     <?php endif; ?>
-    <section class="sai-panel" aria-label="AI Assistance">
+    <section class="sai-panel" aria-label="AI Assistant">
         <div class="sai-head">
             <div class="sai-head-row">
                 <div>
-                    <h2>AI Assistance</h2>
+                    <h2>AI Assistant</h2>
                     <p>فقط گزارش از پنل؛ ثبت یا حذف ندارد.</p>
                 </div>
                 <div class="sai-stats" id="sai-stats" aria-label="آمار لایک و دیس‌لایک">
