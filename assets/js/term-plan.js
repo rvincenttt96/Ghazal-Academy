@@ -15,7 +15,7 @@
         methods = [];
     }
 
-    function toast(msg) {
+    function toast(msg, kind) {
         let el = document.querySelector('.tp-toast');
         if (!el) {
             el = document.createElement('div');
@@ -23,12 +23,16 @@
             document.body.appendChild(el);
         }
         el.textContent = msg;
+        el.classList.remove('is-ok', 'is-err');
+        if (kind === 'ok') el.classList.add('is-ok');
+        if (kind === 'err') el.classList.add('is-err');
         el.classList.add('show');
         clearTimeout(el._t);
         el._t = setTimeout(function () {
             el.classList.remove('show');
-        }, 2600);
+        }, 2800);
     }
+    window.tpToast = toast;
 
     function post(payload, keepalive) {
         const body = new FormData();
@@ -157,7 +161,7 @@
         const ro = row.querySelector('.tp-readonly-status');
         if (ro) {
             if (task.status === 'done') {
-                const disp = task.method_display || formatMethodsDisplay(mList, task.method_custom) || 'بدون متد';
+                const disp = task.method_display || formatMethodsDisplay(mList, task.method_custom) || 'بدون روش ارائه';
                 ro.textContent = 'معلم: ✓ ' + disp;
             } else if (task.status === 'missed') {
                 ro.textContent = 'معلم: ✕ ' + (task.teacher_remark || 'بدون ریمارک');
@@ -207,12 +211,12 @@
         const teacherBits = role === 'teacher'
             ? (
                 '<div class="tp-method-wrap">' +
-                    '<div class="tp-method-label">متد(ها) <small>(قابل انتخاب چندتایی)</small></div>' +
+                    '<div class="tp-method-label">روش ارائه <small>(قابل انتخاب چندتایی)</small></div>' +
                     methodChipsHtml(mList) +
                     '<div class="tp-custom' + (hasMethod(mList, 'Other') ? ' is-on' : '') + '">' +
-                        '<input class="tp-input" dir="ltr" placeholder="متد خودتان را بنویسید">' +
+                        '<input class="tp-input" dir="ltr" placeholder="روش ارائه خودتان را بنویسید">' +
                     '</div>' +
-                    '<div class="tp-hint tp-hint-method">حداقل یک متد انتخاب کنید</div>' +
+                    '<div class="tp-hint tp-hint-method">حداقل یک روش ارائه انتخاب کنید</div>' +
                 '</div>' +
                 '<div class="tp-remark-wrap">' +
                     '<textarea class="tp-textarea" rows="3" placeholder="چرا این تسک انجام نشد؟ چند جمله بنویسید"></textarea>' +

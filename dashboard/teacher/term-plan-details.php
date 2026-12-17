@@ -27,109 +27,10 @@ qc_ensure_schema($pdo);
 $st_v = $pdo->prepare("SELECT * FROM term_plan_voice WHERE class_id = ? AND IFNULL(is_deleted, 0) = 0 ORDER BY id DESC LIMIT 1");
 $st_v->execute([(int)$class['id']]);
 $tp_voice = $st_v->fetch(PDO::FETCH_ASSOC);
+
+$cur_session_no = max(1, min((int)$progress['total'], (int)$progress['elapsed']));
 ?>
-<link href="../../assets/css/term-plan.css?v=tp3" rel="stylesheet">
-<style>
-.tp-voice-card {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(12px);
-    border-radius: 18px;
-    padding: 20px 24px;
-    margin-bottom: 24px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-}
-.tp-voice-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 16px;
-}
-.tp-voice-head h2 {
-    font-size: 1.15rem;
-    font-weight: 800;
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: #fff;
-}
-.tp-voice-pill {
-    background: rgba(225, 29, 72, 0.15);
-    color: #fb7185;
-    border: 1px solid rgba(225, 29, 72, 0.3);
-    padding: 4px 12px;
-    border-radius: 20px;
-    font-size: 0.8rem;
-    font-weight: 700;
-}
-.tp-voice-body {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-.tp-voice-controls {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-.tp-rec-btn {
-    background: linear-gradient(135deg, #e11d48, #be123c);
-    color: white;
-    border: none;
-    padding: 10px 20px;
-    border-radius: 12px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-.tp-rec-btn:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgba(225, 29, 72, 0.4);
-    color: white;
-}
-.tp-rec-btn.is-recording {
-    background: #dc2626;
-    animation: tpPulse 1.2s infinite;
-}
-@keyframes tpPulse {
-    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
-    70% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
-    100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
-}
-.tp-voice-timer {
-    font-family: monospace;
-    font-size: 1.1rem;
-    font-weight: 700;
-    color: #f43f5e;
-    display: none;
-}
-.tp-file-btn {
-    background: rgba(255, 255, 255, 0.08);
-    color: #e2e8f0;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    padding: 10px 18px;
-    border-radius: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-.tp-file-btn:hover {
-    background: rgba(255, 255, 255, 0.15);
-    color: white;
-}
-.tp-audio-player {
-    width: 100%;
-    max-width: 500px;
-    border-radius: 30px;
-}
-</style>
+<link href="../../assets/css/term-plan.css?v=tp4" rel="stylesheet">
 
 <div class="tp-page"
      data-tp-root
@@ -140,17 +41,20 @@ $tp_voice = $st_v->fetch(PDO::FETCH_ASSOC);
 
     <div class="tp-head">
         <div class="tp-crumb">
-            <a class="tp-btn tp-btn-ghost" href="term-plan.php">بازگشت</a>
+            <a class="tp-btn tp-btn-ghost" href="term-plan.php">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                <span>بازگشت</span>
+            </a>
             <div>
-                <h1><span>Term</span> Plan</h1>
-                <p><?= term_plan_h($class['title']) ?> · جلسه <?= (int)$progress['elapsed'] ?> از <?= (int)$progress['total'] ?></p>
+                <h1><span>Term</span> Plan · <bdi dir="ltr"><?= term_plan_h($class['title']) ?></bdi></h1>
+                <p>جلسه <?= (int)$progress['elapsed'] ?> از <?= (int)$progress['total'] ?> · ثبت وضعیت تسک‌ها و روش ارائه</p>
             </div>
         </div>
         <div class="tp-meta">
             <div class="tp-badges">
                 <?= term_plan_type_badge_html($class) ?>
                 <span class="day-badge <?= $badge[0] ?>"><?= term_plan_h($badge[1]) ?></span>
-                <span class="time-badge"><?= term_plan_h($time) ?></span>
+                <span class="time-badge"><bdi dir="ltr"><?= term_plan_h($time) ?></bdi></span>
             </div>
         </div>
     </div>
@@ -158,59 +62,104 @@ $tp_voice = $st_v->fetch(PDO::FETCH_ASSOC);
     <!-- General Term Plan Voice Section (QC Item: 10 marks before S.3) -->
     <div class="tp-voice-card" id="tpVoiceSection">
         <div class="tp-voice-head">
-            <h2>🎙 General Term Plan Voice (ویس پلن کلی ترم)</h2>
-            <div class="d-flex align-items-center gap-2">
+            <h2>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                <span>ویس پلن کلی ترم (General Term Plan Voice)</span>
+            </h2>
+            <div class="tp-badges">
                 <span class="tp-voice-pill">مهلت: قبل از جلسه ۳ (۱۰ نمره QC)</span>
-                <?php if ($tp_voice): ?>
-                    <span class="badge bg-success">✓ ثبت شده</span>
-                <?php else: ?>
-                    <span class="badge bg-warning text-dark">در انتظار ضبط</span>
-                <?php endif; ?>
+                <span class="tp-voice-chip <?= $tp_voice ? 'has-voice' : 'no-voice' ?>" id="tpVoiceStatusBadge">
+                    <span><?= $tp_voice ? 'ثبت شده' : 'در انتظار ضبط' ?></span>
+                </span>
             </div>
         </div>
         <div class="tp-voice-body">
-            <p class="text-muted small mb-1">معلم گرامی، لطفاً پلن کلی ترم، متد تدریس و اهداف آموزشی کلاس را در قالب ویس ضبط یا آپلود فرمایید. این ویس توسط سوپروایزر بررسی خواهد شد.</p>
+            <p class="tp-voice-desc">معلم گرامی، لطفاً پلن کلی ترم، روش ارائه و اهداف آموزشی کلاس را در قالب ویس ضبط یا آپلود فرمایید.</p>
 
             <div id="tpVoicePlayerWrap" style="<?= $tp_voice ? '' : 'display:none;' ?>">
-                <div class="d-flex align-items-center gap-3 flex-wrap">
-                    <audio id="tpVoiceAudio" class="tp-audio-player" controls src="<?= $tp_voice ? htmlspecialchars($tp_voice['audio_path']) : '' ?>"></audio>
+                <div class="tp-voice-controls">
+                    <audio id="tpVoiceAudio" class="tp-audio-player" controls src="<?= $tp_voice ? htmlspecialchars($tp_voice['audio_path'], ENT_QUOTES, 'UTF-8') : '' ?>"></audio>
                     <?php if ($tp_voice && !empty($tp_voice['recorded_at'])): ?>
-                        <small class="text-info">تاریخ ثبت: <?= htmlspecialchars($tp_voice['recorded_at']) ?></small>
+                        <span class="tp-count-pill" style="margin:0;">تاریخ ثبت: <bdi dir="ltr"><?= htmlspecialchars($tp_voice['recorded_at'], ENT_QUOTES, 'UTF-8') ?></bdi></span>
                     <?php endif; ?>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="toggleReRecord()">تغییر ویس</button>
+                    <button type="button" class="tp-btn tp-btn-ghost" onclick="toggleReRecord()">تغییر ویس</button>
                 </div>
             </div>
 
             <div id="tpVoiceRecordWrap" style="<?= $tp_voice ? 'display:none;' : '' ?>">
                 <div class="tp-voice-controls">
                     <button type="button" class="tp-rec-btn" id="btnRecordToggle" onclick="toggleMicRecording()">
-                        <span id="recIcon">🔴</span> <span id="recText">شروع ضبط مستقیم</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>
+                        <span id="recText">شروع ضبط مستقیم</span>
                     </button>
                     <span class="tp-voice-timer" id="tpTimer">00:00</span>
 
-                    <label class="tp-file-btn mb-0">
-                        📁 انتخاب فایل صوتی
+                    <label class="tp-btn tp-btn-ghost" style="margin:0;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <span>انتخاب فایل صوتی</span>
                         <input type="file" id="audioFileInput" accept="audio/*" style="display:none;" onchange="handleAudioFileSelect(this)">
                     </label>
 
-                    <button type="button" class="btn btn-success" id="btnSaveVoice" style="display:none;" onclick="saveSelectedAudio()">
-                        ✓ ذخیره و ارسال ویس
+                    <button type="button" class="tp-btn tp-btn-green" id="btnSaveVoice" style="display:none;" onclick="saveSelectedAudio()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        <span>ذخیره و ارسال ویس</span>
                     </button>
                 </div>
-                <div id="previewWrap" class="mt-2" style="display:none;">
-                    <small class="text-muted d-block mb-1">پیش‌نمایش قبل از ارسال:</small>
+                <div id="previewWrap" style="display:none;margin-top:10px;">
+                    <p class="tp-voice-desc" style="margin-bottom:6px;">پیش‌نمایش قبل از ارسال:</p>
                     <audio id="tpVoicePreview" class="tp-audio-player" controls></audio>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="tp-sessions">
+    <!-- Sticky 13-Session Quick-Jump & Filter Bar -->
+    <div class="tp-jump-bar" id="tpJumpBar">
+        <div class="tp-jump-strip" role="navigation" aria-label="پرش سریع به جلسه">
+            <?php foreach ($sessions as $s):
+                $sno = (int)$s['session_no'];
+                $s_tasks = $s['tasks'] ?? [];
+                $s_total = count($s_tasks);
+                $s_checked = 0;
+                foreach ($s_tasks as $tk) {
+                    if (in_array($tk['status'] ?? 'pending', ['done', 'missed'], true)) $s_checked++;
+                }
+                $pill_cls = 'tp-jump-pill';
+                if ($sno === $cur_session_no) $pill_cls .= ' is-current';
+                elseif ($s_total > 0 && $s_checked === $s_total) $pill_cls .= ' is-done';
+                elseif (!empty($s['elapsed']) && $s_total > 0 && $s_checked < $s_total) $pill_cls .= ' is-warn';
+            ?>
+                <button type="button" class="<?= $pill_cls ?>" data-jump-session="<?= $sno ?>">S.<?= sprintf('%02d', $sno) ?></button>
+            <?php endforeach; ?>
+        </div>
+        <div class="tp-jump-filters">
+            <div class="tp-seg-group" id="tpDetailFilters">
+                <button type="button" class="tp-seg-btn is-active" data-dfilter="all">همه جلسات</button>
+                <button type="button" class="tp-seg-btn" data-dfilter="incomplete">جلسات تکمیل‌نشده</button>
+                <button type="button" class="tp-seg-btn" data-dfilter="remark">دارای ریمارک سوپروایزر</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="tp-sessions" id="tpSessionsGrid">
         <?php foreach ($sessions as $session):
             $n = (int)$session['session_no'];
             $elapsed_cls = !empty($session['elapsed']) ? ' is-elapsed' : '';
+            $s_tasks = $session['tasks'] ?? [];
+            $has_inc = false;
+            foreach ($s_tasks as $tk) {
+                if (!in_array($tk['status'] ?? 'pending', ['done', 'missed'], true)) {
+                    $has_inc = true;
+                    break;
+                }
+            }
+            $sup_remark = trim((string)$session['supervisor_remark']);
         ?>
-        <article class="tp-session<?= $elapsed_cls ?>" data-session="<?= $n ?>">
+        <article class="tp-session<?= $elapsed_cls ?>"
+                 id="tp-sess-<?= $n ?>"
+                 data-session="<?= $n ?>"
+                 data-incomplete="<?= $has_inc ? '1' : '0' ?>"
+                 data-has-remark="<?= $sup_remark !== '' ? '1' : '0' ?>">
             <div class="tp-session-top">
                 <h3 class="tp-session-no">Session <em><?= sprintf('%02d', $n) ?></em></h3>
                 <?php if ($session['date_label'] !== ''): ?>
@@ -218,7 +167,6 @@ $tp_voice = $st_v->fetch(PDO::FETCH_ASSOC);
                 <?php endif; ?>
             </div>
 
-            <?php $sup_remark = trim((string)$session['supervisor_remark']); ?>
             <div class="tp-sup-box<?= $sup_remark !== '' ? ' has-remark' : '' ?>">
                 <label>Supervisor Remark</label>
                 <?php if ($sup_remark !== ''): ?>
@@ -229,31 +177,36 @@ $tp_voice = $st_v->fetch(PDO::FETCH_ASSOC);
             </div>
 
             <div class="tp-tasks">
-                <?php if (!$session['tasks']): ?>
-                    <p class="tp-no-tasks tp-sup-empty">سوپروایزر تسکی تعیین نکرده. از Add Task استفاده کنید.</p>
+                <?php if (!$s_tasks): ?>
+                    <p class="tp-no-tasks tp-sup-empty">سوپروایزر تسکی تعیین نکرده. از افزودن تسک استفاده کنید.</p>
                 <?php else: ?>
-                    <?php foreach ($session['tasks'] as $task): ?>
+                    <?php foreach ($s_tasks as $task): ?>
                         <?= term_plan_render_task_row($task, 'teacher') ?>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </div>
 
             <div class="tp-add">
-                <input class="tp-input tp-add-input" placeholder="تسک جدید برای این جلسه">
-                <button type="button" class="tp-btn tp-btn-red tp-add-btn">Add Task</button>
+                <input class="tp-input tp-add-input" placeholder="تسک جدید برای این جلسه...">
+                <button type="button" class="tp-btn tp-btn-red tp-add-btn">افزودن تسک</button>
             </div>
         </article>
         <?php endforeach; ?>
     </div>
 </div>
-<script src="../../assets/js/term-plan.js?v=tp3"></script>
+<script src="../../assets/js/term-plan.js?v=tp4"></script>
 <script>
 let mediaRecorder = null;
 let audioChunks = [];
 let recordedBlob = null;
+let recordedExt = 'webm';
 let selectedFile = null;
 let timerInterval = null;
 let recordSeconds = 0;
+
+function notify(msg, kind) {
+    if (window.tpToast) window.tpToast(msg, kind);
+}
 
 function toggleReRecord() {
     document.getElementById('tpVoiceRecordWrap').style.display = 'block';
@@ -262,20 +215,34 @@ function toggleReRecord() {
 function updateTimerDisplay() {
     const m = String(Math.floor(recordSeconds / 60)).padStart(2, '0');
     const s = String(recordSeconds % 60).padStart(2, '0');
-    document.getElementById('tpTimer').textContent = `${m}:${s}`;
+    document.getElementById('tpTimer').textContent = m + ':' + s;
+}
+
+function pickSupportedAudioMime() {
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) {
+        return { mime: '', ext: 'webm' };
+    }
+    const candidates = [
+        { mime: 'audio/webm;codecs=opus', ext: 'webm' },
+        { mime: 'audio/webm', ext: 'webm' },
+        { mime: 'audio/mp4', ext: 'mp4' },
+        { mime: 'audio/ogg;codecs=opus', ext: 'ogg' }
+    ];
+    for (const c of candidates) {
+        if (MediaRecorder.isTypeSupported(c.mime)) return c;
+    }
+    return { mime: '', ext: 'webm' };
 }
 
 async function toggleMicRecording() {
     const btn = document.getElementById('btnRecordToggle');
     const timer = document.getElementById('tpTimer');
     const recText = document.getElementById('recText');
-    const recIcon = document.getElementById('recIcon');
 
     if (mediaRecorder && mediaRecorder.state === 'recording') {
         mediaRecorder.stop();
         btn.classList.remove('is-recording');
         recText.textContent = 'ضبط مجدد';
-        recIcon.textContent = '🔄';
         clearInterval(timerInterval);
         return;
     }
@@ -283,27 +250,29 @@ async function toggleMicRecording() {
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         audioChunks = [];
-        mediaRecorder = new MediaRecorder(stream);
+        const picked = pickSupportedAudioMime();
+        recordedExt = picked.ext;
+        mediaRecorder = picked.mime ? new MediaRecorder(stream, { mimeType: picked.mime }) : new MediaRecorder(stream);
 
         mediaRecorder.ondataavailable = e => {
-            if (e.data.size > 0) audioChunks.push(e.data);
+            if (e.data && e.data.size > 0) audioChunks.push(e.data);
         };
 
         mediaRecorder.onstop = () => {
             stream.getTracks().forEach(t => t.stop());
-            recordedBlob = new Blob(audioChunks, { type: 'audio/webm' });
+            const blobType = picked.mime || (audioChunks[0] && audioChunks[0].type) || 'audio/webm';
+            recordedBlob = new Blob(audioChunks, { type: blobType });
             selectedFile = null;
 
             const preview = document.getElementById('tpVoicePreview');
             preview.src = URL.createObjectURL(recordedBlob);
             document.getElementById('previewWrap').style.display = 'block';
-            document.getElementById('btnSaveVoice').style.display = 'inline-block';
+            document.getElementById('btnSaveVoice').style.display = 'inline-flex';
         };
 
         mediaRecorder.start();
         btn.classList.add('is-recording');
         recText.textContent = 'توقف ضبط';
-        recIcon.textContent = '⏹';
         timer.style.display = 'inline-block';
         recordSeconds = 0;
         updateTimerDisplay();
@@ -313,7 +282,7 @@ async function toggleMicRecording() {
         }, 1000);
 
     } catch (err) {
-        alert('دسترسی به میکروفون امکان‌پذیر نشد. لطفاً دسترسی مرورگر را بررسی فرمایید.');
+        notify('دسترسی به میکروفون امکان‌پذیر نشد. لطفاً دسترسی مرورگر را بررسی کنید.', 'err');
     }
 }
 
@@ -324,50 +293,86 @@ function handleAudioFileSelect(input) {
         const preview = document.getElementById('tpVoicePreview');
         preview.src = URL.createObjectURL(selectedFile);
         document.getElementById('previewWrap').style.display = 'block';
-        document.getElementById('btnSaveVoice').style.display = 'inline-block';
+        document.getElementById('btnSaveVoice').style.display = 'inline-flex';
     }
 }
 
 function saveSelectedAudio() {
     const btn = document.getElementById('btnSaveVoice');
+    if (!recordedBlob && !selectedFile) {
+        notify('لطفاً ابتدا ویس ضبط کنید یا فایل صوتی انتخاب کنید.', 'err');
+        return;
+    }
+
     btn.disabled = true;
-    btn.textContent = 'در حال ذخیره‌سازی...';
+    btn.querySelector('span').textContent = 'در حال ذخیره‌سازی...';
 
     const fd = new FormData();
     fd.append('action', 'upload');
     fd.append('class_id', '<?= (int)$class['id'] ?>');
 
     if (recordedBlob) {
-        fd.append('audio_file', recordedBlob, 'general_plan_voice.webm');
+        fd.append('audio_file', recordedBlob, 'general_plan_voice.' + recordedExt);
     } else if (selectedFile) {
         fd.append('audio_file', selectedFile);
-    } else {
-        alert('لطفاً ابتدا ویس ضبط کنید یا فایل صوتی انتخاب کنید.');
-        btn.disabled = false;
-        btn.textContent = '✓ ذخیره و ارسال ویس';
-        return;
     }
 
     fetch('ajax-term-plan-voice.php', {
         method: 'POST',
-        body: fd
+        body: fd,
+        credentials: 'same-origin'
     })
     .then(r => r.json())
     .then(data => {
         if (data.success) {
-            alert(data.message || 'ویس با موفقیت ثبت شد.');
-            location.reload();
+            notify(data.message || 'ویس با موفقیت ثبت شد.', 'ok');
+            setTimeout(() => location.reload(), 650);
         } else {
-            alert('خطا: ' + (data.message || 'ذخیره نشد'));
+            notify(data.message || 'خطا در ذخیره ویس', 'err');
             btn.disabled = false;
-            btn.textContent = '✓ ذخیره و ارسال ویس';
+            btn.querySelector('span').textContent = 'ذخیره و ارسال ویس';
         }
     })
-    .catch(err => {
-        alert('خطا در برقراری ارتباط با سرور.');
+    .catch(() => {
+        notify('خطا در برقراری ارتباط با سرور.', 'err');
         btn.disabled = false;
-        btn.textContent = '✓ ذخیره و ارسال ویس';
+        btn.querySelector('span').textContent = 'ذخیره و ارسال ویس';
     });
 }
+
+(function () {
+    const jumpBar = document.getElementById('tpJumpBar');
+    const sessionsGrid = document.getElementById('tpSessionsGrid');
+    if (!jumpBar || !sessionsGrid) return;
+
+    jumpBar.querySelectorAll('[data-jump-session]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const sno = btn.getAttribute('data-jump-session');
+            const card = document.getElementById('tp-sess-' + sno);
+            if (!card) return;
+            if (card.style.display === 'none') {
+                sessionsGrid.querySelectorAll('.tp-session').forEach(c => c.style.display = '');
+                jumpBar.querySelectorAll('[data-dfilter]').forEach(b => b.classList.toggle('is-active', b.getAttribute('data-dfilter') === 'all'));
+            }
+            card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            card.classList.add('is-highlight');
+            setTimeout(() => card.classList.remove('is-highlight'), 1400);
+        });
+    });
+
+    jumpBar.querySelectorAll('[data-dfilter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            jumpBar.querySelectorAll('[data-dfilter]').forEach(b => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+            const mode = btn.getAttribute('data-dfilter');
+            sessionsGrid.querySelectorAll('.tp-session').forEach(card => {
+                let show = true;
+                if (mode === 'incomplete') show = card.dataset.incomplete === '1';
+                if (mode === 'remark') show = card.dataset.hasRemark === '1';
+                card.style.display = show ? '' : 'none';
+            });
+        });
+    });
+})();
 </script>
 <?php require_once 'layout-end.php'; ?>

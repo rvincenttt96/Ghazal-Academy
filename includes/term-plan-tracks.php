@@ -589,7 +589,7 @@ function term_plan_sync_level_template(PDO $pdo, $class_id, $old_title, $new_tit
             SELECT COUNT(*)
             FROM term_plan_task_checks tc
             JOIN term_plan_tasks t ON t.id = tc.task_id
-            WHERE t.class_id = ? AND tc.is_checked = 1
+            WHERE t.class_id = ? AND tc.status IN ('done', 'missed')
         ");
         $chk->execute([$class_id]);
         if ((int)$chk->fetchColumn() > 0) {
@@ -598,6 +598,11 @@ function term_plan_sync_level_template(PDO $pdo, $class_id, $old_title, $new_tit
     }
 
     if ($existing_sup > 0) {
+        $pdo->prepare("
+            DELETE tc FROM term_plan_task_checks tc
+            JOIN term_plan_tasks t ON t.id = tc.task_id
+            WHERE t.class_id = ? AND t.source = 'supervisor'
+        ")->execute([$class_id]);
         $pdo->prepare("DELETE FROM term_plan_tasks WHERE class_id = ? AND source = 'supervisor'")->execute([$class_id]);
     }
     $total = term_plan_session_total($class);
@@ -634,10 +639,12 @@ function term_plan_apply_templates_to_open_classes(PDO $pdo, $user_id = 0) {
     }
     $n = 0;
     foreach ($rows as $row) {
-        if (term_plan_detect_level_key((string)$row['title']) === '') {
+        $resolved = term_plan_resolve_template_for_title($pdo, (string)$row['title']);
+        if (!$resolved || empty($resolved['sessions'])) {
             continue;
         }
-        if (term_plan_apply_level_template($pdo, (int)$row['id'], (string)$row['title'], $user_id, $row)) {
+        $res = term_plan_sync_level_template($pdo, (int)$row['id'], '__FORCE_CHECK__', (string)$row['title'], $user_id, $row, false);
+        if (!empty($res['updated'])) {
             $n++;
         }
     }

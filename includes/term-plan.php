@@ -20,6 +20,10 @@ function term_plan_methods() {
         'PPP',
         'Sen by Sen Repetition',
         'Simultaneous Repetition',
+        'Skim',
+        'Scan',
+        'Story Telling',
+        'Close Reading',
         'Other',
     ];
 }
@@ -909,7 +913,7 @@ function term_plan_normalize_method($method, $custom) {
             }
         }
         if ($canon === '') {
-            throw new Exception('متد انتخاب‌شده در لیست نیست.');
+            throw new Exception('روش ارائه انتخاب‌شده در لیست نیست.');
         }
         if (!isset($seen[$canon])) {
             $seen[$canon] = true;
@@ -922,10 +926,10 @@ function term_plan_normalize_method($method, $custom) {
     $has_other = in_array('Other', $chosen, true);
     if ($has_other) {
         if ($custom === '') {
-            throw new Exception('برای Other باید خودتان متد را بنویسید.');
+            throw new Exception('برای Other باید خودتان روش ارائه را بنویسید.');
         }
         if (mb_strlen($custom) > 191) {
-            throw new Exception('نام متد خیلی طولانی است.');
+            throw new Exception('نام روش ارائه خیلی طولانی است.');
         }
     } else {
         $custom = '';
@@ -1359,8 +1363,67 @@ function term_plan_json($payload, $code = 200) {
     exit;
 }
 
+function term_plan_classes_stats(PDO $pdo, array $class_ids) {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $class_ids), function ($v) { return $v > 0; })));
+    $stats = [];
+    foreach ($ids as $cid) {
+        $stats[$cid] = [
+            'total_tasks' => 0,
+            'done_tasks' => 0,
+            'missed_tasks' => 0,
+            'checked_tasks' => 0,
+            'has_voice' => false,
+            'voice_at' => '',
+        ];
+    }
+    if (!$ids) {
+        return $stats;
+    }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    try {
+        $st = $pdo->prepare("
+            SELECT t.class_id,
+                   COUNT(*) AS total_tasks,
+                   SUM(CASE WHEN c.status = 'done' THEN 1 ELSE 0 END) AS done_tasks,
+                   SUM(CASE WHEN c.status = 'missed' THEN 1 ELSE 0 END) AS missed_tasks
+            FROM term_plan_tasks t
+            LEFT JOIN term_plan_task_checks c ON c.task_id = t.id
+            WHERE t.class_id IN ($ph)
+            GROUP BY t.class_id
+        ");
+        $st->execute($ids);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $cid = (int)$r['class_id'];
+            if (!isset($stats[$cid])) continue;
+            $done = (int)$r['done_tasks'];
+            $missed = (int)$r['missed_tasks'];
+            $stats[$cid]['total_tasks'] = (int)$r['total_tasks'];
+            $stats[$cid]['done_tasks'] = $done;
+            $stats[$cid]['missed_tasks'] = $missed;
+            $stats[$cid]['checked_tasks'] = $done + $missed;
+        }
+    } catch (Exception $e) {}
+    if (term_plan_table_exists($pdo, 'term_plan_voice')) {
+        try {
+            $sv = $pdo->prepare("
+                SELECT class_id, recorded_at, created_at
+                FROM term_plan_voice
+                WHERE class_id IN ($ph) AND IFNULL(is_deleted, 0) = 0
+            ");
+            $sv->execute($ids);
+            foreach ($sv->fetchAll(PDO::FETCH_ASSOC) as $v) {
+                $cid = (int)$v['class_id'];
+                if (!isset($stats[$cid])) continue;
+                $stats[$cid]['has_voice'] = true;
+                $stats[$cid]['voice_at'] = (string)($v['recorded_at'] ?: ($v['created_at'] ?: ''));
+            }
+        } catch (Exception $e) {}
+    }
+    return $stats;
+}
+
 function term_plan_method_options_html($selected) {
-    $html = '<option value="">انتخاب متد…</option>';
+    $html = '<option value="">انتخاب روش ارائه…</option>';
     foreach (term_plan_methods() as $m) {
         $sel = ($selected === $m) ? ' selected' : '';
         $html .= '<option value="' . term_plan_h($m) . '"' . $sel . '>' . term_plan_h($m) . '</option>';
@@ -1427,18 +1490,18 @@ function term_plan_render_task_row(array $task, $role) {
         $mw_req = $task['needs_method'] ? ' is-required' : '';
         $rw_req = $task['needs_remark'] ? ' is-required' : '';
         $extra .= '<div class="tp-method-wrap' . $mw_req . '">';
-        $extra .= '<div class="tp-method-label">متد(ها) <small>(قابل انتخاب چندتایی)</small></div>';
+        $extra .= '<div class="tp-method-label">روش ارائه <small>(قابل انتخاب چندتایی)</small></div>';
         $extra .= term_plan_method_chips_html($methods_arr);
         $extra .= '<div class="tp-custom' . $other_on . '">';
-        $extra .= '<input class="tp-input" dir="ltr" placeholder="متد خودتان را بنویسید" value="' . term_plan_h($task['method_custom']) . '">';
-        $extra .= '</div><div class="tp-hint tp-hint-method">حداقل یک متد انتخاب کنید</div></div>';
+        $extra .= '<input class="tp-input" dir="ltr" placeholder="روش ارائه خودتان را بنویسید" value="' . term_plan_h($task['method_custom']) . '">';
+        $extra .= '</div><div class="tp-hint tp-hint-method">حداقل یک روش ارائه انتخاب کنید</div></div>';
         $extra .= '<div class="tp-remark-wrap' . $rw_req . '">';
         $extra .= '<textarea class="tp-textarea" rows="3" placeholder="چرا این تسک انجام نشد؟ چند جمله بنویسید">'
             . term_plan_h($task['teacher_remark']) . '</textarea>';
         $extra .= '<div class="tp-hint tp-hint-remark">نوشتن ریمارک برای ضربدر ضروری است</div></div>';
     } else {
         if ($task['status'] === 'done') {
-            $m = ($task['method_display'] ?? '') !== '' ? $task['method_display'] : 'بدون متد';
+            $m = ($task['method_display'] ?? '') !== '' ? $task['method_display'] : 'بدون روش ارائه';
             $label = 'معلم: ✓ ' . $m;
         } elseif ($task['status'] === 'missed') {
             $label = 'معلم: ✕ ' . ($task['teacher_remark'] !== '' ? $task['teacher_remark'] : 'بدون ریمارک');
