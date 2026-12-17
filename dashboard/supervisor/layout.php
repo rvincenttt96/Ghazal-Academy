@@ -384,10 +384,6 @@ $teachers_info_active = in_array($current_page, [
                     <span class="nav-icon">📋</span> Observation Forms
                 </a>
 
-                <a href="mind-lingo.php" class="nav-item <?= $current_page == 'mind-lingo.php' ? 'active' : '' ?>">
-                    <span class="nav-icon">🧠</span> Mind Lingo
-                </a>
-
                 <a href="users.php" class="nav-item <?= $current_page == 'users.php' ? 'active' : '' ?>">
                     <span class="nav-icon">👥</span> Users' Classification
                 </a>
@@ -467,10 +463,6 @@ $teachers_info_active = in_array($current_page, [
                 </a>
                 <a href="observation-forms.php" class="nav-item <?= $current_page == 'observation-forms.php' ? 'active' : '' ?>">
                     <span class="nav-icon">📋</span> Observation Forms
-                </a>
-
-                <a href="mind-lingo.php" class="nav-item <?= $current_page == 'mind-lingo.php' ? 'active' : '' ?>">
-                    <span class="nav-icon">🧠</span> Mind Lingo
                 </a>
 
                 <a href="users.php" class="nav-item <?= $current_page == 'users.php' ? 'active' : '' ?>">

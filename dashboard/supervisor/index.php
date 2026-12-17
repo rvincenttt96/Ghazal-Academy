@@ -264,19 +264,9 @@ require_role('supervisor');
                 <span class="cat-badge-icon">⚙️</span>
                 <span class="cat-badge-text">Tools &amp; Profile</span>
             </div>
-            <span class="cat-badge-count">2 Items</span>
+            <span class="cat-badge-count">1 Item</span>
         </div>
         <div class="row g-3 g-md-4">
-<div class="col-6 col-sm-6 col-md-4 col-lg-3">
-        <a href="mind-lingo.php" class="text-decoration-none">
-            <div class="dashboard-card bg-remark h-100">
-                <div class="card-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M184 0c30.9 0 58.1 17.3 72 43.5C270 17.3 297.1 0 328 0c48.6 0 88 39.4 88 88c0 10.9-2 21.3-5.7 31c34.9 14.8 59.7 49 59.7 89c0 36.4-20.4 68.3-50.6 84.1c3.1 10.1 4.6 20.8 4.6 31.9c0 57.4-46.6 104-104 104c-11.8 0-23.1-2-33.6-5.6c-17 19.8-41.9 33.6-69.8 33.6c-28.5 0-54-14.3-71-34.6c-10.4 3.3-21.6 5.2-33.3 5.2c-57.4 0-104-46.6-104-104c0-11.6 1.9-22.8 5.4-33.4C18 317 0 286.7 0 252c0-43.1 27.9-79 66.5-92.4C63 148.9 61 137.6 61 126c0-50.8 41.2-92 92-92c10.7 0 21 1.8 30.6 5.1C194.2 19 216 0 241 0z"/></svg>
-                </div>
-                <h5 class="mb-1">Mind Lingo</h5>
-            </div>
-        </a>
-    </div>
 <div class="col-6 col-sm-6 col-md-4 col-lg-3">
         <a href="profile.php" class="text-decoration-none">
             <div class="dashboard-card bg-profile h-100">

@@ -130,18 +130,6 @@ try {
     </div>
 
     <div class="col-6 col-md-6 col-lg-4">
-        <a href="psych-tests.php" class="text-decoration-none">
-            <div class="dashboard-card bg-psych h-100">
-                <div class="card-icon">
-				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path opacity=".4" fill="currentColor" d="M192 96C156.7 96 128 124.7 128 160L128 512C128 547.3 156.7 576 192 576L448 576C483.3 576 512 547.3 512 512L512 234.5C512 217.5 505.3 201.2 493.3 189.3L370.7 66.7C358.7 54.7 342.4 48 325.5 48L192 48C192 48 192 96 192 96z"/><path fill="currentColor" d="M240 320h160c8.8 0 16 7.2 16 16s-7.2 16-16 16H240c-8.8 0-16-7.2-16-16s7.2-16 16-16zm0 96h96c8.8 0 16 7.2 16 16s-7.2 16-16 16h-96c-8.8 0-16-7.2-16-16s7.2-16 16-16z"/></svg>
-				</div>
-                <h5 class="mb-1"><?= st_t('card_psych', 'آزمون روانشناسی') ?></h5>
-                <p class="mb-0"><?= st_t('card_psych_sub', 'NEO-60 و Big Five') ?></p>
-            </div>
-        </a>
-    </div>
-
-    <div class="col-6 col-md-6 col-lg-4">
         <a href="report-card.php" class="text-decoration-none">
             <div class="dashboard-card bg-quiz h-100">
                 <div class="card-icon">

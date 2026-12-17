@@ -43,7 +43,6 @@ $lg_nav_aliases = [
     'tuition-pay.php' => 'tuition.php',
     'quiz.php' => 'quizzes.php',
     'assignment.php' => 'assignments.php',
-    'psych-take.php' => 'psych-tests.php',
 ];
 if (isset($lg_nav_aliases[$current_page])) {
     $current_page = $lg_nav_aliases[$current_page];
@@ -87,13 +86,6 @@ $student_nav_items = [
         'title' => st_t('nav_quizzes', 'آزمون‌ها'),
         'active' => in_array($current_page, ['quizzes.php', 'quiz.php'], true),
         'icon' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path opacity=".4" fill="currentColor" d="M192 96C156.7 96 128 124.7 128 160L128 512C128 547.3 156.7 576 192 576L448 576C483.3 576 512 547.3 512 512L512 234.5C512 217.5 505.3 201.2 493.3 189.3L370.7 66.7C358.7 54.7 342.4 48 325.5 48L192 48C192 48 192 96 192 96z"/><path fill="currentColor" d="M192 48L325.5 48C342.5 48 358.8 54.7 370.8 66.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 256L416 256C380.7 256 352 227.3 352 192L352 48L192 48zM240 320C231.2 320 224 327.2 224 336C224 344.8 231.2 352 240 352L400 352C408.8 352 416 344.8 416 336C416 327.2 408.8 320 400 320L240 320zM240 416C231.2 416 224 423.2 224 432C224 440.8 231.2 448 240 448L336 448C344.8 448 352 440.8 352 432C352 423.2 344.8 416 336 416L240 416z"/></svg>'
-    ],
-    [
-        'id' => 'psych-tests',
-        'url' => 'psych-tests.php',
-        'title' => st_t('nav_psych_tests', 'آزمون روانشناسی'),
-        'active' => in_array($current_page, ['psych-tests.php', 'psych-take.php'], true),
-        'icon' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path opacity=".4" fill="currentColor" d="M192 96C156.7 96 128 124.7 128 160L128 512C128 547.3 156.7 576 192 576L448 576C483.3 576 512 547.3 512 512L512 234.5C512 217.5 505.3 201.2 493.3 189.3L370.7 66.7C358.7 54.7 342.4 48 325.5 48L192 48C192 48 192 96 192 96z"/><path fill="currentColor" d="M240 320h160c8.8 0 16 7.2 16 16s-7.2 16-16 16H240c-8.8 0-16-7.2-16-16s7.2-16 16-16zm0 96h96c8.8 0 16 7.2 16 16s-7.2 16-16 16h-96c-8.8 0-16-7.2-16-16s7.2-16 16-16z"/></svg>'
     ],
     [
         'id' => 'report-card',
