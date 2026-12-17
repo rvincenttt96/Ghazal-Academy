@@ -45,8 +45,7 @@ if (isset($_SESSION['user_id'])) {
 $display_name = $_SESSION['full_name'] ?? 'کاربر';
 $avatar_url = $_SESSION['avatar'] ?? null;
 $panel_username = trim((string)($user_data['username'] ?? $_SESSION['username'] ?? ''));
-$wall = ghazal_panel_wallpaper($panel_username);
-$wall_class = $wall['class'] ?? 'lg-supervisor-landscape';
+$wall_class = 'lg-supervisor-landscape';
 if (!isset($current_page) || $current_page === '') {
     $current_page = basename($_SERVER['PHP_SELF'] ?? '');
 }
@@ -87,10 +86,7 @@ $teachers_info_active = in_array($current_page, [
     <link href="/assets/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="/assets/css/dashboard-style.css?v=<?= time() ?>" rel="stylesheet">
     <link href="/assets/css/liquid-glass.css?v=lm1" rel="stylesheet">
-    <link href="/assets/css/supervisor/supervisor-landscape.css?v=s3" rel="stylesheet">
-    <?php if (!empty($wall) && !empty($wall['css'])): ?>
-    <link href="<?= htmlspecialchars($wall['css']) ?>" rel="stylesheet">
-    <?php endif; ?>
+    <link href="/assets/css/supervisor/supervisor-landscape.css?v=s4" rel="stylesheet">
     
 <style>
     body, input, button, select, textarea, .form-control {
@@ -294,7 +290,7 @@ $teachers_info_active = in_array($current_page, [
 
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icons/android-chrome-192x192.png">
-<meta name="theme-color" content="#08080C">
+<meta name="theme-color" content="#0b0f19">
 <script>
  if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
