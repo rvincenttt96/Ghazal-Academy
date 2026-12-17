@@ -6,7 +6,7 @@ if (isset($_GET['ajax']) ||
     require_once '../../includes/auth.php';
     require_once '../../includes/quizzes.php';
     require_role('supervisor');
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     quizzes_ensure_schema($pdo);
 
     if (!empty($_SERVER['CONTENT_TYPE']) && strpos($_SERVER['CONTENT_TYPE'], 'application/json') !== false) {
@@ -53,7 +53,7 @@ if (isset($_GET['ajax']) ||
             ");
             $stmt->execute([$student_id, $class_id, $parsed, $parsed]);
 
-            echo json_encode(['success' => true]);
+            echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
             exit;
 
         } elseif ($action === 'save_supervisor_score') {
@@ -76,7 +76,7 @@ if (isset($_GET['ajax']) ||
             $val = $score !== '' ? (float)$score : null;
             $stmt->execute([$student_id, $class_id, $val, $val]);
 
-            echo json_encode(['success' => true]);
+            echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
             exit;
 
         } elseif ($action === 'submit_score') {
@@ -94,7 +94,7 @@ if (isset($_GET['ajax']) ||
             $score_data = $stmt->fetch();
 
             if (!$score_data || $score_data['supervisor_score'] === null) {
-                throw new Exception('لطفاً ابتدا نمره سوپروایزر را وارد کنید.');
+                throw new Exception('لطفاً ابتدا نمره مصاحبه (Interview Mark) را وارد کنید.');
             }
 
             $stmt = $pdo->prepare("
@@ -104,7 +104,23 @@ if (isset($_GET['ajax']) ||
             ");
             $stmt->execute([$student_id, $class_id]);
 
-            echo json_encode(['success' => true]);
+            echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
+            exit;
+
+        } elseif ($action === 'unsubmit_score') {
+            $student_id = (int)($input['student_id'] ?? 0);
+            if (!$student_id) {
+                throw new Exception('اطلاعات نامعتبر است.');
+            }
+
+            $stmt = $pdo->prepare("
+                UPDATE supervisor_scores
+                SET is_submitted = 0, submitted_at = NULL
+                WHERE user_id = ? AND class_id = ?
+            ");
+            $stmt->execute([$student_id, $class_id]);
+
+            echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
             exit;
 
         } else {
@@ -112,37 +128,45 @@ if (isset($_GET['ajax']) ||
         }
 
     } catch (Exception $e) {
-        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         exit;
     }
 }
 
 $title = 'کارنامه کلاس';
+$current_page = 'report-card.php';
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/quizzes.php';
+require_once '../../includes/report-card.php';
 require_role('supervisor');
 quizzes_ensure_schema($pdo);
 
 $class_id = (int)($_GET['class_id'] ?? 0);
 if (!$class_id) {
-    header("Location: report-card.php");
+    header('Location: report-card.php');
     exit;
 }
 
 $stmt = $pdo->prepare("
-    SELECT c.title, u.full_name as teacher_name
+    SELECT c.id, c.title, c.term_id, c.schedule, c.schedule_type,
+           u.full_name AS teacher_name,
+           t.title AS term_title
     FROM classes c
     JOIN users u ON c.teacher_id = u.id
+    LEFT JOIN terms t ON c.term_id = t.id
     WHERE c.id = ?
 ");
 $stmt->execute([$class_id]);
-$class_info = $stmt->fetch();
+$class_info = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$class_info) {
-    header("Location: report-card.php");
+    header('Location: report-card.php');
     exit;
 }
+
+$back_term_id = (int)($_GET['term_id'] ?? $class_info['term_id'] ?? 0);
+$back_url = $back_term_id > 0 ? ('report-card.php?term_id=' . $back_term_id) : 'report-card.php';
 
 $quiz_config = quizzes_config();
 $stmt = $pdo->prepare("
@@ -155,212 +179,426 @@ $stmt = $pdo->prepare("
     LEFT JOIN student_quizzes sq ON s.id = sq.user_id AND sq.class_id = ?
     LEFT JOIN supervisor_scores ss ON s.id = ss.user_id AND ss.class_id = ?
     WHERE cs.class_id = ? AND s.role = 'student' AND s.is_deleted = 0
-    ORDER BY s.full_name
+    ORDER BY s.full_name ASC
 ");
 $stmt->execute([$class_id, $class_id, $class_id]);
-$students = $stmt->fetchAll();
+$students = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$student_ids = array_map(function ($s) { return (int)$s['id']; }, $students);
+$histories = report_card_load_student_histories($pdo, $student_ids);
 ?>
 
-<link href="../../assets/css/supervisor/supervisor-report-card.css?v=<?= time() ?>" rel="stylesheet">
-
+<link href="../../assets/css/supervisor/supervisor-report-card.css?v=rc2" rel="stylesheet">
 
 <?php if (empty($students)): ?>
     <div class="card">
+        <div class="card-header bg-danger">
+            <div>
+                <h1 class="mb-0">Report Card · <bdi><?= htmlspecialchars($class_info['title'], ENT_QUOTES, 'UTF-8') ?></bdi></h1>
+                <div class="rc-class-head-meta">
+                    <span class="rc-class-head-chip">مدرس: <?= htmlspecialchars($class_info['teacher_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php if (!empty($class_info['term_title'])): ?>
+                        <span class="rc-class-head-chip">ترم: <?= htmlspecialchars($class_info['term_title'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-light">بازگشت به لیست کلاس‌ها</a>
+        </div>
         <div class="card-body text-center py-5">
-            <div style="font-size: 3rem; margin-bottom: 20px;">👥</div>
             <h4>دانش‌آموزی در این کلاس یافت نشد</h4>
         </div>
     </div>
 <?php else: ?>
     <div class="card">
-      <div class="card-header bg-danger d-flex justify-content-between pm-2">
-     <h1 class="mb-0">Report card - <?= htmlspecialchars($class_info['title']) ?></h1>
-    <a href="javascript:history.back()" class="btn btn-light mt-2">Show me the lists</a>
-     </div>
+        <div class="card-header bg-danger">
+            <div>
+                <h1 class="mb-0">Report Card · <bdi><?= htmlspecialchars($class_info['title'], ENT_QUOTES, 'UTF-8') ?></bdi></h1>
+                <div class="rc-class-head-meta">
+                    <span class="rc-class-head-chip">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                        مدرس: <?= htmlspecialchars($class_info['teacher_name'], ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                    <?php if (!empty($class_info['term_title'])): ?>
+                        <span class="rc-class-head-chip">ترم: <?= htmlspecialchars($class_info['term_title'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php endif; ?>
+                    <span class="rc-class-head-chip"><?= count($students) ?> زبان‌آموز</span>
+                </div>
+            </div>
+            <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-light">بازگشت به لیست کلاس‌ها</a>
+        </div>
         <div class="card-body">
             <div class="table-responsive" style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
-                <table class="table table-bordered table-striped table-hover report-card-table align-middle" style="min-width: 1280px;">
+                <table class="table table-bordered table-striped table-hover report-card-table align-middle" style="min-width: 1360px; font-variant-numeric: tabular-nums;">
                     <thead class="table-light text-center">
                         <tr>
                             <th style="min-width: 150px;">Learners name</th>
                             <th style="min-width: 80px;">ID</th>
                             <?php foreach ($quiz_config as $num => $q): ?>
                             <th style="min-width: 80px;<?= $num === 10 ? ' background:linear-gradient(135deg,#c9a227,#8a5a12);color:#fff;' : '' ?>">
-                                <?= htmlspecialchars($q['title']) ?><br>(<?= (int)$q['max'] ?>)
+                                <?= htmlspecialchars($q['title'], ENT_QUOTES, 'UTF-8') ?><br>(<?= (int)$q['max'] ?>)
                             </th>
                             <?php endforeach; ?>
-                            <th style="min-width: 60px;">Total<br>(100)</th>
+                            <th style="min-width: 64px;">Total<br>(100)</th>
                             <th style="min-width: 100px;">Interview Mark</th>
-                            <th style="min-width: 100px;">Confirm</th>
+                            <th style="min-width: 195px;">Confirm &amp; Card</th>
                         </tr>
                     </thead>
                     <tbody class="text-center">
                         <?php foreach ($students as $student):
+                            $sid = (int)$student['id'];
                             $t = quizzes_grade_totals($student);
+                            $progress_series = report_card_build_progress_series(
+                                $histories[$sid] ?? [],
+                                $class_id,
+                                $class_info['title'],
+                                $t['final_score']
+                            );
+                            $prior_only = array_values(array_filter($progress_series, function ($p) {
+                                return empty($p['current']);
+                            }));
+                            $is_sub = !empty($student['is_submitted']);
                         ?>
-                        <tr>
-                            <td class="text-start fw-bold text-nowrap"><?= htmlspecialchars($student['full_name']) ?></td>
-                            <td><?= htmlspecialchars($student['username']) ?></td>
+                        <tr data-student-row="<?= $sid ?>"
+                            data-student-name="<?= htmlspecialchars($student['full_name'], ENT_QUOTES, 'UTF-8') ?>"
+                            data-student-code="<?= htmlspecialchars($student['username'], ENT_QUOTES, 'UTF-8') ?>"
+                            data-submitted="<?= $is_sub ? '1' : '0' ?>"
+                            data-prior="<?= htmlspecialchars(json_encode($prior_only, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>">
+                            <td class="text-start fw-bold text-nowrap"><?= htmlspecialchars($student['full_name'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><bdi dir="ltr"><?= htmlspecialchars($student['username'], ENT_QUOTES, 'UTF-8') ?></bdi></td>
                             <?php foreach ($quiz_config as $quiz_num => $q):
                                 $val = $t['quizzes'][$quiz_num];
                             ?>
                             <td>
                                 <input type="number"
                                        class="form-control form-control-sm quiz-input mx-auto text-center"
-                                       data-student-id="<?= $student['id'] ?>"
+                                       data-student-id="<?= $sid ?>"
                                        data-quiz-num="<?= $quiz_num ?>"
                                        data-class-id="<?= $class_id ?>"
                                        min="0"
                                        max="<?= (int)$q['max'] ?>"
                                        value="<?= quizzes_filled($val) ? number_format($val, 0) : '' ?>"
-                                       style="width: 60px;">
+                                       style="width: 62px;">
                             </td>
                             <?php endforeach; ?>
                             <td class="total-score fw-bold text-primary fs-5"><?= $t['has_quiz_scores'] ? (int)$t['class_total'] : '—' ?></td>
                             <td>
                                 <input type="number"
                                        class="form-control form-control-sm supervisor-input mx-auto text-center"
-                                       data-student-id="<?= $student['id'] ?>"
+                                       data-student-id="<?= $sid ?>"
                                        data-class-id="<?= $class_id ?>"
                                        min="0"
                                        max="100"
                                        value="<?= $student['supervisor_score'] !== null ? number_format($student['supervisor_score'], 0) : '' ?>"
-                                       style="width: 70px;">
+                                       style="width: 72px;">
                             </td>
                             <td>
-                                <?php if ($student['is_submitted']): ?>
-                                    <span class="badge bg-success w-100 py-2">Confirmed</span>
-                                <?php else: ?>
+                                <div class="rc-action-stack" data-action-cell="<?= $sid ?>">
+                                    <?php if ($is_sub): ?>
+                                        <span class="badge bg-success py-2">Confirmed</span>
+                                        <button type="button"
+                                                class="rc-btn-icon is-unconfirm js-unsubmit"
+                                                data-student-id="<?= $sid ?>"
+                                                data-class-id="<?= $class_id ?>"
+                                                title="لغو تأیید کارنامه">لغو</button>
+                                    <?php else: ?>
+                                        <button type="button"
+                                                class="rc-btn-icon is-confirm js-submit"
+                                                data-student-id="<?= $sid ?>"
+                                                data-class-id="<?= $class_id ?>">Confirm</button>
+                                    <?php endif; ?>
                                     <button type="button"
-                                            class="btn btn-sm btn-primary submit-score w-100"
-                                            data-student-id="<?= $student['id'] ?>"
-                                            data-class-id="<?= $class_id ?>">
-                                        Confirm
+                                            class="rc-btn-icon is-card js-preview-card"
+                                            data-student-id="<?= $sid ?>"
+                                            title="مشاهده و دانلود کارنامه تصویری">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                                            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                            <polyline points="21 15 16 10 5 21"></polyline>
+                                        </svg>
+                                        <span>Card</span>
                                     </button>
-                                <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
-            </div>
+        </div>
     </div>
 <?php endif; ?>
 
-<script>
-document.querySelectorAll('.quiz-input').forEach(input => {
-    input.addEventListener('change', function() {
-        const studentId = this.dataset.studentId;
-        const quizNum = this.dataset.quizNum;
-        const classId = this.dataset.classId;
-        const value = this.value;
+<div class="rc-toast" id="rcToast" role="status" aria-live="polite"></div>
 
-        fetch('?ajax=1', {
+<div class="rc-confirm-backdrop" id="rcConfirmBackdrop" aria-hidden="true">
+    <div class="rc-confirm-box" role="dialog" aria-modal="true" aria-labelledby="rcConfirmTitle">
+        <h4 id="rcConfirmTitle">تأیید عملیات</h4>
+        <p id="rcConfirmDesc"></p>
+        <div class="rc-confirm-actions">
+            <button type="button" class="rc-confirm-cancel" id="rcConfirmCancel">انصراف</button>
+            <button type="button" class="rc-confirm-ok" id="rcConfirmOk">تأیید</button>
+        </div>
+    </div>
+</div>
+
+<?php report_card_render_modal(); ?>
+
+<script>
+(function () {
+    const CLASS_TITLE = <?= json_encode($class_info['title'], JSON_UNESCAPED_UNICODE) ?>;
+    const TEACHER_NAME = <?= json_encode($class_info['teacher_name'], JSON_UNESCAPED_UNICODE) ?>;
+    const TERM_TITLE = <?= json_encode($class_info['term_title'] ?? '', JSON_UNESCAPED_UNICODE) ?>;
+    const CLASS_ID = <?= (int)$class_id ?>;
+
+    let toastTimer = null;
+    window.rcToast = function (msg, isError) {
+        const el = document.getElementById('rcToast');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = 'rc-toast is-open ' + (isError ? 'is-err' : 'is-ok');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+            el.classList.remove('is-open');
+        }, 2600);
+    };
+
+    function rcConfirm(title, desc, okLabel) {
+        return new Promise(function (resolve) {
+            const bg = document.getElementById('rcConfirmBackdrop');
+            const tEl = document.getElementById('rcConfirmTitle');
+            const dEl = document.getElementById('rcConfirmDesc');
+            const okBtn = document.getElementById('rcConfirmOk');
+            const cancelBtn = document.getElementById('rcConfirmCancel');
+            tEl.textContent = title;
+            dEl.textContent = desc;
+            okBtn.textContent = okLabel || 'تأیید';
+            bg.classList.add('is-open');
+            bg.setAttribute('aria-hidden', 'false');
+
+            function close(val) {
+                bg.classList.remove('is-open');
+                bg.setAttribute('aria-hidden', 'true');
+                document.removeEventListener('keydown', onKey);
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+                bg.onclick = null;
+                resolve(val);
+            }
+            function onKey(e) {
+                if (e.key === 'Escape') close(false);
+            }
+            document.addEventListener('keydown', onKey);
+            okBtn.onclick = function () { close(true); };
+            cancelBtn.onclick = function () { close(false); };
+            bg.onclick = function (e) { if (e.target === bg) close(false); };
+        });
+    }
+
+    function readRowMetrics(row) {
+        let quizTotal = 0;
+        let presence = 0;
+        let activity = 0;
+        let bonus = 0;
+        let rawTotal = 0;
+        let any = false;
+
+        row.querySelectorAll('input.quiz-input').forEach(function (inp) {
+            const qn = parseInt(inp.dataset.quizNum, 10);
+            if (inp.value !== '') {
+                any = true;
+                const v = Math.round(parseFloat(inp.value) || 0);
+                rawTotal += v;
+                if (qn >= 1 && qn <= 7) quizTotal += v;
+                else if (qn === 8) presence = v;
+                else if (qn === 9) activity = v;
+                else if (qn === 10) bonus = v;
+            }
+        });
+
+        const classTotal = Math.min(100, rawTotal);
+        const supInp = row.querySelector('input.supervisor-input');
+        const supRaw = supInp ? supInp.value.trim() : '';
+        const supScore = supRaw !== '' ? Math.round(parseFloat(supRaw) || 0) : null;
+        const finalScore = Math.min(100, Math.round((classTotal + ((supScore || 0) * 2)) / 3));
+
+        return {
+            any: any,
+            quizTotal: quizTotal,
+            presence: presence,
+            activity: activity,
+            bonus: bonus,
+            classTotal: classTotal,
+            supScore: supScore,
+            finalScore: finalScore
+        };
+    }
+
+    function updateTotalScore(studentId) {
+        const row = document.querySelector('tr[data-student-row="' + studentId + '"]');
+        if (!row) return;
+        const m = readRowMetrics(row);
+        row.querySelector('.total-score').textContent = m.any ? String(m.classTotal) : '—';
+    }
+
+    function renderActionCell(studentId, isSubmitted) {
+        const row = document.querySelector('tr[data-student-row="' + studentId + '"]');
+        const cell = document.querySelector('[data-action-cell="' + studentId + '"]');
+        if (!row || !cell) return;
+        row.setAttribute('data-submitted', isSubmitted ? '1' : '0');
+        const cardBtnHtml = '<button type="button" class="rc-btn-icon is-card js-preview-card" data-student-id="' + studentId + '" title="مشاهده و دانلود کارنامه تصویری">'
+            + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>'
+            + '<span>Card</span></button>';
+        if (isSubmitted) {
+            cell.innerHTML = '<span class="badge bg-success py-2">Confirmed</span>'
+                + '<button type="button" class="rc-btn-icon is-unconfirm js-unsubmit" data-student-id="' + studentId + '" data-class-id="' + CLASS_ID + '" title="لغو تأیید کارنامه">لغو</button>'
+                + cardBtnHtml;
+        } else {
+            cell.innerHTML = '<button type="button" class="rc-btn-icon is-confirm js-submit" data-student-id="' + studentId + '" data-class-id="' + CLASS_ID + '">Confirm</button>'
+                + cardBtnHtml;
+        }
+    }
+
+    function postAjax(payload) {
+        return fetch('?ajax=1', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function (r) { return r.json(); });
+    }
+
+    document.querySelectorAll('.quiz-input').forEach(function (input) {
+        input.addEventListener('change', function () {
+            const self = this;
+            const studentId = self.dataset.studentId;
+            postAjax({
                 action: 'save_quiz_score',
                 student_id: studentId,
-                class_id: classId,
-                quiz_num: quizNum,
-                score: value
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                updateTotalScore(studentId);
-            } else {
-                alert('خطا: ' + data.message);
-                this.value = '';
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('خطا در ارتباط با سرور');
-            this.value = '';
+                class_id: self.dataset.classId,
+                quiz_num: self.dataset.quizNum,
+                score: self.value
+            }).then(function (data) {
+                if (data.success) {
+                    updateTotalScore(studentId);
+                    rcToast('نمره ذخیره شد', false);
+                } else {
+                    rcToast(data.message || 'خطا در ذخیره نمره', true);
+                    self.value = '';
+                }
+            }).catch(function () {
+                rcToast('خطا در ارتباط با سرور', true);
+            });
         });
     });
-});
 
-document.querySelectorAll('.supervisor-input').forEach(input => {
-    input.addEventListener('change', function() {
-        const studentId = this.dataset.studentId;
-        const classId = this.dataset.classId;
-        const value = this.value;
-
-        fetch('?ajax=1', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
+    document.querySelectorAll('.supervisor-input').forEach(function (input) {
+        input.addEventListener('change', function () {
+            const self = this;
+            postAjax({
                 action: 'save_supervisor_score',
-                student_id: studentId,
-                class_id: classId,
-                score: value
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (!data.success) {
-                alert('خطا: ' + data.message);
-                this.value = '';
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('خطا در ارتباط با سرور');
-            this.value = '';
+                student_id: self.dataset.studentId,
+                class_id: self.dataset.classId,
+                score: self.value
+            }).then(function (data) {
+                if (data.success) {
+                    rcToast('نمره مصاحبه ذخیره شد', false);
+                } else {
+                    rcToast(data.message || 'خطا در ذخیره نمره مصاحبه', true);
+                    self.value = '';
+                }
+            }).catch(function () {
+                rcToast('خطا در ارتباط با سرور', true);
+            });
         });
     });
-});
 
-document.querySelectorAll('.submit-score').forEach(button => {
-    button.addEventListener('click', function() {
-        const studentId = this.dataset.studentId;
-        const classId = this.dataset.classId;
-
-        if (!confirm('آیا مطمئن هستید که می‌خواهید این نمره را برای دانش‌آموز ارسال کنید؟')) {
+    document.addEventListener('click', async function (e) {
+        const subBtn = e.target.closest('.js-submit');
+        if (subBtn) {
+            const studentId = subBtn.dataset.studentId;
+            const row = document.querySelector('tr[data-student-row="' + studentId + '"]');
+            const sName = row ? row.getAttribute('data-student-name') : '';
+            const ok = await rcConfirm(
+                'تأیید و انتشار کارنامه',
+                'آیا مطمئن هستید که کارنامه «' + sName + '» تأیید و برای زبان‌آموز باز شود؟',
+                'تأیید نهایی'
+            );
+            if (!ok) return;
+            subBtn.disabled = true;
+            try {
+                const data = await postAjax({ action: 'submit_score', student_id: studentId, class_id: CLASS_ID });
+                if (data.success) {
+                    renderActionCell(studentId, true);
+                    rcToast('کارنامه با موفقیت تأیید شد', false);
+                } else {
+                    subBtn.disabled = false;
+                    rcToast(data.message || 'خطا در تأیید کارنامه', true);
+                }
+            } catch (_) {
+                subBtn.disabled = false;
+                rcToast('خطا در ارتباط با سرور', true);
+            }
             return;
         }
 
-        fetch('?ajax=1', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                action: 'submit_score',
-                student_id: studentId,
-                class_id: classId
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                alert('نمره با موفقیت ارسال شد.');
-                location.reload();
-            } else {
-                alert('خطا: ' + data.message);
+        const unsubBtn = e.target.closest('.js-unsubmit');
+        if (unsubBtn) {
+            const studentId = unsubBtn.dataset.studentId;
+            const row = document.querySelector('tr[data-student-row="' + studentId + '"]');
+            const sName = row ? row.getAttribute('data-student-name') : '';
+            const ok = await rcConfirm(
+                'لغو تأیید کارنامه',
+                'تأیید کارنامه «' + sName + '» برداشته شود؟ (تا تأیید مجدد، دکمه دانلود برای زبان‌آموز قفل می‌شود)',
+                'لغو تأیید'
+            );
+            if (!ok) return;
+            unsubBtn.disabled = true;
+            try {
+                const data = await postAjax({ action: 'unsubmit_score', student_id: studentId, class_id: CLASS_ID });
+                if (data.success) {
+                    renderActionCell(studentId, false);
+                    rcToast('تأیید کارنامه لغو شد', false);
+                } else {
+                    unsubBtn.disabled = false;
+                    rcToast(data.message || 'خطا در لغو تأیید', true);
+                }
+            } catch (_) {
+                unsubBtn.disabled = false;
+                rcToast('خطا در ارتباط با سرور', true);
             }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('خطا در ارتباط با سرور');
-        });
-    });
-});
+            return;
+        }
 
-function updateTotalScore(studentId) {
-    let total = 0;
-    let any = false;
-    document.querySelectorAll(`input.quiz-input[data-student-id="${studentId}"]`).forEach(input => {
-        if (input.value !== '') {
-            any = true;
-            total += parseFloat(input.value) || 0;
+        const cardBtn = e.target.closest('.js-preview-card');
+        if (cardBtn) {
+            const studentId = cardBtn.dataset.studentId;
+            const row = document.querySelector('tr[data-student-row="' + studentId + '"]');
+            if (!row) return;
+            const m = readRowMetrics(row);
+            let prior = [];
+            try { prior = JSON.parse(row.getAttribute('data-prior') || '[]'); } catch (_) { prior = []; }
+            const progress = prior.concat([{ label: CLASS_TITLE, score: m.finalScore, current: true }]);
+
+            openReportModal({
+                student_name: row.getAttribute('data-student-name') || '',
+                student_id: row.getAttribute('data-student-code') || '',
+                class_name: CLASS_TITLE,
+                teacher_name: TEACHER_NAME,
+                term_title: TERM_TITLE,
+                quiz_total: m.quizTotal,
+                class_activity: m.activity,
+                presence: m.presence,
+                bonus: m.bonus,
+                sup_score: m.supScore,
+                final_score: m.finalScore,
+                is_submitted: row.getAttribute('data-submitted') === '1',
+                progress: progress
+            });
         }
     });
-    const row = document.querySelector(`input[data-student-id="${studentId}"]`).closest('tr');
-    row.querySelector('.total-score').textContent = any ? String(Math.min(100, Math.round(total))) : '—';
-}
+})();
 </script>
 
 <?php require_once 'layout-end.php'; ?>

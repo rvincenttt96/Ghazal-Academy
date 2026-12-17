@@ -1,37 +1,31 @@
 <?php
 require_once '../../includes/auth.php';
-require_role('student'); 
+require_role('student');
 
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
 require_once '../../includes/quizzes.php';
+require_once '../../includes/report-card.php';
 term_ensure_schema($pdo);
 quizzes_ensure_schema($pdo);
 
-$user_id = $_SESSION['user_id'];
+$user_id = (int)$_SESSION['user_id'];
 $current_page = 'report-card.php';
 $title = 'Report Card';
 
-// دریافت اطلاعات پایه زبان‌آموز (نام و نام کاربری/کد زبان‌آموزی)
 $stmt_user = $pdo->prepare("SELECT full_name, username FROM users WHERE id = ?");
 $stmt_user->execute([$user_id]);
-$student_info = $stmt_user->fetch(PDO::FETCH_ASSOC);
-
-$logo_path = __DIR__ . '/../../assets/images/2000-2000.jpg';
-$logo_base64 = file_exists($logo_path) 
-    ? 'data:image/jpeg;base64,' . base64_encode(file_get_contents($logo_path)) 
-    : '../../assets/images/2000-2000.jpg';
+$student_info = $stmt_user->fetch(PDO::FETCH_ASSOC) ?: ['full_name' => '', 'username' => ''];
 
 require_once 'layout.php';
 
-// کوئری جامع دریافت نمرات، اطلاعات کلاس، ترم و مدرس (هم ترم جاری و هم ترم‌های قبل)
 $stmt = $pdo->prepare("
-    SELECT 
-        c.id as class_id,
-        c.title as class_title,
+    SELECT
+        c.id AS class_id,
+        c.title AS class_title,
         c.teacher_id,
-        u_teacher.full_name as teacher_name,
-        t.title as term_title,
+        u_teacher.full_name AS teacher_name,
+        t.title AS term_title,
         t.is_archived,
         t.starts_on,
         " . quizzes_sql_columns('sq') . ",
@@ -50,12 +44,111 @@ $stmt = $pdo->prepare("
     ORDER BY t.created_at DESC, c.title
 ");
 $stmt->execute([$user_id]);
-$grades = $stmt->fetchAll();
+$grades = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// Real chronological history for this student (for Term Progress chart)
+$all_histories = report_card_load_student_histories($pdo, [$user_id]);
+$my_history = $all_histories[$user_id] ?? [];
+
+function student_rc_render_rows(array $rows, array $student_info, array $my_history, $show_term_col = false) {
+    foreach ($rows as $grade):
+        $t = quizzes_grade_totals($grade);
+        $quizzes = $t['quizzes'];
+        $has_quiz_scores = $t['has_quiz_scores'];
+        $is_submitted = $t['is_submitted'];
+        $progress = report_card_build_progress_series(
+            $my_history,
+            (int)$grade['class_id'],
+            (string)$grade['class_title'],
+            (int)$t['final_score']
+        );
+        $gen_data = htmlspecialchars(json_encode([
+            'student_name' => $student_info['full_name'],
+            'student_id' => $student_info['username'],
+            'class_name' => $grade['class_title'],
+            'teacher_name' => $grade['teacher_name'] ?? 'N/A',
+            'term_title' => $grade['term_title'] ?? '',
+            'quiz_total' => $t['quiz_total'],
+            'class_activity' => $t['activity'],
+            'presence' => $t['presence'],
+            'bonus' => $t['bonus'],
+            'sup_score' => $t['supervisor_score'],
+            'final_score' => $t['final_score'],
+            'is_submitted' => $is_submitted,
+            'progress' => $progress,
+        ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
+    ?>
+    <tr>
+        <?php if ($show_term_col): ?>
+            <td><?= htmlspecialchars($grade['term_title'], ENT_QUOTES, 'UTF-8') ?></td>
+        <?php endif; ?>
+        <td><bdi><?= htmlspecialchars($grade['class_title'], ENT_QUOTES, 'UTF-8') ?></bdi></td>
+        <?php if ($has_quiz_scores): ?>
+            <?php foreach ($quizzes as $quiz): ?>
+                <td><?= quizzes_filled($quiz) ? number_format($quiz, 0) : '-' ?></td>
+            <?php endforeach; ?>
+            <td><?= number_format($t['class_total'], 0) ?></td>
+            <td><?= $t['supervisor_score'] !== null ? number_format($t['supervisor_score'], 0) : '-' ?></td>
+            <td>
+                <?php if ($is_submitted): ?>
+                    <span class="badge bg-success">تأیید شده</span>
+                <?php else: ?>
+                    <span class="badge bg-warning">در انتظار تأیید</span>
+                <?php endif; ?>
+            </td>
+            <td>
+                <?php if ($is_submitted): ?>
+                    <button type="button" class="btn btn-sm btn-primary rc-st-gen-btn" onclick="openReportModal(<?= $gen_data ?>)">
+                        Generate ReportCard
+                    </button>
+                <?php else: ?>
+                    <button type="button" class="btn btn-sm btn-secondary rc-st-locked-btn" disabled title="پس از تأیید سوپروایزر فعال می‌شود">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                        <span>در انتظار تأیید</span>
+                    </button>
+                <?php endif; ?>
+            </td>
+        <?php else: ?>
+            <td colspan="<?= quizzes_count() + 4 ?>" class="text-center text-muted">نمراتی ثبت نشده است</td>
+        <?php endif; ?>
+    </tr>
+    <?php
+    endforeach;
+}
 ?>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-
-<link href="../../assets/css/student/student-report-card.css?v=<?= time() ?>" rel="stylesheet">
+<link href="../../assets/css/student/student-report-card.css?v=rc2" rel="stylesheet">
+<style>
+    .table { font-variant-numeric: tabular-nums; }
+    .rc-st-gen-btn {
+        font-weight: 700;
+        border-radius: 8px;
+        transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .rc-st-gen-btn:active { transform: scale(0.97); }
+    .rc-st-locked-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        opacity: 0.72;
+        cursor: not-allowed;
+        border-radius: 8px;
+        font-size: 0.78rem;
+    }
+    .rc-toast {
+        position: fixed; left: 50%; bottom: 22px; z-index: 10060;
+        max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 12px;
+        border: 1px solid rgba(255,255,255,0.15); background: rgba(15,23,42,0.96);
+        color: #f8fafc; font-size: 0.86rem; font-weight: 700;
+        transform: translate(-50%, 16px) scale(0.96); opacity: 0; pointer-events: none;
+        transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .rc-toast.is-open { transform: translate(-50%, 0) scale(1); opacity: 1; }
+    .rc-toast.is-err { border-color: rgba(248,113,113,0.6); color: #fee2e2; }
+</style>
 
 <div class="card">
   <div class="card-header">
@@ -74,7 +167,7 @@ $grades = $stmt->fetchAll();
     <div class="tab-content">
         <div class="tab-pane fade show active" id="active-terms">
             <?php
-            $active_grades = array_filter($grades, function($grade) {
+            $active_grades = array_filter($grades, function ($grade) {
                 if (!empty($grade['is_archived'])) {
                     return false;
                 }
@@ -85,11 +178,10 @@ $grades = $stmt->fetchAll();
                 return true;
             });
             ?>
-            
+
             <?php if (empty($active_grades)): ?>
                 <div class="card">
                     <div class="card-body text-center py-5">
-                        <div style="font-size: 3rem; margin-bottom: 20px;">📊</div>
                         <h4>نمره‌ای برای نمایش وجود ندارد</h4>
                         <p class="text-muted">نمرات شما پس از ثبت توسط معلم نمایش داده می‌شود.</p>
                     </div>
@@ -103,7 +195,7 @@ $grades = $stmt->fetchAll();
                                     <tr>
                                         <th>کلاس</th>
                                         <?php foreach (quizzes_config() as $q): ?>
-                                            <th><?= htmlspecialchars($q['report']) ?><br>(<?= (int)$q['max'] ?>)</th>
+                                            <th><?= htmlspecialchars($q['report'], ENT_QUOTES, 'UTF-8') ?><br>(<?= (int)$q['max'] ?>)</th>
                                         <?php endforeach; ?>
                                         <th>جمع<br>(100)</th>
                                         <th>نمره سوپروایزر</th>
@@ -112,49 +204,7 @@ $grades = $stmt->fetchAll();
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php foreach ($active_grades as $grade):
-                                        $t = quizzes_grade_totals($grade);
-                                        $quizzes = $t['quizzes'];
-                                        $has_quiz_scores = $t['has_quiz_scores'];
-                                        $is_submitted = $t['is_submitted'];
-                                        $gen_data = htmlspecialchars(json_encode([
-                                            'student_name' => $student_info['full_name'],
-                                            'student_id' => $student_info['username'],
-                                            'class_name' => $grade['class_title'],
-                                            'teacher_name' => $grade['teacher_name'] ?? 'N/A',
-                                            'quiz_total' => $t['quiz_total'],
-                                            'class_activity' => $t['activity'],
-                                            'presence' => $t['presence'],
-                                            'sup_score' => (int)$t['supervisor_score'],
-                                            'final_score' => $t['final_score'],
-                                            'ml_score' => $t['ml_score']
-                                        ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
-                                    ?>
-                                    <tr>
-                                        <td><?= htmlspecialchars($grade['class_title']) ?></td>
-                                        <?php if ($has_quiz_scores): ?>
-                                            <?php foreach ($quizzes as $quiz): ?>
-                                                <td><?= quizzes_filled($quiz) ? number_format($quiz, 0) : '-' ?></td>
-                                            <?php endforeach; ?>
-                                            <td><?= number_format($t['class_total'], 0) ?></td>
-                                            <td><?= $t['supervisor_score'] !== null ? number_format($t['supervisor_score'], 0) : '-' ?></td>
-                                            <td>
-                                                <?php if ($is_submitted): ?>
-                                                    <span class="badge bg-success">تأیید شده</span>
-                                                <?php else: ?>
-                                                    <span class="badge bg-warning">در انتظار تأیید</span>
-                                                <?php endif; ?>
-                                            </td>
-                                            <td>
-                                                <button class="btn btn-sm btn-primary" onclick="openReportModal(<?= $gen_data ?>)">
-                                                    Generate ReportCard
-                                                </button>
-                                            </td>
-                                        <?php else: ?>
-                                            <td colspan="<?= quizzes_count() + 4 ?>" class="text-center text-muted">نمراتی ثبت نشده است</td>
-                                        <?php endif; ?>
-                                    </tr>
-                                    <?php endforeach; ?>
+                                    <?php student_rc_render_rows($active_grades, $student_info, $my_history, false); ?>
                                 </tbody>
                             </table>
                         </div>
@@ -165,11 +215,11 @@ $grades = $stmt->fetchAll();
 
         <div class="tab-pane fade" id="archived-terms">
             <?php
-            $archived_grades = array_filter($grades, function($grade) {
+            $archived_grades = array_filter($grades, function ($grade) {
                 return !empty($grade['is_archived']);
             });
             ?>
-            
+
             <?php if (empty($archived_grades)): ?>
                 <div class="card">
                     <div class="card-body text-center py-5">
@@ -186,7 +236,7 @@ $grades = $stmt->fetchAll();
                                         <th>ترم</th>
                                         <th>کلاس</th>
                                         <?php foreach (quizzes_config() as $q): ?>
-                                            <th><?= htmlspecialchars($q['report']) ?><br>(<?= (int)$q['max'] ?>)</th>
+                                            <th><?= htmlspecialchars($q['report'], ENT_QUOTES, 'UTF-8') ?><br>(<?= (int)$q['max'] ?>)</th>
                                         <?php endforeach; ?>
                                         <th>جمع<br>(100)</th>
                                         <th>نمره سوپروایزر</th>
@@ -195,50 +245,7 @@ $grades = $stmt->fetchAll();
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php foreach ($archived_grades as $grade):
-                                        $t = quizzes_grade_totals($grade);
-                                        $quizzes = $t['quizzes'];
-                                        $has_quiz_scores = $t['has_quiz_scores'];
-                                        $is_submitted = $t['is_submitted'];
-                                        $gen_data = htmlspecialchars(json_encode([
-                                            'student_name' => $student_info['full_name'],
-                                            'student_id' => $student_info['username'],
-                                            'class_name' => $grade['class_title'],
-                                            'teacher_name' => $grade['teacher_name'] ?? 'N/A',
-                                            'quiz_total' => $t['quiz_total'],
-                                            'class_activity' => $t['activity'],
-                                            'presence' => $t['presence'],
-                                            'sup_score' => (int)$t['supervisor_score'],
-                                            'final_score' => $t['final_score'],
-                                            'ml_score' => $t['ml_score']
-                                        ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
-                                    ?>
-                                    <tr>
-                                        <td><?= htmlspecialchars($grade['term_title']) ?></td>
-                                        <td><?= htmlspecialchars($grade['class_title']) ?></td>
-                                        <?php if ($has_quiz_scores): ?>
-                                            <?php foreach ($quizzes as $quiz): ?>
-                                                <td><?= quizzes_filled($quiz) ? number_format($quiz, 0) : '-' ?></td>
-                                            <?php endforeach; ?>
-                                            <td><?= number_format($t['class_total'], 0) ?></td>
-                                            <td><?= $t['supervisor_score'] !== null ? number_format($t['supervisor_score'], 0) : '-' ?></td>
-                                            <td>
-                                                <?php if ($is_submitted): ?>
-                                                    <span class="badge bg-success">تأیید شده</span>
-                                                <?php else: ?>
-                                                    <span class="badge bg-warning">در انتظار تأیید</span>
-                                                <?php endif; ?>
-                                            </td>
-                                            <td>
-                                                <button class="btn btn-sm btn-primary" onclick="openReportModal(<?= $gen_data ?>)">
-                                                    Generate ReportCard
-                                                </button>
-                                            </td>
-                                        <?php else: ?>
-                                            <td colspan="<?= quizzes_count() + 4 ?>" class="text-center text-muted">نمراتی ثبت نشده است</td>
-                                        <?php endif; ?>
-                                    </tr>
-                                    <?php endforeach; ?>
+                                    <?php student_rc_render_rows($archived_grades, $student_info, $my_history, true); ?>
                                 </tbody>
                             </table>
                         </div>
@@ -250,287 +257,17 @@ $grades = $stmt->fetchAll();
   </div>
 </div>
 
-<style>
-    #reportCardModal .modal-content {
-        background: transparent;
-        border: none;
-    }
-    #reportCardModal .modal-body {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 15px;
-    }
-    
-    .download-btn {
-        background: linear-gradient(45deg, #e94560, #ff2e63);
-        color: white; border: none; padding: 12px 25px; border-radius: 12px;
-        font-size: 1rem; font-weight: 700; cursor: pointer; margin-bottom: 20px;
-        box-shadow: 0 5px 15px rgba(233, 69, 96, 0.4); transition: transform 0.2s;
-        display: flex; align-items: center; gap: 8px; z-index: 10;
-    }
-
-    .report-canvas {
-        direction: ltr !important;
-        text-align: left !important;
-        unicode-bidi: isolate;
-        width: 100%; max-width: 580px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-        background: linear-gradient(145deg, #0c0a12 0%, #161022 100%);
-        border-radius: 24px; padding: 30px; color: #fff;
-        box-shadow: 0 20px 50px rgba(0,0,0,0.5);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        position: relative; overflow: hidden;
-        box-sizing: border-box;
-    }
-
-    .report-canvas * {
-        box-sizing: border-box;
-    }
-
-    .rc-glow {
-        position: absolute; width: 220px; height: 220px;
-        background: #e94560; filter: blur(100px); opacity: 0.35;
-        top: -60px; left: -60px; border-radius: 50%; z-index: 0; pointer-events: none;
-    }
-    .rc-glow.right { background: #0f3460; top: auto; bottom: -60px; right: -60px; left: auto; }
-    .rc-content { position: relative; z-index: 1; }
-
-    .rc-header { text-align: center; margin-bottom: 25px; }
-    .rc-logo-box {
-        display: inline-flex; align-items: center; justify-content: center;
-        background: #140d21; width: 90px; height: 90px; border-radius: 50%;
-        margin-bottom: 12px; box-shadow: 0 10px 25px rgba(233, 69, 96, 0.4);
-        border: 3px solid #e94560; padding: 4px; overflow: hidden;
-    }
-    .rc-logo-box img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
-    .rc-header h1 { font-size: 1.6rem; font-weight: 900; letter-spacing: 1.5px; margin-bottom: 4px; color: #fff; }
-    .rc-header p { color: #8e8e93; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 2px; margin: 0; }
-
-    .rc-student-info {
-        display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 18px;
-        margin-bottom: 20px; border: 1px solid rgba(255, 255, 255, 0.05);
-    }
-    .rc-info-item p { color: #8e8e93; font-size: 0.75rem; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .rc-info-item h4 { font-size: 1.05rem; font-weight: 700; color: #fff; margin:0; }
-
-    .rc-grades-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
-    .rc-grade-card {
-        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 14px;
-        text-align: center; border: 1px solid rgba(255, 255, 255, 0.05);
-    }
-    .rc-grade-card p { color: #8e8e93; font-size: 0.72rem; font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .rc-grade-card h2 { font-size: 1.4rem; font-weight: 900; margin:0; color: #fff; }
-    .rc-grade-card h2 span { font-size: 0.85rem; color: #8e8e93; font-weight: 500; }
-
-    .rc-highlight-card {
-        grid-column: span 3; display: flex; justify-content: space-between; align-items: center;
-        background: linear-gradient(135deg, rgba(233, 69, 96, 0.2), rgba(15, 52, 96, 0.2));
-        border: 1px solid rgba(233, 69, 96, 0.35); padding: 18px 24px; border-radius: 16px;
-    }
-    .rc-highlight-card p { color: #e94560; margin-bottom: 4px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.5px; }
-    .rc-final-score { font-size: 2.4rem; font-weight: 900; color: #e94560; line-height: 1; text-shadow: 0 0 20px rgba(233, 69, 96, 0.5); }
-
-    .rc-stats-section { margin-bottom: 25px; }
-    .rc-stats-card {
-        background: rgba(255, 255, 255, 0.03); border-radius: 16px; padding: 20px 24px;
-        border: 1px solid rgba(255, 255, 255, 0.05); display: flex; flex-direction: column;
-    }
-    .rc-stats-card h3 { font-size: 0.95rem; font-weight: 700; color: #fff; margin-bottom: 18px; text-align: center; }
-
-    /* چارت پیشرفت ترم */
-    .rc-chart-area { display: flex; align-items: flex-end; justify-content: space-around; gap: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px; }
-    .rc-chart-col { flex: 1; max-width: 90px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-    .rc-chart-val { font-size: 0.85rem; font-weight: 800; margin-bottom: 6px; color: #fff; }
-    .rc-chart-track { width: 100%; height: 95px; display: flex; align-items: flex-end; justify-content: center; background: rgba(255,255,255,0.02); border-radius: 6px 6px 0 0; }
-    .rc-chart-fill { width: 100%; background: #0f3460; border-radius: 6px 6px 0 0; min-height: 4px; }
-    .rc-chart-fill.current { background: linear-gradient(180deg, #e94560 0%, #0f3460 100%); box-shadow: 0 0 15px rgba(233,69,96,0.4); }
-    .rc-chart-labels { display: flex; justify-content: space-around; gap: 20px; margin-top: 10px; }
-    .rc-chart-label { flex: 1; max-width: 90px; text-align: center; font-size: 0.75rem; color: #8e8e93; font-weight: 600; }
-
-    .rc-footer {
-        display: flex; justify-content: space-between; align-items: center;
-        border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 18px;
-    }
-    .rc-footer .date p { margin: 0; color: #8e8e93; font-size: 0.75rem; }
-    .rc-footer .date h5 { margin: 2px 0 0 0; color: #fff; font-size: 0.95rem; font-weight: 700; }
-    .rc-verified {
-        background: rgba(46, 204, 113, 0.1); color: #2ecc71; padding: 6px 14px;
-        border-radius: 30px; font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 6px;
-        border: 1px solid rgba(46, 204, 113, 0.25);
-    }
-</style>
-
-<div class="modal fade" id="reportCardModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-body">
-                
-                <button class="download-btn" onclick="downloadReport()">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                        <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
-                        <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
-                    </svg>
-                    Save as Image
-                </button>
-
-                <div class="report-canvas" id="export-target">
-                    <div class="rc-glow"></div>
-                    <div class="rc-glow right"></div>
-
-                    <div class="rc-content">
-                        
-                        <div class="rc-header">
-                            <div class="rc-logo-box">
-                                <img src="<?= $logo_base64 ?>" alt="Ghazal Academy Logo" id="academy-logo">
-                            </div>
-                            <h1>GHAZAL ACADEMY</h1>
-                            <p>Term Performance Report</p>
-                        </div>
-
-                        <div class="rc-student-info">
-                            <div class="rc-info-item">
-                                <p>Learner</p>
-                                <h4 id="rc-student-name"></h4>
-                            </div>
-                            <div class="rc-info-item">
-                                <p>Class / Level</p>
-                                <h4 id="rc-class-name"></h4>
-                            </div>
-                            <div class="rc-info-item">
-                                <p>Student ID</p>
-                                <h4 id="rc-student-id"></h4>
-                            </div>
-                            <div class="rc-info-item">
-                                <p>Instructor</p>
-                                <h4 id="rc-instructor"></h4>
-                            </div>
-                        </div>
-
-                        <div class="rc-grades-grid">
-                            <div class="rc-grade-card">
-                                <p>Quiz Total</p>
-                                <h2 id="rc-quiz">0 <span>/ 66</span></h2>
-                            </div>
-                            <div class="rc-grade-card">
-                                <p>Class Activity</p>
-                                <h2 id="rc-activity">0 <span>/ 30</span></h2>
-                            </div>
-                            <div class="rc-grade-card">
-                                <p>Presence</p>
-                                <h2 id="rc-presence">0 <span>/ 4</span></h2>
-                            </div>
-                            
-                            <div class="rc-highlight-card">
-                                <div>
-                                    <p>FINAL SCORE</p>
-                                    <div class="rc-final-score" id="rc-final">0</div>
-                                </div>
-                                <div style="text-align: right;">
-                                    <p>SUPERVISOR MARK</p>
-                                    <h2 style="font-size: 1.8rem; margin: 0; font-weight: 800;" id="rc-sup">0 <span style="font-size: 1rem; color: #8e8e93; font-weight: 500;">/ 100</span></h2>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="rc-stats-section">
-                            <div class="rc-stats-card">
-                                <h3>📈 Term Progress</h3>
-                                <div class="rc-chart-area">
-                                    <div class="rc-chart-col">
-                                        <span class="rc-chart-val">82</span>
-                                        <div class="rc-chart-track"><div class="rc-chart-fill" style="height: 82%;"></div></div>
-                                    </div>
-                                    <div class="rc-chart-col">
-                                        <span class="rc-chart-val">88</span>
-                                        <div class="rc-chart-track"><div class="rc-chart-fill" style="height: 88%;"></div></div>
-                                    </div>
-                                    <div class="rc-chart-col">
-                                        <span class="rc-chart-val" id="rc-chart-current-val">0</span>
-                                        <div class="rc-chart-track"><div class="rc-chart-fill current" id="rc-chart-current-fill" style="height: 0%;"></div></div>
-                                    </div>
-                                </div>
-                                <div class="rc-chart-labels">
-                                    <span class="rc-chart-label">Term -2</span>
-                                    <span class="rc-chart-label">Term -1</span>
-                                    <span class="rc-chart-label">Current</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="rc-footer">
-                            <div class="date">
-                                <p style="margin:0;">Issued Date</p>
-                                <h5 style="margin:0; color:#fff;"><?= date("F j, Y") ?></h5>
-                            </div>
-                            <div class="rc-verified">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                                    <path d="M10.97 4.97a.75.75 0 0 1 1.07 1.05l-3.99 4.99a.75.75 0 0 1-1.08.02L4.324 8.384a.75.75 0 1 1 1.06-1.06l2.094 2.093 3.473-4.425a.267.267 0 0 1 .02-.022z"/>
-                                </svg>
-                                Officially Verified
-                            </div>
-                        </div>
-
-                    </div>
-                </div>
-
-            </div>
-        </div>
-    </div>
-</div>
-
+<div class="rc-toast" id="rcToast" role="status" aria-live="polite"></div>
 <script>
-    function openReportModal(data) {
-        document.getElementById('rc-student-name').innerText = data.student_name;
-        document.getElementById('rc-student-id').innerText = data.student_id;
-        document.getElementById('rc-class-name').innerText = data.class_name;
-        document.getElementById('rc-instructor').innerText = data.teacher_name;
-        
-        document.getElementById('rc-quiz').innerHTML = data.quiz_total + ' <span>/ 66</span>';
-        document.getElementById('rc-activity').innerHTML = data.class_activity + ' <span>/ 30</span>';
-        document.getElementById('rc-presence').innerHTML = data.presence + ' <span>/ 4</span>';
-        
-        document.getElementById('rc-sup').innerHTML = data.sup_score + ' <span style="font-size: 1rem; color: #8e8e93;">/ 100</span>';
-        document.getElementById('rc-final').innerText = data.final_score;
-
-        document.getElementById('rc-chart-current-val').innerText = data.final_score;
-        document.getElementById('rc-chart-current-fill').style.height = Math.min(100, Math.max(0, data.final_score)) + '%';
-
-        new bootstrap.Modal(document.getElementById('reportCardModal')).show();
-    }
-
-    function downloadReport() {
-        const btn = document.querySelector('.download-btn');
-        btn.innerHTML = 'Processing...';
-        btn.disabled = true;
-
-        const element = document.getElementById('export-target');
-
-        html2canvas(element, {
-            scale: 2, 
-            backgroundColor: '#0c0a12',
-            useCORS: true,
-            allowTaint: false,
-            logging: false,
-            scrollX: 0,
-            scrollY: 0,
-            windowWidth: 650
-        }).then(canvas => {
-            const link = document.createElement('a');
-            link.download = 'Ghazal_Academy_Report.jpg';
-            link.href = canvas.toDataURL('image/jpeg', 0.95);
-            link.click();
-            
-            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg> Save as Image';
-            btn.disabled = false;
-        }).catch(err => {
-            console.error("Error generating image:", err);
-            alert("خطا در ایجاد تصویر. لطفاً مجددا تلاش کنید.");
-            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg> Save as Image';
-            btn.disabled = false;
-        });
-    }
+window.rcToast = function (msg, isError) {
+    const el = document.getElementById('rcToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'rc-toast is-open ' + (isError ? 'is-err' : '');
+    clearTimeout(el._t);
+    el._t = setTimeout(function () { el.classList.remove('is-open'); }, 2600);
+};
 </script>
 
+<?php report_card_render_modal(); ?>
 <?php require_once 'layout-end.php'; ?>
