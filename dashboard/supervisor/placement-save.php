@@ -21,6 +21,13 @@ try {
         throw new Exception('عملیات نامعتبر است.');
     }
     placement_ensure_schema($pdo);
+    term_ensure_schema($pdo);
+    if (function_exists('term_plan_tracks_ensure_schema')) {
+        term_plan_tracks_ensure_schema($pdo);
+    }
+    if (function_exists('term_plan_custom_ensure_schema')) {
+        term_plan_custom_ensure_schema($pdo);
+    }
 
     if ($action === 'save_draft') {
         $term_id = (int)($input['term_id'] ?? 0);
@@ -50,7 +57,9 @@ try {
     if ($action === 'delete') {
         $pdo->beginTransaction();
         $deleted = placement_delete_class($pdo, (int)($input['class_id'] ?? 0));
-        $pdo->commit();
+        if ($pdo->inTransaction()) {
+            $pdo->commit();
+        }
         $sync_ids = $deleted['student_ids'] ?? [];
         $alocom_deleted = false;
         $message = 'کلاس حذف شد.';
@@ -103,7 +112,9 @@ try {
     $old_students = $saved['_old_students'] ?? [];
     $term = $saved['_term'] ?? [];
     unset($saved['_old_students'], $saved['_term']);
-    $pdo->commit();
+    if ($pdo->inTransaction()) {
+        $pdo->commit();
+    }
 
     $saved = placement_provision_online($pdo, $saved);
     $class_row = [

@@ -71,6 +71,15 @@ function placement_ensure_schema(PDO $pdo) {
         require_once __DIR__ . '/term-plan.php';
         term_plan_ensure_schema($pdo);
     }
+    if (is_file(__DIR__ . '/term-plan-tracks.php')) {
+        require_once __DIR__ . '/term-plan-tracks.php';
+        if (function_exists('term_plan_tracks_ensure_schema')) {
+            term_plan_tracks_ensure_schema($pdo);
+        }
+        if (function_exists('term_plan_custom_ensure_schema')) {
+            term_plan_custom_ensure_schema($pdo);
+        }
+    }
     try {
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS placement_drafts (
