@@ -35,85 +35,61 @@ foreach ($classes as $class) {
         $even_classes[] = $class;
     }
 }
-?>
-<link href="../../assets/css/teacher/attendance.css?v=rc2" rel="stylesheet">
-<div class="card attendance-main-card">
-    <div class="card-header">
-        <h5 class="mb-0 text-white">Roll Call</h5>
-    </div>
-    <div class="card-body">
-        <h6 class="text-white mb-3">Sun / Tue / Thu</h6>
-        <?php if (!empty($odd_classes)): ?>
-            <div class="row g-3">
-                <?php foreach ($odd_classes as $class): ?>
-                <div class="col-12 col-md-6 col-lg-4">
-                    <a href="attendance-students.php?class_id=<?= (int)$class['id'] ?>" class="d-block text-decoration-none">
-                        <div class="card h-100 attendance-card text-white">
-                            <div class="card-body text-center">
-                                <h6 class="card-title mb-1"><bdi><?= htmlspecialchars($class['title'], ENT_QUOTES, 'UTF-8') ?></bdi><?= class_live_dot($class) ?></h6>
-                                <?php if (!empty($class['schedule'])): ?>
-                                    <small class="text-white-50"><bdi dir="ltr"><?= htmlspecialchars($class['schedule'], ENT_QUOTES, 'UTF-8') ?></bdi></small>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <?php endforeach; ?>
-            </div>
+
+function trc_render_group($label, $dot_cls, array $list, $is_offcal = false) {
+    ?>
+    <section class="trc-panel">
+        <h2 class="trc-group-title"><span class="trc-group-dot <?= $dot_cls ?>"></span><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></h2>
+        <?php if (empty($list)): ?>
+            <p style="margin:0;color:#64748b;font-size:0.86rem;">کلاسی در این بخش ثبت نشده است.</p>
         <?php else: ?>
-            <p class="text-muted">No classes available</p>
-        <?php endif; ?>
-
-        <hr>
-        <div class="attendance-divider"></div>
-
-        <h6 class="text-white mb-3">Sat / Mon / Wed</h6>
-        <?php if (!empty($even_classes)): ?>
-            <div class="row g-3">
-                <?php foreach ($even_classes as $class): ?>
-                <div class="col-12 col-md-6 col-lg-4">
-                    <a href="attendance-students.php?class_id=<?= (int)$class['id'] ?>" class="d-block text-decoration-none">
-                        <div class="card h-100 attendance-card text-white">
-                            <div class="card-body text-center">
-                                <h6 class="card-title mb-1"><bdi><?= htmlspecialchars($class['title'], ENT_QUOTES, 'UTF-8') ?></bdi><?= class_live_dot($class) ?></h6>
-                                <?php if (!empty($class['schedule'])): ?>
-                                    <small class="text-white-50"><bdi dir="ltr"><?= htmlspecialchars($class['schedule'], ENT_QUOTES, 'UTF-8') ?></bdi></small>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <?php endforeach; ?>
-            </div>
-        <?php else: ?>
-            <p class="text-muted">No classes available</p>
-        <?php endif; ?>
-
-        <?php if (!empty($offcal_classes)): ?>
-            <hr>
-            <div class="attendance-divider"></div>
-            <h6 class="text-white mb-3">Off-Calendar Classes</h6>
-            <div class="row g-3">
-                <?php foreach ($offcal_classes as $class):
-                    $days_lbl = function_exists('term_plan_offcal_day_names') ? term_plan_offcal_day_names($class) : '';
+            <div class="trc-class-grid">
+                <?php foreach ($list as $class):
+                    $meta = [];
+                    if ($is_offcal && function_exists('term_plan_offcal_day_names')) {
+                        $dl = term_plan_offcal_day_names($class);
+                        if ($dl !== '') $meta[] = $dl;
+                    }
+                    if (!empty($class['schedule'])) {
+                        $meta[] = $class['schedule'];
+                    }
                 ?>
-                <div class="col-12 col-md-6 col-lg-4">
-                    <a href="attendance-students.php?class_id=<?= (int)$class['id'] ?>" class="d-block text-decoration-none">
-                        <div class="card h-100 attendance-card text-white">
-                            <div class="card-body text-center">
-                                <h6 class="card-title mb-1"><bdi><?= htmlspecialchars($class['title'], ENT_QUOTES, 'UTF-8') ?></bdi><?= class_live_dot($class) ?></h6>
-                                <small class="text-white-50">
-                                    <?= htmlspecialchars($days_lbl !== '' ? $days_lbl : 'آف‌کلندر', ENT_QUOTES, 'UTF-8') ?>
-                                    <?php if (!empty($class['schedule'])): ?> · <bdi dir="ltr"><?= htmlspecialchars($class['schedule'], ENT_QUOTES, 'UTF-8') ?></bdi><?php endif; ?>
-                                </small>
+                    <a href="attendance-students.php?class_id=<?= (int)$class['id'] ?>" class="trc-class-card">
+                        <div>
+                            <div class="trc-class-name">
+                                <bdi><?= htmlspecialchars($class['title'], ENT_QUOTES, 'UTF-8') ?></bdi><?= class_live_dot($class) ?>
                             </div>
+                            <?php if ($meta): ?>
+                                <div class="trc-class-meta"><bdi><?= htmlspecialchars(implode(' · ', $meta), ENT_QUOTES, 'UTF-8') ?></bdi></div>
+                            <?php endif; ?>
                         </div>
+                        <svg class="trc-class-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="15 18 9 12 15 6"></polyline>
+                        </svg>
                     </a>
-                </div>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
-    </div>
+    </section>
+    <?php
+}
+?>
+<link href="../../assets/css/teacher/attendance.css?v=rc3" rel="stylesheet">
+
+<div class="trc-shell">
+    <section class="trc-panel">
+        <div class="trc-head">
+            <div class="trc-title-row">
+                <span class="trc-eyebrow">Roll Call</span>
+                <h1>حضور و غیاب کلاس‌های من</h1>
+            </div>
+            <span class="trc-kpi"><?= count($classes) ?> کلاس فعال</span>
+        </div>
+    </section>
+
+    <?php trc_render_group('روزهای فرد (Sun / Tue / Thu)', '', $odd_classes, false); ?>
+    <?php trc_render_group('روزهای زوج (Sat / Mon / Wed)', 'is-even', $even_classes, false); ?>
+    <?php if (!empty($offcal_classes)) trc_render_group('کلاس‌های آف‌کلندر', 'is-offcal', $offcal_classes, true); ?>
 </div>
 
 <?php require_once 'layout-end.php'; ?>

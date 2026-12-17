@@ -11,14 +11,13 @@ require_role('supervisor');
 
 date_default_timezone_set('Asia/Tehran');
 $today_ymd = date('Y-m-d');
-$today_eng_w = (int)date('w'); // 0=Sun..6=Sat, 5=Fri
+$today_eng_w = (int)date('w');
 $today_slot = ($today_eng_w === 5) ? 'friday' : (in_array($today_eng_w, [6, 1, 3], true) ? 'even' : 'odd');
 
 $initial_filter = isset($_GET['tab']) && in_array($_GET['tab'], ['today', 'all', 'odd', 'even', 'offcal'], true)
     ? $_GET['tab']
     : 'today';
 
-// 1. Single query: all active teaching classes
 $stmt = $pdo->query("
     SELECT c.id, c.title, c.schedule, c.schedule_type, c.class_type,
            c.is_off_calendar, c.week_days, c.custom_start_date, c.sessions_per_week, c.created_at,
@@ -45,11 +44,8 @@ foreach ($classes as $c) {
 }
 ksort($teachers_list);
 
-// 2. Single query: enrolled students for instant search
 $students_blob_by_class = [];
-// 3. Single GROUP BY query: all attendance session stats (eliminates N+1!)
 $sessions_by_class = [];
-// 4. Single GROUP BY query: late counts per (class_id, class_date)
 $late_counts = [];
 
 if ($class_ids) {
@@ -121,61 +117,58 @@ function sup_rc_is_today_class(array $class, $today_eng_w, $today_slot, $today_y
 }
 ?>
 
-<link href="../../assets/css/supervisor/supervisor-attendance.css?v=rc2" rel="stylesheet">
+<link href="../../assets/css/supervisor/supervisor-attendance.css?v=rc3" rel="stylesheet">
 
-<div class="rc-sup-page">
-    <div class="rc-sup-head">
-        <div>
-            <h1><span>Roll Call</span> حضور و غیاب کلاس‌ها</h1>
-            <p>مشاهده، ویرایش وضعیت، ثبت علت غیبت و ارسال پیامک تأخیر — با فیلتر فوری و بدون بارگذاری مجدد.</p>
-        </div>
-        <div class="rc-count-pill" id="rcSupCount"><?= count($classes) ?> کلاس</div>
-    </div>
-
-    <div class="rc-toolbar-card">
-        <div class="rc-controls-row">
-            <div class="rc-control-field rc-search-wrap">
-                <label for="rcSupSearch" class="rc-ctrl-label">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                    جستجو:
-                </label>
-                <input type="search" id="rcSupSearch" class="rc-search-input" placeholder="نام کلاس، استاد یا نام/کد زبان‌آموز..." autocomplete="off">
+<div class="rc-cockpit">
+    <section class="rc-command">
+        <div class="rc-command-top">
+            <div class="rc-title-block">
+                <span class="rc-eyebrow">Roll Call</span>
+                <h1>حضور و غیاب کلاس‌ها</h1>
             </div>
-
-            <div class="rc-control-field">
-                <label for="rcSupTeacher" class="rc-ctrl-label">مدرس:</label>
-                <select id="rcSupTeacher" class="rc-select">
-                    <option value="all">همه اساتید</option>
-                    <?php foreach ($teachers_list as $tn): ?>
-                        <option value="<?= htmlspecialchars($tn, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($tn, ENT_QUOTES, 'UTF-8') ?></option>
-                    <?php endforeach; ?>
-                </select>
+            <div class="rc-legend-row">
+                <span class="rc-kpi-chip"><span class="rc-dot is-present"></span>همه حاضر</span>
+                <span class="rc-kpi-chip"><span class="rc-dot is-partial"></span>غایب دارد</span>
+                <span class="rc-kpi-chip"><span class="rc-dot is-absent"></span>همه غایب</span>
+                <span class="rc-kpi-chip" id="rcSupCount"><?= count($classes) ?> کلاس</span>
             </div>
         </div>
 
-        <div class="rc-day-pills" role="group" aria-label="فیلتر روز برگزاری" id="rcSupDayPills">
-            <button type="button" class="rc-day-pill<?= $initial_filter === 'today' ? ' is-on' : '' ?>" data-filter="today">امروز</button>
-            <button type="button" class="rc-day-pill<?= $initial_filter === 'all' ? ' is-on' : '' ?>" data-filter="all">همه کلاس‌ها</button>
-            <button type="button" class="rc-day-pill<?= $initial_filter === 'odd' ? ' is-on' : '' ?>" data-filter="odd">روزهای فرد (Sun/Tue/Thu)</button>
-            <button type="button" class="rc-day-pill<?= $initial_filter === 'even' ? ' is-on' : '' ?>" data-filter="even">روزهای زوج (Sat/Mon/Wed)</button>
-            <button type="button" class="rc-day-pill<?= $initial_filter === 'offcal' ? ' is-on' : '' ?>" data-filter="offcal">آف‌کلندر</button>
+        <div class="rc-command-controls">
+            <div class="rc-search-box">
+                <svg class="rc-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="rcSupSearch" class="rc-search-input" placeholder="جستجوی کلاس، مدرس یا نام/کد زبان‌آموز..." autocomplete="off">
+            </div>
+
+            <select id="rcSupTeacher" class="rc-select" aria-label="فیلتر مدرس">
+                <option value="all">همه اساتید</option>
+                <?php foreach ($teachers_list as $tn): ?>
+                    <option value="<?= htmlspecialchars($tn, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($tn, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+
+            <div class="rc-seg-bar" role="group" aria-label="فیلتر روز برگزاری" id="rcSupDayPills">
+                <button type="button" class="rc-seg-btn<?= $initial_filter === 'today' ? ' is-on' : '' ?>" data-filter="today">امروز</button>
+                <button type="button" class="rc-seg-btn<?= $initial_filter === 'all' ? ' is-on' : '' ?>" data-filter="all">همه</button>
+                <button type="button" class="rc-seg-btn<?= $initial_filter === 'odd' ? ' is-on' : '' ?>" data-filter="odd">فرد</button>
+                <button type="button" class="rc-seg-btn<?= $initial_filter === 'even' ? ' is-on' : '' ?>" data-filter="even">زوج</button>
+                <button type="button" class="rc-seg-btn<?= $initial_filter === 'offcal' ? ' is-on' : '' ?>" data-filter="offcal">آف‌کلندر</button>
+            </div>
         </div>
-    </div>
+    </section>
 
     <?php if (empty($classes)): ?>
-        <div class="card">
-            <div class="card-body text-center py-5">
-                <h4>کلاسی برای ترم جاری یافت نشد</h4>
-                <p class="text-light mb-0">پس از تعریف کلاس‌ها در ترم جاری، جدول حضور و غیاب اینجا نمایش داده می‌شود.</p>
-            </div>
+        <div class="rc-empty">
+            <h4>کلاسی برای ترم جاری یافت نشد</h4>
+            <p>پس از تعریف کلاس‌ها در ترم جاری، ماتریس حضور و غیاب اینجا نمایش داده می‌شود.</p>
         </div>
     <?php else: ?>
-        <div class="card" id="rcTableCard">
-            <div class="attendance-table-container">
-                <table class="attendance-table">
+        <section class="rc-matrix-card" id="rcTableCard">
+            <div class="rc-table-scroll">
+                <table class="rc-matrix">
                     <thead>
                         <tr>
                             <th class="rc-sticky-col">کلاس و مدرس</th>
@@ -210,16 +203,14 @@ function sup_rc_is_today_class(array $class, $today_eng_w, $today_slot, $today_y
                             data-day="<?= htmlspecialchars($day_key, ENT_QUOTES, 'UTF-8') ?>"
                             data-offcal="<?= $is_offcal ? '1' : '0' ?>"
                             data-today="<?= $is_today ? '1' : '0' ?>">
-                            <td class="class-info-cell rc-sticky-col">
-                                <div class="class-title">
+                            <td class="rc-sticky-col">
+                                <div class="rc-class-title">
                                     <bdi><?= htmlspecialchars($class['title'], ENT_QUOTES, 'UTF-8') ?></bdi><?= class_live_dot($class) ?>
                                 </div>
-                                <div class="rc-sub-row">
-                                    <span class="teacher-name"><?= htmlspecialchars($class['teacher_name'], ENT_QUOTES, 'UTF-8') ?></span>
-                                    <?php if ($is_offcal): ?>
-                                        <span class="rc-mini-badge is-offcal"><?= htmlspecialchars($day_lbl, ENT_QUOTES, 'UTF-8') ?></span>
-                                    <?php elseif ($day_lbl !== ''): ?>
-                                        <span class="rc-mini-badge"><?= htmlspecialchars($day_lbl, ENT_QUOTES, 'UTF-8') ?></span>
+                                <div class="rc-class-sub">
+                                    <span><?= htmlspecialchars($class['teacher_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php if ($day_lbl !== ''): ?>
+                                        <span class="rc-tag<?= $is_offcal ? ' is-offcal' : '' ?>"><?= htmlspecialchars($day_lbl, ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -231,41 +222,30 @@ function sup_rc_is_today_class(array $class, $today_eng_w, $today_slot, $today_y
                                     $total = $s_item['total'];
                                     $late_n = $late_counts[$cid . '|' . $date] ?? 0;
 
+                                    $state = 'is-empty';
                                     if ($total > 0) {
-                                        if ($present === $total) {
-                                            $status_class = 'present';
-                                            $text_class = 'text-present';
-                                        } elseif ($present === 0) {
-                                            $status_class = 'absent';
-                                            $text_class = 'text-absent';
-                                        } else {
-                                            $status_class = 'partial';
-                                            $text_class = 'text-partial';
-                                        }
-                                    } else {
-                                        $status_class = 'empty';
-                                        $text_class = 'text-empty';
+                                        if ($present === $total) $state = 'is-present';
+                                        elseif ($present === 0) $state = 'is-absent';
+                                        else $state = 'is-partial';
                                     }
                             ?>
                             <td>
-                                <div class="session-cell <?= $status_class ?>"
-                                     data-class-id="<?= $cid ?>"
-                                     data-date="<?= htmlspecialchars($date, ENT_QUOTES, 'UTF-8') ?>"
-                                     onclick="showAttendanceDetails(<?= $cid ?>, '<?= htmlspecialchars($date, ENT_QUOTES, 'UTF-8') ?>')">
-                                    <span class="session-date"><bdi dir="ltr"><?= jdate('m/d', strtotime($date)) ?></bdi></span>
-                                    <?php if ($total > 0): ?>
-                                        <span class="session-stats <?= $text_class ?>"><bdi dir="ltr"><?= $present ?>/<?= $total ?></bdi></span>
-                                    <?php endif; ?>
+                                <button type="button"
+                                        class="rc-tile <?= $state ?>"
+                                        data-class-id="<?= $cid ?>"
+                                        data-date="<?= htmlspecialchars($date, ENT_QUOTES, 'UTF-8') ?>"
+                                        onclick="showAttendanceDetails(<?= $cid ?>, '<?= htmlspecialchars($date, ENT_QUOTES, 'UTF-8') ?>')"
+                                        title="جلسه <?= $i + 1 ?> · <?= jdate('Y/m/d', strtotime($date)) ?><?= $late_n > 0 ? (' · ' . $late_n . ' تأخیر') : '' ?>">
+                                    <span class="rc-tile-date"><bdi dir="ltr"><?= jdate('m/d', strtotime($date)) ?></bdi></span>
+                                    <span class="rc-tile-ratio"><bdi dir="ltr"><?= $present ?>/<?= $total ?></bdi></span>
                                     <?php if ($late_n > 0): ?>
-                                        <span class="rc-late-chip" title="<?= $late_n ?> مورد تأخیر ثبت شده">تأخیر <?= $late_n ?></span>
+                                        <span class="rc-tile-late" aria-label="<?= $late_n ?> تأخیر"><?= $late_n ?></span>
                                     <?php endif; ?>
-                                </div>
+                                </button>
                             </td>
                             <?php else: ?>
                             <td>
-                                <div class="session-cell empty-session">
-                                    <span class="session-date">—</span>
-                                </div>
+                                <span class="rc-tile is-empty" aria-hidden="true"><span class="rc-tile-dash">—</span></span>
                             </td>
                             <?php endif; endfor; ?>
                         </tr>
@@ -273,25 +253,23 @@ function sup_rc_is_today_class(array $class, $today_eng_w, $today_slot, $today_y
                     </tbody>
                 </table>
             </div>
-        </div>
+        </section>
 
-        <div class="card" id="rcSupEmpty" hidden>
-            <div class="card-body text-center py-5">
-                <h4><?= $today_slot === 'friday' ? 'امروز جمعه است و کلاسی برگزار نمی‌شود' : 'کلاسی با این فیلتر پیدا نشد' ?></h4>
-                <p class="text-light mb-0">برای دیدن همه کلاس‌ها، فیلتر «همه کلاس‌ها» را بزنید یا جستجو را تغییر دهید.</p>
-            </div>
+        <div class="rc-empty" id="rcSupEmpty" hidden>
+            <h4><?= $today_slot === 'friday' ? 'امروز جمعه است و کلاسی برگزار نمی‌شود' : 'کلاسی با این فیلتر پیدا نشد' ?></h4>
+            <p>برای دیدن همه کلاس‌ها، گزینه «همه» را انتخاب کنید یا عبارت جستجو را تغییر دهید.</p>
         </div>
     <?php endif; ?>
 </div>
 
 <div class="modal fade" id="attendanceModal" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content glass-modal">
-            <div class="modal-header glass-header">
-                <h5 class="modal-title">جزئیات حضور و غیاب</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">جزئیات حضور و غیاب جلسه</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="بستن"></button>
             </div>
-            <div class="modal-body glass-body">
+            <div class="modal-body">
                 <div id="attendance-details-content">
                     <div class="text-center py-4">
                         <div class="spinner-border text-light" role="status">
@@ -364,9 +342,7 @@ function rcDialog(opts) {
 
         bg.classList.add('is-open');
         bg.setAttribute('aria-hidden', 'false');
-        if (opts.withInput) {
-            setTimeout(function () { inp.focus(); }, 60);
-        }
+        if (opts.withInput) setTimeout(function () { inp.focus(); }, 60);
 
         function close(confirmed) {
             bg.classList.remove('is-open');
@@ -389,31 +365,20 @@ function rcDialog(opts) {
 }
 
 function applySessionStats(classId, date, present, total) {
-    const cell = document.querySelector('.session-cell[data-class-id="' + classId + '"][data-date="' + date + '"]');
-    if (!cell) return;
-    cell.classList.remove('present', 'absent', 'partial', 'empty');
-    let statusClass = 'empty';
-    let textClass = 'text-empty';
+    const tile = document.querySelector('.rc-tile[data-class-id="' + classId + '"][data-date="' + date + '"]');
+    if (!tile) return;
+    tile.classList.remove('is-present', 'is-absent', 'is-partial', 'is-empty');
     present = Number(present || 0);
     total = Number(total || 0);
+    let state = 'is-empty';
     if (total > 0) {
-        if (present === total) { statusClass = 'present'; textClass = 'text-present'; }
-        else if (present === 0) { statusClass = 'absent'; textClass = 'text-absent'; }
-        else { statusClass = 'partial'; textClass = 'text-partial'; }
+        if (present === total) state = 'is-present';
+        else if (present === 0) state = 'is-absent';
+        else state = 'is-partial';
     }
-    cell.classList.add(statusClass);
-    let stats = cell.querySelector('.session-stats');
-    if (total > 0) {
-        if (!stats) {
-            stats = document.createElement('span');
-            stats.className = 'session-stats';
-            cell.appendChild(stats);
-        }
-        stats.innerHTML = '<bdi dir="ltr">' + present + '/' + total + '</bdi>';
-        stats.className = 'session-stats ' + textClass;
-    } else if (stats) {
-        stats.remove();
-    }
+    tile.classList.add(state);
+    const ratio = tile.querySelector('.rc-tile-ratio');
+    if (ratio) ratio.innerHTML = '<bdi dir="ltr">' + present + '/' + total + '</bdi>';
 }
 
 function showAttendanceDetails(classId, date) {
@@ -425,55 +390,44 @@ function showAttendanceDetails(classId, date) {
     .then(function (data) {
         if (!data.success) {
             document.getElementById('attendance-details-content').innerHTML =
-                '<p class="text-center text-danger py-3">' + rcEscapeHtml(data.message || 'خطا در بارگذاری اطلاعات') + '</p>';
+                '<p class="text-center text-danger py-3">' + rcEscapeHtml(data.message || 'خطا در بارگذاری') + '</p>';
             return;
         }
         if (typeof data.present !== 'undefined') {
             applySessionStats(classId, date, data.present, data.total);
         }
-        let html = '<div class="attendance-header mb-4 p-3 bg-primary bg-opacity-10 rounded">'
-            + '<h6 class="mb-1">کلاس: <bdi>' + rcEscapeHtml(data.class_info.title) + '</bdi> · مدرس: ' + rcEscapeHtml(data.class_info.teacher_name || '—') + '</h6>'
-            + '<p class="mb-0">تاریخ: <bdi dir="ltr">' + rcEscapeHtml(data.jalali_date) + '</bdi></p>'
-            + '</div>'
-            + '<div class="table-responsive"><table class="table table-bordered">'
-            + '<thead class="table-light"><tr class="text-dark"><th>نام دانش‌آموز</th><th>کد</th><th>وضعیت</th><th>پیگیری</th></tr></thead><tbody>';
+        let html = '<div class="rc-modal-meta">'
+            + '<div><strong><bdi>' + rcEscapeHtml(data.class_info.title) + '</bdi></strong> · مدرس: ' + rcEscapeHtml(data.class_info.teacher_name || '—') + '</div>'
+            + '<div style="color:#94a3b8;">تاریخ: <bdi dir="ltr">' + rcEscapeHtml(data.jalali_date) + '</bdi></div>'
+            + '</div><div class="rc-stu-list">';
 
         (data.students || []).forEach(function (student) {
             const isPresent = student.status === 'present';
             const isLate = !!student.is_late;
-            const statusClass = isPresent ? 'text-success' : 'text-danger';
-            const statusText = isPresent ? 'حاضر' : 'غایب';
             const safeName = rcJsString(student.full_name);
             const reason = String(student.reason || '').trim();
 
-            html += '<tr><td><div class="learner-name-row">'
-                + '<span>' + rcEscapeHtml(student.full_name) + (isLate ? ' <span class="badge bg-warning text-dark">تأخیر</span>' : '') + '</span>'
-                + '<button type="button" class="btn btn-sm late-sms-btn' + (isLate ? ' is-sent' : '') + '"' + (isLate ? ' disabled' : '')
+            html += '<div class="rc-stu-row">'
+                + '<div class="rc-stu-info">'
+                + '<div class="rc-stu-name">' + rcEscapeHtml(student.full_name)
+                + (isLate ? ' <span class="rc-badge-late">تأخیر</span>' : '') + '</div>'
+                + '<div class="rc-stu-code">کد پرونده: <bdi dir="ltr">' + rcEscapeHtml(student.student_code) + '</bdi></div>'
+                + (!isPresent && reason ? '<div class="rc-stu-reason">علت: ' + rcEscapeHtml(reason) + '</div>' : '')
+                + '</div>'
+                + '<div class="rc-stu-controls">'
+                + (isPresent
+                    ? '<button type="button" class="rc-pill-btn is-present" onclick="setAttendanceStatus(' + Number(student.id) + ', ' + Number(classId) + ', \'' + rcJsString(date) + '\', \'absent\', \'' + safeName + '\')">حاضر · تغییر به غایب</button>'
+                    : '<button type="button" class="rc-pill-btn is-absent" onclick="setAttendanceStatus(' + Number(student.id) + ', ' + Number(classId) + ', \'' + rcJsString(date) + '\', \'present\', \'' + safeName + '\')">غایب · تغییر به حاضر</button>')
+                + '<button type="button" class="rc-pill-btn is-late"' + (isLate ? ' disabled' : '')
                 + ' onclick="sendLateSms(' + Number(student.id) + ', ' + Number(classId) + ', \'' + rcJsString(date) + '\', \'' + safeName + '\')">'
                 + (isLate ? 'تأخیر ثبت شد' : 'ثبت تأخیر') + '</button>'
-                + '</div></td>'
-                + '<td><bdi dir="ltr">' + rcEscapeHtml(student.student_code) + '</bdi></td>'
-                + '<td><div class="rc-status-cell"><span class="' + statusClass + ' fw-bold">' + statusText + '</span>'
-                + (isPresent
-                    ? '<button type="button" class="btn btn-sm btn-outline-danger" onclick="setAttendanceStatus(' + Number(student.id) + ', ' + Number(classId) + ', \'' + rcJsString(date) + '\', \'absent\', \'' + safeName + '\')">تغییر به غایب</button>'
-                    : '<button type="button" class="btn btn-sm btn-success" onclick="setAttendanceStatus(' + Number(student.id) + ', ' + Number(classId) + ', \'' + rcJsString(date) + '\', \'present\', \'' + safeName + '\')">تغییر به حاضر</button>')
-                + '</div></td><td>';
-
-            if (!isPresent) {
-                html += '<div class="rc-follow-actions">';
-                if (reason) {
-                    html += '<small class="text-warning d-block">' + rcEscapeHtml(reason) + '</small>';
-                }
-                html += '<button type="button" class="btn btn-sm ' + (reason ? 'btn-outline-warning' : 'btn-warning') + '"'
-                    + ' onclick="followUpAbsent(' + Number(student.id) + ', ' + Number(classId) + ', \'' + rcJsString(date) + '\', \'' + rcJsString(reason) + '\')">'
-                    + (reason ? 'ویرایش علت' : 'پیگیری') + '</button></div>';
-            } else {
-                html += '<span class="text-muted">—</span>';
-            }
-            html += '</td></tr>';
+                + (!isPresent
+                    ? '<button type="button" class="rc-pill-btn" onclick="followUpAbsent(' + Number(student.id) + ', ' + Number(classId) + ', \'' + rcJsString(date) + '\', \'' + rcJsString(reason) + '\')">' + (reason ? 'ویرایش علت' : 'ثبت علت غیبت') + '</button>'
+                    : '')
+                + '</div></div>';
         });
 
-        html += '</tbody></table></div>';
+        html += '</div>';
         document.getElementById('attendance-details-content').innerHTML = html;
     })
     .catch(function () {
@@ -489,7 +443,7 @@ async function setAttendanceStatus(studentId, classId, date, status, name) {
         title: goingPresent ? 'تغییر وضعیت به حاضر' : 'تغییر وضعیت به غایب',
         desc: goingPresent
             ? ('وضعیت «' + label + '» به حاضر تغییر کند؟')
-            : ('وضعیت «' + label + '» به غایب تغییر کند؟ در صورت تمایل علت غیبت را بنویسید (اختیاری):'),
+            : ('وضعیت «' + label + '» به غایب تغییر کند؟ (علت غیبت اختیاری است):'),
         okLabel: goingPresent ? 'تغییر به حاضر' : 'ثبت غیبت',
         withInput: !goingPresent,
         placeholder: 'علت غیبت (اختیاری)...'
@@ -512,7 +466,7 @@ async function setAttendanceStatus(studentId, classId, date, status, name) {
         rcFlash(!!(data.ok || data.success), data.message);
         if (data.ok || data.success) {
             applySessionStats(classId, date, data.present, data.total);
-            setTimeout(function () { showAttendanceDetails(classId, date); }, 350);
+            setTimeout(function () { showAttendanceDetails(classId, date); }, 320);
         }
     })
     .catch(function () { rcFlash(false, 'خطا در تغییر وضعیت'); });
@@ -536,16 +490,14 @@ async function sendLateSms(studentId, classId, date, name) {
     .then(function (data) {
         const ok = !!(data.ok || data.success);
         rcFlash(ok, data.message || (ok ? 'پیامک تأخیر ارسال شد.' : 'خطا در ارسال پیامک تأخیر'));
-        if (ok) {
-            setTimeout(function () { showAttendanceDetails(classId, date); }, 450);
-        }
+        if (ok) setTimeout(function () { showAttendanceDetails(classId, date); }, 400);
     })
     .catch(function () { rcFlash(false, 'خطا در ارتباط با سرور'); });
 }
 
 async function followUpAbsent(studentId, classId, date, existingReason) {
     const res = await rcDialog({
-        title: 'ثبت علت غیبت و پیگیری',
+        title: 'ثبت علت غیبت',
         desc: 'علت غیبت زبان‌آموز را وارد کنید:',
         okLabel: 'ذخیره علت غیبت',
         withInput: true,
@@ -564,7 +516,7 @@ async function followUpAbsent(studentId, classId, date, existingReason) {
         rcFlash(!!data.success, data.message);
         if (data.success) {
             applySessionStats(classId, date, data.present, data.total);
-            setTimeout(function () { showAttendanceDetails(classId, date); }, 400);
+            setTimeout(function () { showAttendanceDetails(classId, date); }, 360);
         }
     })
     .catch(function () { rcFlash(false, 'خطا در ارتباط با سرور'); });

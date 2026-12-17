@@ -1,250 +1,466 @@
-/* ============= صفحه attendance.php - Glassmorphism Red Theme ============= */
+/* ==========================================================================
+   Ghazal Academy — Teacher Roll Call (OLED Dark Cockpit)
+   Built with ghazal-ui + vibe-ui-suite + emil-design-eng + mobile-native
+   ========================================================================== */
 
-/* متغیرهای رنگ */
 :root {
-    --red-primary: #d32f2f;
-    --red-dark: #b71c1c;
-    --red-light: #ffcdd2;
-    --card-bg: rgba(12, 10, 31, 0.85);
-    --card-border: rgba(211, 47, 47, 0.3);
-    --text-primary: #ffd1d1;
-    --text-light: rgba(255, 255, 255, 0.7);
+    --trc-bg: rgba(11, 15, 25, 0.94);
+    --trc-surface: #0f172a;
+    --trc-border: rgba(255, 255, 255, 0.09);
+    --trc-border-strong: rgba(255, 255, 255, 0.16);
+    --trc-text: #f8fafc;
+    --trc-muted: #94a3b8;
+    --trc-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* کارت اصلی */
-.attendance-main-card,
-.students-card {
-    background: var(--card-bg) !important;
-    backdrop-filter: blur(15px) !important;
-    -webkit-backdrop-filter: blur(15px) !important;
-    border: 1px solid var(--card-border) !important;
-    border-radius: 16px !important;
-    box-shadow: 
-        0 8px 25px rgba(211, 47, 47, 0.3),
-        inset 0 0 20px rgba(255, 255, 255, 0.08) !important;
-    margin-bottom: 24px;
-    color: var(--text-primary) !important;
+.trc-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    font-variant-numeric: tabular-nums;
+    color: var(--trc-text);
+    max-width: 100%;
+    overflow-x: clip;
 }
 
-.attendance-main-card .card-header,
-.students-card .card-header {
-    background: linear-gradient(135deg, var(--red-dark), var(--red-primary)) !important;
-    border: none !important;
-    border-radius: 16px 16px 0 0 !important;
-    padding: 1.25rem 1.5rem !important;
-    font-weight: 600;
-    color: white !important;
+.trc-panel {
+    background: var(--trc-bg);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--trc-border);
+    border-radius: 18px;
+    padding: 18px 20px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-/* کارت‌های روزهای فرد/زوج */
-.attendance-card {
-    background: rgba(25, 20, 50, 0.6) !important;
-    border: 1px solid var(--card-border) !important;
-    border-radius: 12px !important;
-    transition: all 0.2s ease;
-    height: 100%;
-    color: var(--text-primary) !important;
+.trc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 
-.attendance-card:hover {
-    background: rgba(211, 47, 47, 0.15) !important;
-    transform: translateY(-3px);
-    box-shadow: 0 6px 16px rgba(211, 47, 47, 0.3) !important;
-    border-color: var(--red-primary) !important;
+.trc-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
 }
 
-/* جداکننده */
-.attendance-divider {
-    height: 1px;
-    background: var(--card-border);
-    margin: 24px 0;
+.trc-title-row h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--trc-text);
 }
 
-/* دکمه‌های تاریخ */
-.btndate {
-    flex-wrap: wrap !important;
-}
-.btndate .btn {
-    background: rgba(25, 20, 50, 0.6) !important;
-    border: 1px solid var(--card-border) !important;
-    color: var(--text-light) !important;
-    border-radius: 8px !important;
-    padding: 6px 12px !important;
-    font-size: 0.9rem;
-    transition: all 0.2s;
-}
-.btndate .btn:hover {
-    background: rgba(211, 47, 47, 0.2) !important;
-    transform: translateY(-2px);
-    border-color: var(--red-primary) !important;
-}
-
-/* فیلد تاریخ */
-#class_date {
-    background: rgba(0, 0, 0, 0.3) !important;
-    border: 1px solid var(--card-border) !important;
-    color: white !important;
-    border-radius: 8px !important;
-    padding: 10px 14px !important;
-    font-size: 1rem;
-}
-
-/* جدول دانش‌آموزان */
-.attendance-table {
-    margin: 20px 0;
-    background: rgba(25, 20, 50, 0.6) !important;
-    border-radius: 12px;
-    overflow: hidden;
-}
-
-.attendance-table thead th {
-    background: rgba(211, 47, 47, 0.3) !important;
-    color: var(--text-primary) !important;
-    font-weight: 600;
-    white-space: nowrap;
-    text-align: center;
-    padding: 14px 12px;
-    border: none !important;
-}
-
-.attendance-table tbody tr {
-    border-bottom: 1px solid var(--card-border);
-    transition: background-color 0.2s ease;
-}
-
-.attendance-table tbody tr:last-child {
-    border-bottom: none;
-}
-
-.attendance-table tbody tr:hover {
-    background: rgba(211, 47, 47, 0.1) !important;
-}
-
-.attendance-table tbody td {
-    padding: 14px 12px;
-    vertical-align: middle;
-    border: none !important;
-    text-align: center;
-    color: var(--text-light) !important;
-}
-
-/* دکمه‌های حضور/غیاب */
-.btn-attendance {
-    min-width: 70px;
-    padding: 6px 10px;
-    font-weight: 600;
-    border-radius: 8px !important;
-    border: 2px solid;
-    transition: all 0.2s ease;
-    font-size: 0.9rem;
-    background: rgba(0, 0, 0, 0.2) !important;
-}
-
-.btn-present {
-    color: #a5d6a7 !important;
-    border-color: rgba(76, 175, 80, 0.3) !important;
-}
-.btn-present.active {
-    background: rgba(76, 175, 80, 0.2) !important;
-    border-color: #4caf50 !important;
-}
-
-.btn-absent {
-    color: #ffcccb !important;
-    border-color: rgba(244, 67, 54, 0.3) !important;
-}
-.btn-absent.active {
-    background: rgba(244, 67, 54, 0.2) !important;
-    border-color: #f44336 !important;
-}
-
-.btn-attendance:hover:not(.active) {
-    transform: translateY(-2px);
-    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-}
-
-/* دکمه‌های اقدامات */
-.attendance-action-btn {
-    background: rgba(255, 255, 255, 0.1) !important;
-    border: 1px solid var(--card-border) !important;
-    color: white !important;
-    padding: 10px 20px;
+.trc-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
     border-radius: 8px;
-    font-weight: 500;
-    transition: all 0.2s;
-    min-width: 120px;
-}
-.attendance-action-btn:hover {
-    background: rgba(211, 47, 47, 0.2) !important;
-    transform: translateY(-2px);
+    background: rgba(225, 29, 72, 0.16);
+    border: 1px solid rgba(244, 63, 94, 0.34);
+    color: #fda4af;
+    font-size: 0.78rem;
+    font-weight: 700;
 }
 
-/* مودال */
-.modal-content {
-    background: var(--card-bg) !important;
-    backdrop-filter: blur(15px) !important;
-    border: 1px solid var(--card-border) !important;
-    border-radius: 16px !important;
-    color: var(--text-primary) !important;
+.trc-kpis {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
-.modal-header {
-    background: linear-gradient(135deg, var(--red-dark), var(--red-primary)) !important;
-    border-radius: 16px 16px 0 0 !important;
-    border: none !important;
-    color: white !important;
+.trc-kpi {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--trc-border);
+    color: #e2e8f0;
+}
+.trc-kpi.is-present { border-color: rgba(52, 211, 153, 0.4); color: #6ee7b7; background: rgba(16, 185, 129, 0.12); }
+.trc-kpi.is-absent { border-color: rgba(251, 113, 133, 0.42); color: #fda4af; background: rgba(244, 63, 94, 0.14); }
+
+.trc-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 7px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--trc-border-strong);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+    text-decoration: none;
+    font-size: 0.84rem;
+    font-weight: 700;
+    transition: transform 140ms var(--trc-ease), background-color 150ms var(--trc-ease);
+}
+.trc-back-btn:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+    .trc-back-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
 }
 
-.modal-footer {
-    border: none !important;
-    padding: 1.25rem;
-    background: rgba(25, 20, 50, 0.6) !important;
+/* Teacher Class Picker Groups */
+.trc-group-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #cbd5e1;
+    margin: 0 0 12px;
 }
 
-/* ریسپانسیو */
-@media (max-width: 768px) {
-    .card-header {
-        padding: 1rem !important;
-        text-align: center;
-    }
-    
-    .btndate .btn {
-        padding: 5px 10px !important;
-        font-size: 0.85rem;
-        min-width: 60px;
-    }
-    
-    .attendance-table thead th,
-    .attendance-table tbody td {
-        padding: 12px 8px;
-        font-size: 0.9rem;
-    }
-    
-    .btn-attendance {
-        min-width: 60px;
-        padding: 5px 8px;
-        font-size: 0.85rem;
-    }
-    
-    .attendance-action-btn {
-        width: 100%;
-        margin-bottom: 8px;
-    }
-    
-    .table-responsive {
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
+.trc-group-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #60a5fa;
+}
+.trc-group-dot.is-even { background: #34d399; }
+.trc-group-dot.is-offcal { background: #fb7185; }
+
+.trc-class-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 12px;
+}
+
+.trc-class-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid var(--trc-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    text-decoration: none;
+    color: var(--trc-text);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 150ms var(--trc-ease), border-color 160ms var(--trc-ease), background-color 160ms var(--trc-ease);
+}
+.trc-class-card:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+    .trc-class-card:hover {
+        border-color: rgba(244, 63, 94, 0.5);
+        background: #141e33;
+        color: #fff;
     }
 }
 
-@media (max-width: 576px) {
-    .btn-attendance {
-        min-width: 55px;
-        padding: 4px 6px;
-        font-size: 0.8rem;
+.trc-class-name {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--trc-text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.trc-class-meta {
+    margin-top: 4px;
+    font-size: 0.78rem;
+    color: var(--trc-muted);
+}
+.trc-class-arrow {
+    color: var(--trc-muted);
+    flex-shrink: 0;
+}
+
+/* Past Dates Strip */
+.trc-section-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--trc-muted);
+    margin: 0 0 8px;
+}
+
+.trc-dates-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.trc-date-chip {
+    min-height: 36px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--trc-border-strong);
+    background: rgba(15, 23, 42, 0.85);
+    color: #e2e8f0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform 140ms var(--trc-ease), border-color 150ms var(--trc-ease), background-color 150ms var(--trc-ease);
+}
+.trc-date-chip:active { transform: scale(0.96); }
+@media (hover: hover) and (pointer: fine) {
+    .trc-date-chip:hover {
+        border-color: rgba(96, 165, 250, 0.55);
+        background: rgba(37, 99, 235, 0.16);
+        color: #fff;
     }
-    
-    .attendance-table {
-        min-width: 600px;
+}
+
+/* Date Input + Banner */
+.trc-date-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.trc-date-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.trc-date-field label {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #cbd5e1;
+    white-space: nowrap;
+    margin: 0;
+}
+
+.trc-date-input {
+    min-height: 44px;
+    width: 170px;
+    padding: 8px 12px;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--trc-text);
+    background: rgba(6, 9, 18, 0.82);
+    border: 1px solid var(--trc-border-strong);
+    border-radius: 10px;
+    outline: none;
+}
+.trc-date-input:focus { border-color: rgba(244, 63, 94, 0.7); }
+
+.trc-banner {
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    margin-bottom: 14px;
+    border: 1px solid var(--trc-border);
+}
+.trc-banner.is-ok { background: rgba(16, 185, 129, 0.14); border-color: rgba(52, 211, 153, 0.38); color: #a7f3d0; }
+.trc-banner.is-err { background: rgba(244, 63, 94, 0.16); border-color: rgba(251, 113, 133, 0.42); color: #fecdd3; }
+.trc-banner.is-info { background: rgba(59, 130, 246, 0.14); border-color: rgba(96, 165, 250, 0.35); color: #bfdbfe; }
+
+/* Responsive Student List Rows (0px overflow on 390px mobile!) */
+.trc-stu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.trc-stu-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid var(--trc-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.trc-stu-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 150px;
+}
+.trc-stu-name {
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--trc-text);
+}
+.trc-stu-code {
+    font-size: 0.76rem;
+    color: var(--trc-muted);
+}
+
+.trc-stu-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* Tactile 2-State Segmented Toggle (Present / Absent) */
+.trc-toggle {
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(6, 9, 18, 0.78);
+    border: 1px solid var(--trc-border);
+}
+
+.trc-toggle-btn {
+    min-height: 40px;
+    min-width: 78px;
+    padding: 6px 14px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--trc-muted);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    transition: transform 140ms var(--trc-ease), background-color 150ms var(--trc-ease), color 150ms var(--trc-ease), border-color 150ms var(--trc-ease);
+}
+.trc-toggle-btn:active { transform: scale(0.96); }
+.trc-toggle-btn.is-present.active {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: rgba(52, 211, 153, 0.55);
+    color: #6ee7b7;
+}
+.trc-toggle-btn.is-absent.active {
+    background: rgba(244, 63, 94, 0.24);
+    border-color: rgba(251, 113, 133, 0.55);
+    color: #fda4af;
+}
+
+.late-sms-btn {
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(251, 191, 36, 0.38);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fde68a;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: transform 140ms var(--trc-ease), background-color 150ms var(--trc-ease);
+}
+.late-sms-btn:active { transform: scale(0.96); }
+.late-sms-btn.is-sent { opacity: 0.58; pointer-events: none; }
+
+.trc-submit-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--trc-border);
+}
+
+.trc-submit-btn {
+    min-height: 46px;
+    padding: 10px 24px;
+    border-radius: 12px;
+    border: 1px solid rgba(251, 113, 133, 0.5);
+    background: linear-gradient(135deg, #e11d48, #be123c);
+    color: #fff;
+    font-size: 0.92rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(225, 29, 72, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    touch-action: manipulation;
+    transition: transform 140ms var(--trc-ease), opacity 150ms var(--trc-ease);
+}
+.trc-submit-btn:active { transform: scale(0.97); }
+
+/* Edit Modal */
+#editAttendanceModal .modal-content {
+    background: #0f172a;
+    border: 1px solid var(--trc-border-strong);
+    border-radius: 20px;
+    color: var(--trc-text);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+#editAttendanceModal .modal-header {
+    background: rgba(11, 15, 25, 0.72);
+    border-bottom: 1px solid var(--trc-border);
+    padding: 16px 20px;
+}
+#editAttendanceModal .modal-footer {
+    background: rgba(11, 15, 25, 0.55);
+    border-top: 1px solid var(--trc-border);
+    padding: 14px 20px;
+}
+
+/* Toast + Interruptible Confirm Modal */
+.rc-t-toast {
+    position: fixed; left: 50%; bottom: 22px; z-index: 10060;
+    max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 12px;
+    border: 1px solid var(--trc-border-strong); background: rgba(15, 23, 42, 0.97);
+    color: #f8fafc; font-size: 0.86rem; font-weight: 700;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transform: translate(-50%, 16px) scale(0.96); opacity: 0; pointer-events: none;
+    transition: transform 200ms var(--trc-ease), opacity 200ms var(--trc-ease);
+}
+.rc-t-toast.is-open { transform: translate(-50%, 0) scale(1); opacity: 1; }
+.rc-t-toast.is-ok { border-color: rgba(52, 211, 153, 0.55); color: #d1fae5; }
+.rc-t-toast.is-err { border-color: rgba(248, 113, 113, 0.6); color: #fee2e2; }
+
+.rc-t-confirm-bg {
+    position: fixed; inset: 0; z-index: 10055;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(2, 6, 23, 0.74); backdrop-filter: blur(8px);
+    opacity: 0; pointer-events: none;
+    transition: opacity 200ms var(--trc-ease);
+}
+.rc-t-confirm-bg.is-open { opacity: 1; pointer-events: auto; }
+.rc-t-confirm-box {
+    width: 100%; max-width: 400px; background: #0f172a;
+    border: 1px solid var(--trc-border-strong); border-radius: 18px; padding: 20px 22px; color: var(--trc-text);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transform: scale(0.95); opacity: 0;
+    transition: transform 200ms var(--trc-ease), opacity 200ms var(--trc-ease);
+}
+.rc-t-confirm-bg.is-open .rc-t-confirm-box { transform: scale(1); opacity: 1; }
+.rc-t-confirm-box h4 { margin: 0 0 8px; font-size: 1.02rem; font-weight: 800; color: #fff; }
+.rc-t-confirm-box p { margin: 0 0 18px; font-size: 0.86rem; color: #cbd5e1; line-height: 1.6; }
+.rc-t-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.rc-t-confirm-actions button {
+    min-height: 40px; padding: 8px 16px; border-radius: 10px; font-weight: 700; font-size: 0.85rem;
+    cursor: pointer; border: 1px solid var(--trc-border-strong);
+    transition: transform 140ms var(--trc-ease);
+}
+.rc-t-confirm-actions button:active { transform: scale(0.97); }
+.rc-t-cancel { background: rgba(255, 255, 255, 0.06); color: #e2e8f0; }
+.rc-t-ok { background: #e11d48; border-color: #f43f5e !important; color: #fff; }
+
+@media (max-width: 640px) {
+    .trc-panel { padding: 14px; border-radius: 14px; }
+    .trc-stu-actions { width: 100%; justify-content: space-between; }
+    .trc-toggle { flex: 1 1 auto; }
+    .trc-submit-btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trc-class-card, .trc-date-chip, .trc-toggle-btn, .late-sms-btn, .trc-submit-btn, .rc-t-toast, .rc-t-confirm-bg, .rc-t-confirm-box {
+        transition: none !important;
     }
 }
