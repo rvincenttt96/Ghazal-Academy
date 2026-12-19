@@ -171,6 +171,8 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     display: flex;
     flex-direction: column;
     min-height: 0;
+    min-width: 0;
+    max-width: 100%;
     background: #0e1422;
     border-inline-end: 1px solid var(--gzm-border);
 }
@@ -1031,16 +1033,48 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
         min-height: 0 !important;
         overflow: visible !important;
     }
-    body.gzm-page-active .main-content {
+    /* CRITICAL: neutralize liquid-glass .lg-enter animation/transform so position:fixed on .gzm-main anchors to true viewport y=0 */
+    body.gzm-page-active .main-content,
+    body.gzm-page-active .main-content.lg-enter {
         min-height: 0 !important;
         padding: 8px 8px 16px !important;
         overflow: visible !important;
+        animation: none !important;
+        transform: none !important;
+        filter: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
     }
     body.gzm-page-active .main-content > .d-flex.mb-4 {
         display: none !important;
     }
+    .gzm-icon-btn {
+        width: 42px;
+        height: 42px;
+    }
+    .gzm-side-head {
+        padding: 12px 10px 8px;
+        gap: 6px;
+        min-width: 0;
+    }
+    .gzm-side-title {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+    .gzm-side-title h2 {
+        font-size: 0.94rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .gzm-side-actions {
+        gap: 5px;
+        flex-shrink: 0;
+    }
     .gzm-conv-list {
         overscroll-behavior-y: auto;
+        min-width: 0;
+        max-width: 100%;
     }
     .gzm-top-tabs {
         margin-bottom: 8px;
@@ -1055,7 +1089,9 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
         min-height: 42px;
     }
     .gzm-shell {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+        max-width: 100%;
         height: auto;
         min-height: calc(100dvh - 108px);
         max-height: none;
