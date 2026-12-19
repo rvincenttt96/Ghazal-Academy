@@ -152,7 +152,29 @@
         return (parts[0] ? parts[0][0] : '؟') + (parts[1] ? parts[1][0] : '');
     }
 
+    const BOT_AVATAR_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><circle cx="18.5" cy="5.5" r="2.5" fill="currentColor" stroke="none"/></svg>';
+
+    function isReadonlyConv(conv) {
+        return !!(conv && (conv.is_readonly || conv.type === 'system_bot'));
+    }
+
+    function syncReadonlyComposer(conv) {
+        const ro = isReadonlyConv(conv);
+        const form = $('gzmComposerForm');
+        const roBar = $('gzmReadonlyBar');
+        if (form) form.style.display = ro ? 'none' : '';
+        if (roBar) roBar.style.display = ro ? 'flex' : 'none';
+        if (ro) {
+            if ($('gzmReplyBar')) $('gzmReplyBar').style.display = 'none';
+            if ($('gzmAttachBar')) $('gzmAttachBar').style.display = 'none';
+            if ($('gzmRecBar')) $('gzmRecBar').style.display = 'none';
+        }
+    }
+
     function avatarHtml(conv) {
+        if (conv.type === 'system_bot') {
+            return '<div class="gzm-avatar is-bot">' + BOT_AVATAR_SVG + '</div>';
+        }
         if (conv.type !== 'private') {
             return '<div class="gzm-avatar is-group"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>';
         }
@@ -245,7 +267,7 @@
         const q = normFa(state.search);
         const list = state.conversations.filter(c => {
             if (state.filter === 'unread' && !(c.unread > 0)) return false;
-            if (state.filter === 'groups' && c.type === 'private') return false;
+            if (state.filter === 'groups' && (c.type === 'private' || c.type === 'system_bot')) return false;
             if (state.filter === 'private' && c.type !== 'private') return false;
             if (q) {
                 const hay = normFa(c.title + ' ' + (c.teacher_name || '') + ' ' + c.subtitle + ' ' + c.last_message);
@@ -264,6 +286,7 @@
             const pinMark = c.is_pinned ? '<span class="gzm-tag-mini">سنجاق</span>' : '';
             const muteMark = c.is_muted ? '<span class="gzm-tag-mini" style="opacity:.65;">بی‌صدا</span>' : '';
             const grpTag = c.type === 'class_group' ? '<span class="gzm-tag-mini">کلاس</span>' : '';
+            const botTag = c.type === 'system_bot' ? '<span class="gzm-tag-mini is-bot">ربات رسمی</span>' : '';
             const dupTag = (c.type === 'private' && c.has_dup_name)
                 ? ('<span class="gzm-tag-mini">' + esc(c.peer_role_label || c.subtitle) + (c.peer_username ? (' · <bdi dir="ltr">@' + esc(c.peer_username) + '</bdi>') : '') + '</span>')
                 : '';
@@ -274,7 +297,7 @@
                     ${avatarHtml(c)}
                     <div class="gzm-conv-body">
                         <div class="gzm-conv-top">
-                            <div class="gzm-conv-name"><bdi dir="auto">${esc(c.title)}</bdi>${grpTag}${dupTag}${pinMark}${muteMark}</div>
+                            <div class="gzm-conv-name"><bdi dir="auto">${esc(c.title)}</bdi>${botTag}${grpTag}${dupTag}${pinMark}${muteMark}</div>
                             <span class="gzm-conv-time"><bdi dir="ltr">${esc(shortTime(c.last_time))}</bdi></span>
                         </div>
                         <div class="gzm-conv-bottom">
@@ -292,22 +315,31 @@
     }
 
     function updateChatHeader() {
-        const meta = state.conversations.find(c => c.id === state.activeId);
+        const meta = state.conversations.find(c => c.id === state.activeId) || state.activeConv;
         if (!meta) return;
         $('gzmChatTitle').textContent = meta.title;
         $('gzmChatSub').innerHTML = subtitleHtml(meta);
         const av = $('gzmChatAvatar');
-        if (meta.type !== 'private') {
+        const metaBtn = $('gzmChatMetaBtn');
+        if (meta.type === 'system_bot') {
+            av.className = 'gzm-avatar is-bot';
+            av.innerHTML = BOT_AVATAR_SVG;
+            $('gzmMembersBtn').style.display = 'none';
+            if (metaBtn) metaBtn.style.cursor = 'default';
+        } else if (meta.type !== 'private') {
             av.className = 'gzm-avatar is-group';
             av.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>';
             $('gzmMembersBtn').style.display = '';
+            if (metaBtn) metaBtn.style.cursor = 'pointer';
         } else {
             av.className = 'gzm-avatar';
             av.innerHTML = meta.avatar ? '<img src="' + esc(meta.avatar) + '" alt="">' : esc(initials(meta.title));
             $('gzmMembersBtn').style.display = 'none';
+            if (metaBtn) metaBtn.style.cursor = 'default';
         }
         $('gzmPinBtn').classList.toggle('is-active', !!meta.is_pinned);
         $('gzmMuteBtn').classList.toggle('is-active', !!meta.is_muted);
+        syncReadonlyComposer(meta);
     }
 
     function fmtAudioTime(sec) {
@@ -514,9 +546,11 @@
     }
 
     function renderMessageItem(m) {
-        const isGroup = state.activeConv && state.activeConv.type !== 'private';
+        const isGroup = state.activeConv && (state.activeConv.type === 'class_group' || state.activeConv.type === 'group');
+        const isReadonly = isReadonlyConv(state.activeConv);
         const rowCls = ['gzm-msg-row'];
         if (m.is_mine) rowCls.push('is-mine');
+        if (m.is_bot) rowCls.push('is-bot');
         if (m.is_deleted) rowCls.push('is-deleted');
         if (m.is_sending) rowCls.push('is-sending');
 
@@ -552,7 +586,7 @@
         inner += '<div class="gzm-msg-foot">' + edited + '<span><bdi dir="ltr">' + esc(m.time_hm) + '</bdi></span>' + ticks + '</div>';
 
         let acts = '';
-        if (!m.is_deleted && !m.is_sending) {
+        if (!isReadonly && !m.is_deleted && !m.is_sending) {
             acts += '<div class="gzm-msg-actions">';
             acts += '<button type="button" class="gzm-act-link" data-act="reply" data-id="' + m.id + '">پاسخ</button>';
             if (m.can_edit && m.message) {
@@ -733,7 +767,7 @@
             renderConversations();
             updateChatHeader();
             renderMessages(true);
-            if (window.innerWidth > 900) inputEl.focus();
+            if (window.innerWidth > 900 && !isReadonlyConv(state.activeConv)) inputEl.focus();
             syncComposerMorph();
         } catch (err) {
             if (reqSeq === state.openSeq) toast(err.message, 'err');
@@ -808,7 +842,7 @@
 
     function openMsgBottomSheet(msg) {
         const box = $('gzmMsgSheetActions');
-        if (!box || !msg || msg.is_deleted || msg.is_sending) return;
+        if (!box || !msg || msg.is_deleted || msg.is_sending || isReadonlyConv(state.activeConv)) return;
         let html = '<button type="button" class="gzm-sheet-btn" data-sheet-act="reply">پاسخ به پیام</button>';
         if (msg.can_edit && msg.message) {
             html += '<button type="button" class="gzm-sheet-btn" data-sheet-act="edit">ویرایش پیام</button>';
@@ -1011,7 +1045,7 @@
     $('gzmMuteBtn').addEventListener('click', () => togglePref('is_muted'));
 
     function openMembersModal() {
-        if (!state.activeConv || state.activeConv.type === 'private') return;
+        if (!state.activeConv || state.activeConv.type === 'private' || state.activeConv.type === 'system_bot') return;
         const members = state.activeConv.members || [];
         $('gzmMembersTitle').textContent = 'اعضای ' + (state.activeConv.title || 'گروه') + ' (' + members.length + ')';
         $('gzmMembersList').innerHTML = members.map(m => `

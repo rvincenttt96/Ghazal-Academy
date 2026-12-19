@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg12">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg13">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -157,6 +157,11 @@ $is_sup = ($msg_role === 'supervisor');
                             <button type="button" class="gzm-btn gzm-btn-ghost gzm-btn-xs" id="gzmRecCancelBtn">لغو</button>
                             <button type="button" class="gzm-btn gzm-btn-primary gzm-btn-xs" id="gzmRecSendBtn">ارسال ویس</button>
                         </div>
+                    </div>
+
+                    <div class="gzm-readonly-bar" id="gzmReadonlyBar" style="display:none;" role="status">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                        <span>کانال اطلاع‌رسانی رسمی آموزشگاه غزال — پیام‌های خودکار سیستم اینجا ارسال می‌شوند و نیازی به پاسخ ندارند.</span>
                     </div>
 
                     <form class="gzm-composer" id="gzmComposerForm">
@@ -485,4 +490,4 @@ $is_sup = ($msg_role === 'supervisor');
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
 <script src="../../assets/js/vendor/lame.min.js?v=1.2.1"></script>
-<script src="../../assets/js/messenger.js?v=msg16"></script>
+<script src="../../assets/js/messenger.js?v=msg17"></script>

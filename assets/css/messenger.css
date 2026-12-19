@@ -402,6 +402,13 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     color: #fda4af;
 }
 
+.gzm-avatar.is-bot {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(81, 181, 178, 0.24));
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #6ee7b7;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
 .gzm-conv-body {
     flex: 1;
     min-width: 0;
@@ -470,6 +477,12 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     background: rgba(81, 181, 178, 0.16);
     color: #99f6e4;
     margin-inline-start: 4px;
+}
+
+.gzm-tag-mini.is-bot {
+    background: rgba(16, 185, 129, 0.2);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: #6ee7b7;
 }
 
 /* Active Chat Area */
@@ -607,6 +620,21 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     background: linear-gradient(135deg, rgba(225, 29, 72, 0.24), rgba(190, 18, 60, 0.18));
     border-color: rgba(251, 113, 133, 0.34);
     border-radius: 16px 16px 4px 16px;
+}
+
+.gzm-msg-row.is-bot .gzm-bubble {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.92));
+    border-color: rgba(52, 211, 153, 0.3);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.gzm-msg-row.is-bot .gzm-sender-line {
+    color: #6ee7b7;
+}
+
+.gzm-msg-row.is-bot .gzm-sender-role {
+    background: rgba(16, 185, 129, 0.2);
+    color: #a7f3d0;
 }
 
 .gzm-msg-row.is-deleted .gzm-bubble {
@@ -748,6 +776,31 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
 .gzm-reply-bar-body span { color: #cbd5e1; }
 .gzm-attach-info { display: flex; align-items: center; gap: 7px; color: #e2e8f0; min-width: 0; }
 .gzm-attach-info svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--gzm-teal); }
+
+.gzm-readonly-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(52, 211, 153, 0.26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    color: #d1fae5;
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.5;
+    text-align: center;
+}
+
+.gzm-readonly-bar svg {
+    width: 17px;
+    height: 17px;
+    color: #6ee7b7;
+    flex-shrink: 0;
+}
 
 .gzm-composer {
     display: flex;

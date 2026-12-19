@@ -248,10 +248,48 @@ function msg_current_user(PDO $pdo) {
 
 function msg_role_label($role) {
     $r = strtolower(trim((string)$role));
+    if ($r === 'bot' || $r === 'system_bot') return 'ربات رسمی';
     if ($r === 'supervisor') return 'سوپروایزر';
     if ($r === 'teacher') return 'استاد';
     if ($r === 'student') return 'زبان‌آموز';
     return $role;
+}
+
+function msg_bot_name() {
+    return 'بات اطلاع‌رسانی غزال';
+}
+
+/**
+ * Returns (or atomically creates) the single dedicated read-only Ghazal Notification Bot
+ * conversation (`type = 'system_bot'`, `dm_key = 'bot:<user_id>'`) for a given user.
+ */
+function msg_get_or_create_bot_conv(PDO $pdo, $target_user_id) {
+    $tid = (int)$target_user_id;
+    if ($tid < 1) return 0;
+    $bot_key = 'bot:' . $tid;
+    $st = $pdo->prepare("SELECT id FROM conversations WHERE dm_key = ? LIMIT 1");
+    $st->execute([$bot_key]);
+    $conv_id = (int)$st->fetchColumn();
+    if ($conv_id < 1) {
+        try {
+            $pdo->prepare("INSERT INTO conversations (type, dm_key, title, created_by, created_at) VALUES ('system_bot', ?, ?, 0, NOW())")
+                ->execute([$bot_key, msg_bot_name()]);
+            $conv_id = (int)$pdo->lastInsertId();
+        } catch (Throwable $e) {
+            $st->execute([$bot_key]);
+            $conv_id = (int)$st->fetchColumn();
+        }
+    }
+    if ($conv_id > 0) {
+        $st_r = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+        $st_r->execute([$tid]);
+        $trole = strtolower(trim((string)($st_r->fetchColumn() ?: 'student')));
+        try {
+            $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role, joined_at) VALUES (?, ?, ?, NOW())")
+                ->execute([$conv_id, $tid, $trole]);
+        } catch (Throwable $e) {}
+    }
+    return $conv_id;
 }
 
 /**
@@ -761,7 +799,10 @@ function msg_list_conversations(PDO $pdo, array $me) {
         $peer_role = '';
         $peer_username = '';
 
-        if ($type === 'private') {
+        if ($type === 'system_bot') {
+            $display_title = msg_bot_name();
+            $subtitle = 'اطلاع‌رسانی خودکار آموزشگاه';
+        } elseif ($type === 'private') {
             foreach ($parts as $p) {
                 if ((int)$p['user_id'] !== $my_id) {
                     $peer_id = (int)$p['user_id'];
@@ -799,9 +840,13 @@ function msg_list_conversations(PDO $pdo, array $me) {
             } else {
                 $preview = trim((string)($last['message'] ?? ''));
             }
-            if ($type !== 'private' && !empty($last['sender_name'])) {
-                $prefix = ((int)$last['sender_id'] === $my_id) ? 'شما' : (string)$last['sender_name'];
-                $preview = $prefix . ': ' . $preview;
+            if ($type !== 'private' && $type !== 'system_bot') {
+                if ((int)$last['sender_id'] === 0) {
+                    $preview = msg_bot_name() . ': ' . $preview;
+                } elseif (!empty($last['sender_name'])) {
+                    $prefix = ((int)$last['sender_id'] === $my_id) ? 'شما' : (string)$last['sender_name'];
+                    $preview = $prefix . ': ' . $preview;
+                }
             }
             if (mb_strlen($preview) > 64) {
                 $preview = mb_substr($preview, 0, 64) . '…';
@@ -815,6 +860,8 @@ function msg_list_conversations(PDO $pdo, array $me) {
         $out[] = [
             'id' => $cid,
             'type' => $type,
+            'is_bot' => ($type === 'system_bot'),
+            'is_readonly' => ($type === 'system_bot'),
             'title' => $display_title,
             'subtitle' => $subtitle,
             'teacher_name' => $teacher_name,
@@ -955,7 +1002,8 @@ function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit
     foreach ($rows as $r) {
         $mid = (int)$r['id'];
         $sid = (int)$r['sender_id'];
-        $is_mine = ($sid === $my_id);
+        $is_bot_msg = ($sid === 0);
+        $is_mine = (!$is_bot_msg && $sid === $my_id);
         $is_deleted = !empty($r['deleted_at']);
         $reply = null;
         if (!empty($r['reply_to_id'])) {
@@ -965,7 +1013,7 @@ function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit
             if (mb_strlen($rtxt) > 90) $rtxt = mb_substr($rtxt, 0, 90) . '…';
             $reply = [
                 'id' => (int)$r['reply_to_id'],
-                'sender_name' => (string)($r['reply_sender_name'] ?? 'کاربر'),
+                'sender_name' => !empty($r['reply_sender_name']) ? (string)$r['reply_sender_name'] : msg_bot_name(),
                 'text' => $rtxt,
             ];
         }
@@ -981,10 +1029,11 @@ function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit
             'id' => $mid,
             'conversation_id' => $conv_id,
             'sender_id' => $sid,
-            'sender_name' => (string)($r['sender_name'] ?? 'کاربر'),
-            'sender_role' => (string)($r['sender_role'] ?? ''),
-            'sender_role_label' => msg_role_label($r['sender_role'] ?? ''),
-            'sender_avatar' => (string)($r['sender_avatar'] ?? ''),
+            'is_bot' => $is_bot_msg,
+            'sender_name' => $is_bot_msg ? msg_bot_name() : (string)($r['sender_name'] ?? 'کاربر'),
+            'sender_role' => $is_bot_msg ? 'bot' : (string)($r['sender_role'] ?? ''),
+            'sender_role_label' => $is_bot_msg ? 'ربات رسمی' : msg_role_label($r['sender_role'] ?? ''),
+            'sender_avatar' => $is_bot_msg ? '' : (string)($r['sender_avatar'] ?? ''),
             'is_mine' => $is_mine,
             'message' => $is_deleted ? '' : (string)($r['message'] ?? ''),
             'attachment_path' => $is_deleted ? '' : (string)($r['attachment_path'] ?? ''),
@@ -1361,101 +1410,75 @@ function msg_process_due_scheduled(PDO $pdo) {
 }
 
 /**
- * Send an automatic system notice into a private DM or a class group (never throws, never replaces SMS).
- * Options:
- *   sender_id (int), sender_role (string), sender_name (string)
- *   target_user_id (int, for private DM) OR class_id (int, for class group)
- *   body (string), push_title (string, optional)
+ * Send an automatic system notice as "بات اطلاع‌رسانی غزال" (sender_id = 0, never impersonating a staff member).
+ * - target_user_id: delivers into the recipient's personal read-only Ghazal Notification Bot channel (`system_bot`).
+ * - class_id: delivers into the class group as "بات اطلاع‌رسانی غزال" (excluding actor from push if exclude_user_id/sender_id is set).
  */
 function msg_send_system_notice(PDO $pdo, array $opts) {
     try {
         msg_ensure_schema($pdo);
-        $sender_id = (int)($opts['sender_id'] ?? 0);
-        $sender_role = strtolower(trim((string)($opts['sender_role'] ?? 'supervisor')));
-        $sender_name = trim((string)($opts['sender_name'] ?? 'پنل آموزشی غزال'));
+        $actor_id = (int)($opts['exclude_user_id'] ?? $opts['sender_id'] ?? 0);
+        $actor_role = strtolower(trim((string)($opts['sender_role'] ?? 'supervisor')));
         $body = trim((string)($opts['body'] ?? ''));
-        if ($sender_id < 1 || $body === '') return false;
+        if ($body === '') return false;
 
-        $me = ['id' => $sender_id, 'role' => $sender_role, 'name' => $sender_name];
         $conv_id = 0;
+        $is_group_notice = false;
 
         if (!empty($opts['class_id'])) {
             $cid = (int)$opts['class_id'];
-            msg_sync_class_groups($pdo, $me);
+            $is_group_notice = true;
+            if ($actor_id > 0) {
+                msg_sync_class_groups($pdo, ['id' => $actor_id, 'role' => $actor_role]);
+            }
             $st = $pdo->prepare("SELECT id FROM conversations WHERE type = 'class_group' AND class_id = ? LIMIT 1");
             $st->execute([$cid]);
             $conv_id = (int)$st->fetchColumn();
         } elseif (!empty($opts['target_user_id'])) {
             $tid = (int)$opts['target_user_id'];
-            if ($tid > 0 && $tid !== $sender_id) {
-                $dm_key = msg_make_dm_key($sender_id, $tid);
-                if ($dm_key) {
-                    $st_k = $pdo->prepare("SELECT id FROM conversations WHERE dm_key = ? LIMIT 1");
-                    $st_k->execute([$dm_key]);
-                    $conv_id = (int)$st_k->fetchColumn();
-                }
-                if ($conv_id < 1) {
-                    $st = $pdo->prepare("
-                        SELECT c.id
-                        FROM conversations c
-                        JOIN conversation_participants p1 ON p1.conversation_id = c.id AND p1.user_id = ?
-                        JOIN conversation_participants p2 ON p2.conversation_id = c.id AND p2.user_id = ?
-                        WHERE c.type = 'private'
-                        ORDER BY c.id ASC
-                        LIMIT 1
-                    ");
-                    $st->execute([$sender_id, $tid]);
-                    $conv_id = (int)$st->fetchColumn();
-                }
-                if ($conv_id < 1) {
-                    $st_tr = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
-                    $st_tr->execute([$tid]);
-                    $trole = strtolower(trim((string)($st_tr->fetchColumn() ?: 'student')));
-                    try {
-                        $pdo->prepare("INSERT INTO conversations (type, dm_key, title, created_by, created_at) VALUES ('private', ?, NULL, ?, NOW())")
-                            ->execute([$dm_key, $sender_id]);
-                        $conv_id = (int)$pdo->lastInsertId();
-                    } catch (Throwable $ce) {
-                        if ($dm_key) {
-                            $st_k = $pdo->prepare("SELECT id FROM conversations WHERE dm_key = ? LIMIT 1");
-                            $st_k->execute([$dm_key]);
-                            $conv_id = (int)$st_k->fetchColumn();
-                        }
-                    }
-                    if ($conv_id > 0) {
-                        $ins_p = $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role, joined_at) VALUES (?, ?, ?, NOW())");
-                        $ins_p->execute([$conv_id, $sender_id, $sender_role]);
-                        $ins_p->execute([$conv_id, $tid, $trole]);
-                    }
-                }
+            if ($tid > 0) {
+                $conv_id = msg_get_or_create_bot_conv($pdo, $tid);
             }
         }
 
         if ($conv_id < 1) return false;
 
-        $pdo->prepare("INSERT INTO messages (conversation_id, sender_id, message, created_at) VALUES (?, ?, ?, NOW())")
-            ->execute([$conv_id, $sender_id, $body]);
+        // Always record system notices with sender_id = 0 ("بات اطلاع‌رسانی غزال")
+        $pdo->prepare("INSERT INTO messages (conversation_id, sender_id, message, created_at) VALUES (?, 0, ?, NOW())")
+            ->execute([$conv_id, $body]);
         $msg_id = (int)$pdo->lastInsertId();
 
         $pdo->prepare("UPDATE conversations SET updated_at = NOW() WHERE id = ?")->execute([$conv_id]);
-        $pdo->prepare("
-            UPDATE conversation_participants
-            SET last_read_message_id = GREATEST(COALESCE(last_read_message_id, 0), ?)
-            WHERE conversation_id = ? AND user_id = ?
-        ")->execute([$msg_id, $conv_id, $sender_id]);
+
+        // For class-group notices, mark the triggering teacher/supervisor as having already seen it
+        if ($is_group_notice && $actor_id > 0) {
+            $pdo->prepare("
+                UPDATE conversation_participants
+                SET last_read_message_id = GREATEST(COALESCE(last_read_message_id, 0), ?)
+                WHERE conversation_id = ? AND user_id = ?
+            ")->execute([$msg_id, $conv_id, $actor_id]);
+        }
 
         if (!function_exists('push_notify_users')) {
             @require_once __DIR__ . '/web-push.php';
         }
         if (function_exists('push_notify_users')) {
-            $st_rec = $pdo->prepare("
-                SELECT user_id FROM conversation_participants
-                WHERE conversation_id = ? AND user_id != ? AND IFNULL(is_muted, 0) = 0
-            ");
-            $st_rec->execute([$conv_id, $sender_id]);
+            if ($is_group_notice && $actor_id > 0) {
+                $st_rec = $pdo->prepare("
+                    SELECT user_id FROM conversation_participants
+                    WHERE conversation_id = ? AND user_id != ? AND IFNULL(is_muted, 0) = 0
+                ");
+                $st_rec->execute([$conv_id, $actor_id]);
+            } else {
+                $st_rec = $pdo->prepare("
+                    SELECT user_id FROM conversation_participants
+                    WHERE conversation_id = ? AND IFNULL(is_muted, 0) = 0
+                ");
+                $st_rec->execute([$conv_id]);
+            }
             $rec_ids = $st_rec->fetchAll(PDO::FETCH_COLUMN);
             if ($rec_ids) {
-                $ptitle = trim((string)($opts['push_title'] ?? ('پیام جدید از ' . $sender_name)));
+                $ptitle = trim((string)($opts['push_title'] ?? msg_bot_name()));
                 @push_notify_users($pdo, $rec_ids, [
                     'title' => mb_substr($ptitle, 0, 90),
                     'body' => mb_substr($body, 0, 140),

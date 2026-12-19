@@ -73,7 +73,7 @@ try {
         if ($unread > 0) {
             try {
                 $st_l = $pdo->prepare("
-                    SELECT m.id, m.conversation_id, m.message, m.attachment_type, u.full_name AS sender_name
+                    SELECT m.id, m.conversation_id, m.sender_id, m.message, m.attachment_type, u.full_name AS sender_name
                     FROM messages m
                     JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
                     LEFT JOIN users u ON u.id = m.sender_id
@@ -96,7 +96,7 @@ try {
                     $latest = [
                         'id' => (int)$lr['id'],
                         'conv_id' => (int)$lr['conversation_id'],
-                        'sender_name' => (string)($lr['sender_name'] ?: 'کاربر'),
+                        'sender_name' => ((int)$lr['sender_id'] === 0) ? msg_bot_name() : (string)($lr['sender_name'] ?: 'کاربر'),
                         'preview' => mb_substr($prev, 0, 80),
                     ];
                 }
@@ -246,7 +246,9 @@ try {
             'conversation' => [
                 'id' => (int)$conv['id'],
                 'type' => (string)$conv['type'],
-                'title' => (string)($conv['title'] ?? ''),
+                'is_bot' => ((string)$conv['type'] === 'system_bot'),
+                'is_readonly' => ((string)$conv['type'] === 'system_bot'),
+                'title' => ((string)$conv['type'] === 'system_bot') ? msg_bot_name() : (string)($conv['title'] ?? ''),
                 'class_id' => (int)($conv['class_id'] ?? 0),
                 'members' => $members,
             ],
@@ -319,6 +321,9 @@ try {
         $conv = msg_can_access_conversation($pdo, $me, $conv_id);
         if (!$conv) {
             msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی به این گفت‌وگو مجاز نیست.'], 403);
+        }
+        if ((string)$conv['type'] === 'system_bot') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'این کانال فقط برای اطلاع‌رسانی خودکار آموزشگاه است و امکان ارسال پیام در آن وجود ندارد.'], 403);
         }
 
         $text = trim((string)($_POST['message'] ?? ''));
@@ -496,7 +501,7 @@ try {
             msg_json(['status' => 'success', 'success' => true, 'results' => []]);
         }
         $st = $pdo->prepare("
-            SELECT m.id, m.conversation_id, m.message, m.created_at, u.full_name AS sender_name, c.type, c.title
+            SELECT m.id, m.conversation_id, m.sender_id, m.message, m.created_at, u.full_name AS sender_name, c.type, c.title
             FROM messages m
             JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
             JOIN conversations c ON c.id = m.conversation_id
@@ -512,7 +517,7 @@ try {
                 $hits[] = [
                     'id' => (int)$r['id'],
                     'conversation_id' => (int)$r['conversation_id'],
-                    'sender_name' => (string)($r['sender_name'] ?? 'کاربر'),
+                    'sender_name' => ((int)$r['sender_id'] === 0) ? msg_bot_name() : (string)($r['sender_name'] ?? 'کاربر'),
                     'message' => mb_substr((string)$r['message'], 0, 120),
                     'created_at' => (string)$r['created_at'],
                 ];
@@ -975,6 +980,9 @@ try {
             if (!$conv) {
                 msg_json(['status' => 'error', 'success' => false, 'message' => 'گفت‌وگو یافت نشد.'], 404);
             }
+            if ((string)$conv['type'] === 'system_bot') {
+                msg_json(['status' => 'error', 'success' => false, 'message' => 'امکان زمان‌بندی پیام در کانال ربات اطلاع‌رسانی وجود ندارد.'], 403);
+            }
             $tlabel = trim((string)($_POST['target_label'] ?? '')) ?: ($conv['title'] ?: ('گفت‌وگو #' . $conv_id));
             $pdo->prepare("
                 INSERT INTO messenger_scheduled_messages (sender_id, mode, conversation_id, target_label, title, body, require_ack, send_at, status)
@@ -1030,7 +1038,13 @@ try {
         $st->execute([$tid, $tid]);
         $rows = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $label = $r['type'] === 'private' ? ((string)($r['peer_name'] ?? 'کاربر') . ' (' . msg_role_label($r['peer_role'] ?? '') . ')') : ('گروه: ' . (string)($r['title'] ?? ''));
+            if ($r['type'] === 'system_bot') {
+                $label = 'ربات رسمی: ' . msg_bot_name();
+            } elseif ($r['type'] === 'private') {
+                $label = (string)($r['peer_name'] ?? 'کاربر') . ' (' . msg_role_label($r['peer_role'] ?? '') . ')';
+            } else {
+                $label = 'گروه: ' . (string)($r['title'] ?? '');
+            }
             $rows[] = [
                 'conversation_id' => (int)$r['conversation_id'],
                 'label' => $label,

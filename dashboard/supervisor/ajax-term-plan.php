@@ -53,13 +53,13 @@ try {
             try {
                 require_once __DIR__ . '/../../includes/messages/messenger.php';
                 $excerpt = mb_substr(trim((string)$remark), 0, 180);
+                $sname = trim((string)($_SESSION['full_name'] ?? 'سوپروایزر'));
                 msg_send_system_notice($pdo, [
-                    'sender_id' => $supervisor_id,
+                    'exclude_user_id' => $supervisor_id,
                     'sender_role' => 'supervisor',
-                    'sender_name' => (string)($_SESSION['full_name'] ?? 'سوپروایزر'),
                     'target_user_id' => (int)$class['teacher_id'],
                     'push_title' => 'ریمارک جدید ترم‌پلن — کلاس ' . (string)($class['title'] ?? ''),
-                    'body' => "ریمارک سوپروایزر برای کلاس " . (string)($class['title'] ?? '') . " (جلسه " . $session_no . "):\n" . $excerpt,
+                    'body' => "ریمارک جدید توسط سوپروایزر (" . $sname . ") برای کلاس " . (string)($class['title'] ?? '') . " (جلسه " . $session_no . "):\n" . $excerpt,
                 ]);
             } catch (Throwable $e) {}
         }

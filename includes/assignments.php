@@ -1151,12 +1151,11 @@ function assignments_save(PDO $pdo, $teacher_id, $class_id, array $input, $file 
         $tname = (string)($st_tn->fetchColumn() ?: 'استاد');
         $due_txt = $due ? ("\nمهلت تحویل: " . $due) : '';
         msg_send_system_notice($pdo, [
-            'sender_id' => (int)$teacher_id,
+            'exclude_user_id' => (int)$teacher_id,
             'sender_role' => 'teacher',
-            'sender_name' => $tname,
             'class_id' => (int)$class_id,
             'push_title' => 'تکلیف جدید: ' . mb_substr((string)$title, 0, 70),
-            'body' => "تکلیف جدید ثبت شد (جلسه " . (int)$session . "):\n" . (string)$title . $due_txt,
+            'body' => "تکلیف جدید توسط استاد (" . $tname . ") ثبت شد (جلسه " . (int)$session . "):\n" . (string)$title . $due_txt,
         ]);
     } catch (Throwable $e) {}
     return assignments_find_teacher($pdo, $new_id, $teacher_id);
