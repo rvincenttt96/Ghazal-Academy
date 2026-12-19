@@ -23,6 +23,11 @@
     -webkit-tap-highlight-color: transparent;
 }
 
+/* Hide floating AI Assistant dock on the Messenger page so it never overlaps the Send button */
+body.gzm-page-active #sai-root.sai-root:not(.is-page) {
+    display: none !important;
+}
+
 .gzm-tab-btn,
 .gzm-icon-btn,
 .gzm-pill,
