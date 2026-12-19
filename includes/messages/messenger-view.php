@@ -12,7 +12,7 @@ $is_sup = ($msg_role === 'supervisor');
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
      data-user-id="<?= $msg_user_id ?>"
-     data-api="../../includes/messages/message-api.php">
+     data-api="ajax-messages.php">
 
     <?php if ($is_sup): ?>
     <div class="gzm-top-tabs" role="tablist">
