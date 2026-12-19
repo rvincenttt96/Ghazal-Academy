@@ -89,885 +89,7 @@ function getDayBadgeClass($type) {
 require_once 'layout.php';
 ?>
 <link rel="stylesheet" href="../../assets/css/jalalidatepicker.min.css">
-
-<style>
-    /* Bright, high-contrast, crisp card & border design for EAS */
-    .eas-shell {
-        position: relative;
-        z-index: 2;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-    }
-
-    #easShell .dashboard-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 16px;
-        background: rgba(255, 255, 255, 0.97) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border: 1.5px solid #cbd5e1 !important;
-        border-radius: 18px !important;
-        padding: 18px 24px !important;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.10) !important;
-        color: #0f172a !important;
-    }
-    #easShell .header-title h1 {
-        font-size: 1.65rem;
-        font-weight: 900;
-        margin: 0 0 4px 0;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        color: #0f172a !important;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-    }
-    #easShell .header-title h1 span {
-        background: #ffe4e6 !important;
-        color: #be123c !important;
-        border: 1px solid #fecdd3 !important;
-        padding: 2px 10px;
-        border-radius: 10px;
-        font-size: 1.15rem;
-        letter-spacing: 0.5px;
-    }
-    #easShell .header-title p {
-        color: #475569 !important;
-        font-size: 0.88rem;
-        font-weight: 600;
-        margin: 0;
-    }
-    .header-right {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        flex-wrap: wrap;
-    }
-    .eas-count-pill {
-        background: #f1f5f9;
-        color: #1e293b;
-        border: 1px solid #cbd5e1;
-        padding: 8px 14px;
-        border-radius: 12px;
-        font-size: 0.85rem;
-        font-weight: 800;
-        white-space: nowrap;
-    }
-    #easShell .live-clock-container {
-        text-align: left;
-        background: #f8fafc !important;
-        padding: 9px 18px;
-        border-radius: 12px;
-        border: 1.5px solid #cbd5e1 !important;
-        min-width: 175px;
-    }
-    #easShell .live-time {
-        font-size: 1.35rem;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-        font-weight: 900;
-        color: #0f172a !important;
-        letter-spacing: 2px;
-        line-height: 1.2;
-    }
-    .live-time span { color: #e11d48; animation: blink 1s infinite; }
-    #easShell .live-date { font-size: 0.78rem; color: #475569 !important; font-weight: 600; margin-top: 2px; }
-    @keyframes blink { 50% { opacity: 0; } }
-
-    #easShell .controls-section {
-        background: rgba(255, 255, 255, 0.97) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border: 1.5px solid #cbd5e1 !important;
-        padding: 16px 20px !important;
-        border-radius: 16px !important;
-        display: flex;
-        gap: 14px;
-        align-items: center;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08) !important;
-        color: #0f172a !important;
-    }
-    .filters-left {
-        display: flex;
-        gap: 14px;
-        align-items: center;
-        flex-wrap: wrap;
-        flex: 1;
-        min-width: 0;
-    }
-    .filter-group {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-    #easShell .filter-group label {
-        color: #1e293b !important;
-        font-size: 0.85rem;
-        font-weight: 800;
-        white-space: nowrap;
-        margin: 0;
-    }
-    #easShell .custom-select,
-    #easShell .eas-search-input {
-        background: #ffffff !important;
-        background-color: #ffffff !important;
-        color: #0f172a !important;
-        border: 1.5px solid #cbd5e1 !important;
-        padding: 8px 13px;
-        border-radius: 10px !important;
-        outline: none;
-        font-size: 0.85rem;
-        font-weight: 600;
-        transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    .custom-select { cursor: pointer; }
-    #easShell .custom-select option {
-        background: #ffffff !important;
-        color: #0f172a !important;
-    }
-    .eas-search-input {
-        min-width: 220px;
-        flex: 1;
-        max-width: 300px;
-    }
-    #easShell .eas-search-input::placeholder { color: #94a3b8 !important; }
-    #easShell .custom-select:focus,
-    #easShell .eas-search-input:focus {
-        border-color: #e11d48 !important;
-        box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.14) !important;
-    }
-
-    .export-excel-btn {
-        background: #15803d;
-        color: #ffffff;
-        border: 1.5px solid #166534;
-        padding: 9px 16px;
-        border-radius: 10px;
-        font-weight: 800;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        transition: 0.2s;
-        font-size: 0.85rem;
-        white-space: nowrap;
-    }
-    .export-excel-btn:hover {
-        background: #166534;
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(21, 128, 61, 0.28);
-    }
-
-    #easShell .time-chips-container {
-        background: rgba(255, 255, 255, 0.97) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border: 1.5px solid #cbd5e1 !important;
-        border-radius: 14px !important;
-        padding: 12px 18px !important;
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-        align-items: center;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06) !important;
-        color: #0f172a !important;
-    }
-    #easShell .time-chips-container label {
-        color: #1e293b !important;
-        font-size: 0.85rem;
-        font-weight: 800;
-        margin: 0 0 0 6px;
-        white-space: nowrap;
-    }
-    #easShell .time-chip {
-        background: #f8fafc !important;
-        border: 1.5px solid #cbd5e1 !important;
-        padding: 6px 14px;
-        border-radius: 999px;
-        color: #334155 !important;
-        font-size: 0.84rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: 0.2s;
-        user-select: none;
-        white-space: nowrap;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-    }
-    #easShell .time-chip:hover {
-        background: #fff1f2 !important;
-        color: #be123c !important;
-        border-color: #fda4af !important;
-    }
-    #easShell .time-chip.active {
-        background: #e11d48 !important;
-        color: #ffffff !important;
-        border-color: #be123c !important;
-        font-weight: 800;
-        box-shadow: 0 3px 10px rgba(225, 29, 72, 0.25) !important;
-    }
-
-    .cards-container {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-        gap: 20px;
-        min-width: 0;
-    }
-    #cardsContainer .eas-card {
-        background: #ffffff !important;
-        background-color: #ffffff !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border-radius: 20px !important;
-        padding: 20px;
-        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12) !important;
-        border: 1.5px solid #cbd5e1 !important;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-        min-width: 0;
-        max-width: 100%;
-        box-sizing: border-box;
-        color: #0f172a !important;
-    }
-    #cardsContainer .eas-card:hover {
-        border-color: #94a3b8 !important;
-        box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16) !important;
-        transform: translateY(-2px);
-    }
-
-    .card-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 12px;
-        border-bottom: 1.5px solid #e2e8f0;
-        padding-bottom: 14px;
-    }
-    .class-info { min-width: 0; flex: 1; }
-    #cardsContainer .eas-card .class-info h2 {
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-        font-size: 1.2rem;
-        font-weight: 900;
-        margin: 0 0 6px 0;
-        color: #0f172a !important;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-        line-height: 1.4;
-    }
-    .class-info h2 .class-live-dot.is-on { display: inline-block; flex: 0 0 8px; }
-    .class-info .teacher {
-        color: #be123c;
-        background: #fff1f2;
-        border: 1px solid #fecdd3;
-        padding: 4px 10px;
-        border-radius: 8px;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-        font-size: 0.85rem;
-        font-weight: 800;
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-    }
-    .class-info .teacher.eas-teacher { cursor: pointer; user-select: none; }
-    .class-info .teacher.eas-teacher:hover {
-        background: #ffe4e6;
-        border-color: #fda4af;
-    }
-    .eas-join-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        margin-top: 10px;
-        background: #dcfce7;
-        color: #15803d;
-        border: 1.5px solid #22c55e;
-        border-radius: 10px;
-        padding: 7px 14px;
-        font-size: 0.82rem;
-        font-weight: 800;
-        text-decoration: none;
-        width: fit-content;
-        transition: 0.2s;
-    }
-    .eas-join-btn:hover { background: #16a34a; color: #ffffff; border-color: #15803d; }
-
-    .meta-info {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 7px;
-        flex-shrink: 0;
-    }
-    .badges-wrapper {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
-
-    .type-badge, .day-badge, .time-badge {
-        white-space: nowrap !important;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        height: 28px;
-        line-height: 1;
-        box-sizing: border-box;
-    }
-    .type-badge { font-size: 0.76rem; padding: 0 10px; border-radius: 8px; font-weight: 800; }
-    .type-online { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
-    .type-inperson { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
-    .type-private { background: #f3e8ff; color: #7e22ce; border: 1px solid #d8b4fe; }
-
-    .time-badge {
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-        font-size: 0.84rem;
-        font-weight: 800;
-        background: #ffe4e6;
-        color: #9f1239;
-        border: 1px solid #fda4af;
-        padding: 0 11px;
-        border-radius: 8px;
-    }
-    .day-badge { padding: 0 10px; border-radius: 8px; font-size: 0.76rem; font-weight: 800; }
-    .day-even { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
-    .day-odd { background: #f3e8ff; color: #7e22ce; border: 1px solid #d8b4fe; }
-    .day-private { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
-
-    .eas-section-box {
-        background: #f8fafc;
-        border: 1.5px solid #e2e8f0;
-        border-radius: 14px;
-        padding: 13px 14px;
-    }
-
-    #cardsContainer .eas-card .section-title {
-        font-size: 0.82rem;
-        color: #1e293b !important;
-        margin-bottom: 10px;
-        font-weight: 800;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding-bottom: 6px;
-        border-bottom: 1px dashed #cbd5e1;
-    }
-
-    .student-badges { display: flex; flex-wrap: wrap; gap: 7px; }
-    .student-badge {
-        background: #ffffff;
-        color: #0f172a;
-        padding: 5px 11px;
-        border-radius: 999px;
-        font-size: 0.8rem;
-        font-weight: 700;
-        border: 1.5px solid #cbd5e1;
-        transition: 0.15s;
-    }
-    .student-badge.eas-student {
-        cursor: pointer;
-        user-select: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .student-badge.eas-student:hover {
-        border-color: #e11d48;
-        background: #fff1f2;
-        color: #9f1239;
-    }
-    .student-badge-empty {
-        background: #f1f5f9;
-        color: #64748b;
-        border: 1px dashed #cbd5e1;
-    }
-    .student-file {
-        color: #475569;
-        background: #f1f5f9;
-        padding: 1px 7px;
-        border-radius: 999px;
-        font-size: 0.74rem;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-        direction: ltr;
-        unicode-bidi: isolate;
-        font-weight: 800;
-    }
-
-    #cardsContainer .eas-card .sessions-container {
-        background: #f8fafc !important;
-        background-color: #f8fafc !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        padding: 14px;
-        border-radius: 14px;
-        border: 1.5px solid #e2e8f0 !important;
-        position: relative;
-        min-width: 0;
-    }
-    .sessions-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 12px;
-        padding-bottom: 8px;
-        border-bottom: 1px dashed #cbd5e1;
-    }
-    .sessions-head .section-title {
-        margin: 0;
-        padding: 0;
-        border: none;
-        flex: 1;
-        min-width: 0;
-    }
-    .zoom-btn {
-        background: #ffffff;
-        border: 1.5px solid #cbd5e1;
-        color: #1e293b;
-        padding: 5px 11px;
-        border-radius: 8px;
-        font-size: 0.76rem;
-        font-weight: 800;
-        cursor: pointer;
-        transition: 0.2s;
-        flex-shrink: 0;
-    }
-    .zoom-btn:hover {
-        background: #e11d48;
-        color: #ffffff;
-        border-color: #be123c;
-    }
-
-    .sessions-grid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; transition: 0.3s; }
-    .session-item { display: flex; flex-direction: column; align-items: center; gap: 5px; }
-    #cardsContainer .eas-card .session-box,
-    #zoomModal .session-box {
-        width: 34px;
-        height: 34px;
-        background: #ffffff !important;
-        border: 1.5px solid #cbd5e1 !important;
-        border-radius: 9px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 0.86rem;
-        font-weight: 800;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-        color: #0f172a !important;
-        cursor: pointer;
-        user-select: none;
-        transition: 0.15s;
-    }
-    #cardsContainer .eas-card .session-box:hover,
-    #zoomModal .session-box:hover { transform: scale(1.07); border-color: #64748b !important; background: #f1f5f9 !important; }
-    #cardsContainer .eas-card .session-box.status-tick,
-    #zoomModal .session-box.status-tick { background: #dcfce7 !important; color: #15803d !important; border-color: #22c55e !important; }
-    #cardsContainer .eas-card .session-box.status-cross,
-    #zoomModal .session-box.status-cross { background: #fee2e2 !important; color: #b91c1c !important; border-color: #ef4444 !important; }
-    .makeup-box { background: #fef3c7 !important; color: #b45309 !important; border-color: #f59e0b !important; }
-
-    #cardsContainer .eas-card .date-input,
-    #zoomModal .date-input {
-        width: 64px;
-        background: #ffffff !important;
-        border: 1px solid #cbd5e1 !important;
-        border-radius: 6px !important;
-        padding: 2px 3px !important;
-        color: #0f172a !important;
-        font-size: 0.68rem !important;
-        font-weight: 700;
-        text-align: center;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
-        outline: none;
-        transition: 0.2s;
-        cursor: pointer;
-    }
-    body.lg-app .date-input::placeholder { color: #94a3b8 !important; }
-    body.lg-app .date-input:focus { border-color: #e11d48 !important; box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.14) !important; }
-
-    .zoomed-mode { gap: 18px !important; justify-content: center; padding: 18px; }
-    .zoomed-mode .session-box { width: 58px; height: 58px; font-size: 1.45rem; border-radius: 14px; }
-    .zoomed-mode .date-input { width: 82px; font-size: 0.88rem; padding: 4px; }
-
-    .actions-wrapper {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        background: #f8fafc;
-        border: 1.5px solid #e2e8f0;
-        border-radius: 14px;
-        padding: 12px;
-    }
-    .action-row { display: flex; gap: 10px; }
-    #cardsContainer .eas-card .action-box {
-        flex: 1;
-        background: #ffffff !important;
-        padding: 10px 12px;
-        border-radius: 10px;
-        border: 1.5px solid #cbd5e1 !important;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-    }
-    .action-box span {
-        font-size: 0.82rem;
-        font-weight: 800;
-        color: #1e293b;
-    }
-
-    .custom-checkbox {
-        appearance: none;
-        width: 22px;
-        height: 22px;
-        background: #f1f5f9;
-        border-radius: 6px;
-        border: 2px solid #94a3b8;
-        cursor: pointer;
-        position: relative;
-        margin: 0;
-        transition: 0.2s;
-        flex-shrink: 0;
-    }
-    .custom-checkbox:hover { border-color: #475569; }
-    .custom-checkbox:checked { background: #16a34a; border-color: #15803d; }
-    .custom-checkbox:checked::after {
-        content: '✔';
-        position: absolute;
-        color: #ffffff;
-        font-size: 13px;
-        font-weight: 900;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-    }
-
-    #cardsContainer .eas-card .interview-box,
-    #cardsContainer .eas-card .interview-box *,
-    .interview-supervisor-select,
-    .interview-supervisor-select option,
-    .interview-date-input,
-    .interview-time-input,
-    .interview-submit-btn,
-    .interview-field-label,
-    .interview-toggle-label,
-    .interview-done-label,
-    .interview-saved-badge,
-    #easShell .custom-select,
-    #easShell .custom-select option,
-    #easShell .eas-input,
-    #easShell .eas-search-input {
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
-    }
-
-    #cardsContainer .eas-card .interview-box {
-        background: #f8fafc !important;
-        background-color: #f8fafc !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        padding: 12px 14px;
-        border-radius: 14px;
-        border: 1.5px solid #e2e8f0 !important;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        transition: border-color 0.2s, background-color 0.2s;
-        position: relative;
-    }
-    #cardsContainer .eas-card .interview-box.is-active {
-        border-color: #cbd5e1 !important;
-        background: #f1f5f9 !important;
-    }
-    .interview-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-    }
-    #cardsContainer .eas-card .interview-box.is-active .interview-head {
-        padding-bottom: 10px;
-        border-bottom: 1px dashed #cbd5e1;
-    }
-    .interview-head .section-title { margin: 0; padding: 0; border: none; }
-    .interview-toggle-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        cursor: pointer;
-        margin: 0;
-        font-weight: 800;
-        color: #0f172a !important;
-        font-size: 0.88rem;
-        user-select: none;
-    }
-    #cardsContainer .eas-card .interview-done-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        color: #0f172a !important;
-        font-size: 0.78rem;
-        font-weight: 800;
-        margin: 0;
-        cursor: pointer;
-        background: #ffffff;
-        padding: 4px 10px;
-        border-radius: 8px;
-        border: 1px solid #cbd5e1;
-    }
-    .interview-collapsed-pill {
-        font-size: 0.73rem;
-        font-weight: 700;
-        color: #64748b !important;
-        background: #e2e8f0;
-        padding: 3px 9px;
-        border-radius: 999px;
-    }
-    .interview-body {
-        display: none;
-        flex-direction: column;
-        gap: 10px;
-    }
-    #cardsContainer .eas-card .interview-box.is-active .interview-body {
-        display: flex;
-    }
-    .interview-field-label {
-        display: block;
-        font-size: 0.76rem;
-        font-weight: 800;
-        color: #334155 !important;
-        margin-bottom: 5px;
-    }
-    .eas-custom-dropdown {
-        position: relative;
-        width: 100%;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
-    }
-    .eas-dropdown-toggle {
-        width: 100%;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        border: 1.5px solid #cbd5e1 !important;
-        border-radius: 10px !important;
-        padding: 9px 13px !important;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
-        font-size: 0.88rem !important;
-        font-weight: 700 !important;
-        cursor: pointer;
-        text-align: right;
-        direction: rtl;
-        transition: border-color 0.2s, box-shadow 0.2s;
-        box-sizing: border-box;
-    }
-    .eas-dropdown-toggle:hover {
-        border-color: #94a3b8 !important;
-    }
-    .eas-dropdown-toggle:focus,
-    .eas-custom-dropdown.is-open .eas-dropdown-toggle {
-        border-color: #e11d48 !important;
-        box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.14) !important;
-        outline: none;
-    }
-    .eas-dropdown-chevron {
-        width: 16px;
-        height: 16px;
-        flex-shrink: 0;
-        color: #64748b;
-        transition: transform 0.2s;
-    }
-    .eas-custom-dropdown.is-open .eas-dropdown-chevron {
-        transform: rotate(180deg);
-    }
-    .eas-dropdown-menu {
-        display: none;
-        position: absolute;
-        top: calc(100% + 4px);
-        right: 0;
-        left: 0;
-        background: #ffffff !important;
-        border: 1.5px solid #cbd5e1 !important;
-        border-radius: 12px !important;
-        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16) !important;
-        z-index: 1050;
-        max-height: 240px;
-        overflow-y: auto;
-        padding: 6px;
-        direction: rtl;
-    }
-    .eas-custom-dropdown.is-open .eas-dropdown-menu {
-        display: block;
-    }
-    .eas-dropdown-item {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 9px 12px;
-        border-radius: 8px;
-        color: #0f172a !important;
-        font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
-        font-size: 0.88rem !important;
-        font-weight: 600 !important;
-        cursor: pointer;
-        user-select: none;
-        transition: background-color 0.15s, color 0.15s;
-    }
-    .eas-dropdown-item:hover {
-        background-color: #f1f5f9 !important;
-        color: #e11d48 !important;
-    }
-    .eas-dropdown-item.is-selected {
-        background-color: #ffe4e6 !important;
-        color: #be123c !important;
-        font-weight: 800 !important;
-    }
-    .eas-sup-en {
-        direction: ltr !important;
-        unicode-bidi: isolate !important;
-        display: inline-block;
-        color: #475569;
-        font-size: 0.82rem;
-        margin-right: 4px;
-    }
-    .eas-item-check {
-        color: #be123c;
-        font-weight: 900;
-        font-size: 0.95rem;
-    }
-    .interview-supervisor-select {
-        display: none;
-    }
-    .interview-datetime-row {
-        display: flex;
-        gap: 8px;
-    }
-    .interview-submit-row {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        margin-top: 2px;
-    }
-    .interview-submit-btn {
-        width: 100%;
-        background: #e11d48 !important;
-        color: #ffffff !important;
-        border: 1.5px solid #be123c !important;
-        border-radius: 10px;
-        padding: 9px 14px;
-        font-size: 0.84rem;
-        font-weight: 800;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        transition: background 0.2s, transform 0.1s;
-    }
-    .interview-submit-btn:hover {
-        background: #be123c !important;
-    }
-    .interview-submit-btn:disabled {
-        opacity: 0.65;
-        cursor: not-allowed;
-    }
-    .interview-saved-badge {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: #0f172a !important;
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 6px 10px;
-        text-align: center;
-        line-height: 1.5;
-    }
-    .interview-inputs { display: flex; gap: 10px; }
-
-    #cardsContainer .eas-card .eas-input,
-    #cardsContainer .eas-card .eas-textarea {
-        width: 100%;
-        background: #ffffff !important;
-        background-color: #ffffff !important;
-        border: 1.5px solid #cbd5e1 !important;
-        color: #0f172a !important;
-        padding: 9px 12px !important;
-        border-radius: 10px !important;
-        font-size: 0.85rem;
-        font-weight: 600;
-        outline: none;
-        transition: 0.2s;
-    }
-    body.lg-app .eas-input::placeholder,
-    body.lg-app .eas-textarea::placeholder { color: #94a3b8 !important; font-weight: 500; }
-    body.lg-app .eas-input:focus,
-    body.lg-app .eas-textarea:focus {
-        border-color: #e11d48 !important;
-        box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.14) !important;
-    }
-    .eas-textarea { resize: vertical; min-height: 76px; line-height: 1.6; }
-
-    .text-fields { display: flex; flex-direction: column; gap: 12px; }
-
-    .eas-empty-state {
-        grid-column: 1 / -1;
-        background: #ffffff;
-        border: 1.5px dashed #cbd5e1;
-        border-radius: 16px;
-        padding: 36px 20px;
-        text-align: center;
-        color: #475569;
-        font-size: 0.95rem;
-        font-weight: 700;
-        display: none;
-    }
-
-    .eas-save-toast {
-        position: fixed;
-        bottom: 22px;
-        left: 22px;
-        z-index: 10500;
-        padding: 10px 16px;
-        border-radius: 12px;
-        font-size: 0.84rem;
-        font-weight: 800;
-        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
-        opacity: 0;
-        transform: translateY(10px);
-        pointer-events: none;
-        transition: opacity 0.2s, transform 0.2s;
-    }
-    .eas-save-toast.show { opacity: 1; transform: translateY(0); }
-    .eas-save-toast.ok { background: #dcfce7; color: #166534; border: 1.5px solid #22c55e; }
-    .eas-save-toast.err { background: #fee2e2; color: #991b1b; border: 1.5px solid #ef4444; }
-
-    jdp-container { z-index: 9999 !important; }
-
-    @media (max-width: 767.98px) {
-        .dashboard-header { flex-direction: column; align-items: stretch; padding: 16px; }
-        .header-right { justify-content: space-between; }
-        .live-clock-container { text-align: center; flex: 1; }
-        .controls-section, .filters-left { flex-direction: column; align-items: stretch; }
-        .filter-group, .custom-select, .eas-search-input, .export-excel-btn { width: 100%; max-width: none; }
-        .time-chips-container { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; padding: 10px 12px; }
-        .eas-card { padding: 15px; gap: 12px; }
-        .card-header { flex-direction: column; align-items: stretch; gap: 10px; }
-        .meta-info { align-items: flex-start; }
-        .badges-wrapper { justify-content: flex-start; }
-        .sessions-grid { gap: 8px; justify-content: center; }
-        .action-row { flex-direction: column; }
-        .interview-inputs { flex-direction: column; }
-        .date-input { width: 58px; }
-        .eas-join-btn { width: 100%; }
-    }
-</style>
+<link rel="stylesheet" href="../../assets/css/supervisor/eas.css?v=eas2">
 
 <div class="eas-shell" id="easShell">
     <div class="dashboard-header">
@@ -1116,17 +238,24 @@ require_once 'layout.php';
                          title="دبل‌کلیک: Teachers' Information"
                          ondblclick="openTeacherProfile(<?= $teacher_id ?>)"
                          <?php endif; ?>
-                    >👨‍🏫 <?= htmlspecialchars($teacherName) ?></div>
-                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        <bdi dir="ltr"><?= htmlspecialchars($teacherName) ?></bdi>
+                    </div>
+                    <div class="eas-quick-links">
                         <?php if ($teacher_id > 0): ?>
-                            <a href="messages.php?user_id=<?= $teacher_id ?>" title="پیام خصوصی به استاد" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;background:rgba(81,181,178,0.14);border:1px solid rgba(81,181,178,0.35);color:#99f6e4;font-size:.74rem;font-weight:700;text-decoration:none;">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                            <a href="messages.php?user_id=<?= $teacher_id ?>" class="eas-qlink is-teal" title="پیام خصوصی به استاد">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                                 <span>پیام به استاد</span>
                             </a>
                         <?php endif; ?>
-                        <a href="messages.php?class_id=<?= (int)$class['main_class_id'] ?>" title="ورود به گروه این کلاس" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;font-size:.74rem;font-weight:700;text-decoration:none;">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        <a href="messages.php?class_id=<?= (int)$class['main_class_id'] ?>" class="eas-qlink" title="ورود به گروه این کلاس">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                             <span>گروه کلاس</span>
+                        </a>
+                        <a href="term-plan-details.php?class_id=<?= (int)$class['main_class_id'] ?>" class="eas-qlink" title="مشاهده ترم‌پلن کلاس">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                            <span>ترم‌پلن</span>
                         </a>
                         <?php if ($online_link !== ''): ?>
                             <a class="eas-join-btn" href="<?= htmlspecialchars($online_link, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"><?= $classTypeKey === 'offline' ? 'ورود به رویداد آنلاین' : 'ورود به کلاس' ?></a>
@@ -1136,17 +265,20 @@ require_once 'layout.php';
                 <div class="meta-info">
                     <div class="badges-wrapper">
                         <?php if (!empty($class['is_off_calendar'])): ?>
-                            <span class="type-badge" style="background:rgba(233,69,96,0.18); color:#ff6b81; border:1px solid rgba(233,69,96,0.35);">آف‌کلندر</span>
+                            <span class="type-badge type-offcal">آف‌کلندر</span>
                         <?php endif; ?>
                         <?= $classTypeBadge ?>
                         <span class="day-badge <?= $badgeInfo[0] ?>" data-daytext="<?= $badgeInfo[1] ?>"><?= $badgeInfo[1] ?></span>
                     </div>
-                    <span class="time-badge"><?= htmlspecialchars($display_time) ?></span>
+                    <span class="time-badge"><bdi dir="ltr"><?= htmlspecialchars($display_time) ?></bdi></span>
                 </div>
             </div>
 
             <div class="eas-section-box">
-                <div class="section-title">👥 زبان‌آموزان فعلی (<?= count($students) ?>)</div>
+                <div class="section-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <span>زبان‌آموزان فعلی (<?= count($students) ?>)</span>
+                </div>
                 <div class="student-badges">
                     <?php if(empty($students)): ?>
                         <span class="student-badge student-badge-empty">ثبت نشده</span>
@@ -1168,8 +300,14 @@ require_once 'layout.php';
 
             <div class="sessions-container">
                 <div class="sessions-head">
-                    <div class="section-title">📅 تشکیل جلسه (<?= $total_sessions ?> جلسه‌ای)</div>
-                    <button type="button" class="zoom-btn" onclick="openZoomModal(<?= $class['main_class_id'] ?>)">🔍 بزرگنمایی</button>
+                    <div class="section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        <span>تشکیل جلسه (<?= $total_sessions ?> جلسه‌ای)</span>
+                    </div>
+                    <button type="button" class="zoom-btn" onclick="openZoomModal(<?= $class['main_class_id'] ?>)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+                        <span>بزرگنمایی</span>
+                    </button>
                 </div>
                 
                 <div id="placeholder-<?= $class['main_class_id'] ?>">
@@ -1202,21 +340,21 @@ require_once 'layout.php';
             <div class="actions-wrapper">
                 <div class="action-row">
                     <div class="action-box">
-                        <span>📊 نظرسنجی</span>
+                        <span>نظرسنجی</span>
                         <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'poll_status', this.checked ? 1 : 0)" <?= (isset($class['poll_status']) && $class['poll_status'] == 1) ? 'checked' : '' ?>>
                     </div>
                     <div class="action-box">
-                        <span>👁 ارزیابی</span>
+                        <span>ارزیابی</span>
                         <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'observation_status', this.checked ? 1 : 0)" <?= (isset($class['observation_status']) && $class['observation_status'] == 1) ? 'checked' : '' ?>>
                     </div>
                 </div>
                 <div class="action-row">
                     <div class="action-box">
-                        <span>🧮 محاسبه حقوق</span>
+                        <span>محاسبه حقوق</span>
                         <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'salary_calculated', this.checked ? 1 : 0)" <?= (isset($class['salary_calculated']) && $class['salary_calculated'] == 1) ? 'checked' : '' ?>>
                     </div>
                     <div class="action-box">
-                        <span>💳 پرداخت حقوق</span>
+                        <span>پرداخت حقوق</span>
                         <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'salary_paid', this.checked ? 1 : 0)" <?= (isset($class['salary_paid']) && $class['salary_paid'] == 1) ? 'checked' : '' ?>>
                     </div>
                 </div>
@@ -1319,11 +457,17 @@ require_once 'layout.php';
 
             <div class="text-fields">
                 <div class="eas-section-box">
-                    <div class="section-title">⏳ در انتظار ثبت‌نام</div>
+                    <div class="section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        <span>در انتظار ثبت‌نام</span>
+                    </div>
                     <textarea class="eas-textarea pending-text" onblur="saveEasData(<?= $class['main_class_id'] ?>, 'pending_students', this.value)" placeholder="اسامی افراد در صف انتظار..."><?= htmlspecialchars($class['pending_students'] ?? '') ?></textarea>
                 </div>
                 <div class="eas-section-box">
-                    <div class="section-title">📝 یادداشت مدیر</div>
+                    <div class="section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        <span>یادداشت مدیر</span>
+                    </div>
                     <textarea class="eas-textarea admin-note-text" onblur="saveEasData(<?= $class['main_class_id'] ?>, 'admin_note', this.value)" placeholder="نکات مربوط به کلاس..."><?= htmlspecialchars($class['admin_note'] ?? '') ?></textarea>
                 </div>
             </div>
@@ -1336,12 +480,12 @@ require_once 'layout.php';
 
 <div class="modal fade" id="zoomModal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-centered">
-        <div class="modal-content" style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 22px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);">
-            <div class="modal-header" style="border-bottom: 1.5px solid #e2e8f0; padding: 16px 24px;">
-                <h5 class="modal-title" style="color: #0f172a; font-weight: 900;">جزئیات جلسات</h5>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">جزئیات جلسات</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body" id="zoomModalBody" style="padding: 26px; background: #f8fafc; border-radius: 0 0 22px 22px;">
+            <div class="modal-body" id="zoomModalBody">
             </div>
         </div>
     </div>
@@ -1763,7 +907,7 @@ require_once 'layout.php';
         });
 
         if(exportData.length === 0) {
-            alert("هیچ کلاسی یافت نشد!");
+            showEasToast("هیچ کلاسی برای خروجی یافت نشد!", true);
             return;
         }
 
@@ -1774,7 +918,7 @@ require_once 'layout.php';
         const date = new Date().toLocaleDateString('fa-IR').replace(/\//g, '-');
         XLSX.writeFile(workbook, `Ghazal_EAS_Classes_${date}.xlsx`);
         } catch (err) {
-            alert('خروجی اکسل لود نشد. صفحه را تازه کنید و دوباره بزنید.');
+            showEasToast('خروجی اکسل لود نشد. صفحه را تازه کنید و دوباره بزنید.', true);
         } finally {
             if (btn) btn.disabled = false;
         }
