@@ -1,4 +1,4 @@
-const CACHE_NAME = 'educational-panel-tch-v8';
+const CACHE_NAME = 'educational-panel-tch-v9';
 const BASE_PATH = '/dashboard/teacher/';
 const urlsToCache = [
     BASE_PATH,
@@ -53,6 +53,7 @@ self.addEventListener('push', event => {
         silent: false,
         requireInteraction: !!data.requireInteraction,
         vibrate: [160, 80, 160],
+        timestamp: Date.now(),
         data: { url: data.url || (BASE_PATH + 'messages.php') }
     };
     event.waitUntil(
@@ -60,10 +61,13 @@ self.addEventListener('push', event => {
             list.forEach(c => {
                 c.postMessage({ type: 'gzm_push_received', tag: options.tag });
             });
-            if (self.navigator && typeof self.navigator.setAppBadge === 'function' && options.tag !== 'gzm-test') {
-                self.navigator.setAppBadge().catch(() => {});
-            }
-            // Always showNotification to satisfy strict iOS WebKit userVisibleOnly enforcement
+            try {
+                if (self.navigator && typeof self.navigator.setAppBadge === 'function' && options.tag !== 'gzm-test') {
+                    const p = self.navigator.setAppBadge();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                }
+            } catch (e) {}
+            // Always showNotification to satisfy strict iOS WebKit & Android Chrome userVisibleOnly enforcement
             return self.registration.showNotification(title, options);
         })
     );

@@ -423,16 +423,9 @@ try {
 
         $convs_after = msg_list_conversations($pdo, $me);
 
-        // Flush JSON response immediately so group push delivery never stalls the sender UI
-        msg_json_and_continue([
-            'status' => 'success',
-            'success' => true,
-            'conversation_id' => $conv_id,
-            'message' => $sent_item,
-            'conversations' => $convs_after,
-        ]);
-
-        // Fire Web Push to unmuted participants (excluding sender) after response is sent
+        // Resolve unmuted recipients first; for DMs and small groups (<= 4), deliver Web Push synchronously
+        // BEFORE closing the HTTP response so LiteSpeed LSAPI never terminates the worker mid-cURL!
+        $rec_ids = [];
         try {
             $st_rec = $pdo->prepare("
                 SELECT user_id FROM conversation_participants
@@ -440,22 +433,52 @@ try {
             ");
             $st_rec->execute([$conv_id, $me['id']]);
             $rec_ids = $st_rec->fetchAll(PDO::FETCH_COLUMN);
-            if ($rec_ids) {
-                $push_title = ($conv['type'] === 'private')
-                    ? ('پیام جدید از ' . $me['full_name'])
-                    : ($me['full_name'] . ' در ' . ($conv['title'] ?: 'گروه'));
-                $push_body = $text !== ''
-                    ? mb_substr($text, 0, 140)
-                    : ($att_type === 'image' ? 'تصویر ارسال کرد' : ($att_type === 'audio' ? 'پیام صوتی ارسال کرد' : 'فایل پیوست ارسال کرد'));
-                push_notify_users($pdo, $rec_ids, [
-                    'title' => $push_title,
-                    'body' => $push_body,
-                    'url_suffix' => 'messages.php?conv_id=' . $conv_id,
-                    'tag' => 'gzm-conv-' . $conv_id,
-                ], false);
-            }
         } catch (Throwable $e) {
-            error_log('msg push send_message: ' . $e->getMessage());
+            error_log('msg push rec_ids: ' . $e->getMessage());
+        }
+
+        $push_payload = null;
+        if ($rec_ids) {
+            $push_title = ($conv['type'] === 'private')
+                ? ('پیام جدید از ' . $me['full_name'])
+                : ($me['full_name'] . ' در ' . ($conv['title'] ?: 'گروه'));
+            $push_body = $text !== ''
+                ? mb_substr($text, 0, 140)
+                : ($att_type === 'image' ? 'تصویر ارسال کرد' : ($att_type === 'audio' ? 'پیام صوتی ارسال کرد' : 'فایل پیوست ارسال کرد'));
+            $push_payload = [
+                'title' => $push_title,
+                'body' => $push_body,
+                'url_suffix' => 'messages.php?conv_id=' . $conv_id,
+                'tag' => 'gzm-conv-' . $conv_id,
+            ];
+        }
+
+        $resp_payload = [
+            'status' => 'success',
+            'success' => true,
+            'conversation_id' => $conv_id,
+            'message' => $sent_item,
+            'conversations' => $convs_after,
+        ];
+
+        if ($push_payload && count($rec_ids) <= 4) {
+            try {
+                push_notify_users($pdo, $rec_ids, $push_payload, false);
+            } catch (Throwable $e) {
+                error_log('msg push sync send_message: ' . $e->getMessage());
+            }
+            msg_json($resp_payload);
+        }
+
+        // Large class groups (> 4 recipients): flush JSON immediately, then dispatch in background
+        msg_json_and_continue($resp_payload);
+
+        if ($push_payload) {
+            try {
+                push_notify_users($pdo, $rec_ids, $push_payload, false);
+            } catch (Throwable $e) {
+                error_log('msg push bg send_message: ' . $e->getMessage());
+            }
         }
         exit;
     }
