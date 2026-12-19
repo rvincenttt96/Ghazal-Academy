@@ -34,7 +34,9 @@ function msg_json_and_continue($payload, $code = 200) {
     header('Connection: close');
     echo $body;
     @flush();
-    if (function_exists('fastcgi_finish_request')) {
+    if (function_exists('litespeed_finish_request')) {
+        @litespeed_finish_request();
+    } elseif (function_exists('fastcgi_finish_request')) {
         @fastcgi_finish_request();
     }
 }

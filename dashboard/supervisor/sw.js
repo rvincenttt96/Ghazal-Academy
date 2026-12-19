@@ -1,4 +1,4 @@
-const CACHE_NAME = 'educational-panel-sup-v7';
+const CACHE_NAME = 'educational-panel-sup-v8';
 const BASE_PATH = '/dashboard/supervisor/';
 const urlsToCache = [
     BASE_PATH,
@@ -43,8 +43,8 @@ self.addEventListener('push', event => {
     }
     const title = data.title || 'پیام جدید — پنل غزال';
     const options = {
-        body: data.body || 'یک پیام یا اعلان جدید در پنل آموزشی دارید.',
-        icon: data.icon || '/assets/icons/android-chrome-192x192.png',
+        body: data.body || 'یک پیام یا اعلان جدید در پنل غزال دارید.',
+        icon: data.icon || '/assets/icons/pwa-icon-192.png',
         badge: data.badge || '/assets/icons/favicon-32x32.png',
         dir: 'rtl',
         lang: 'fa',
@@ -60,6 +60,9 @@ self.addEventListener('push', event => {
             list.forEach(c => {
                 c.postMessage({ type: 'gzm_push_received', tag: options.tag });
             });
+            if (self.navigator && typeof self.navigator.setAppBadge === 'function' && options.tag !== 'gzm-test') {
+                self.navigator.setAppBadge().catch(() => {});
+            }
             // Always showNotification to satisfy strict iOS WebKit userVisibleOnly enforcement
             return self.registration.showNotification(title, options);
         })

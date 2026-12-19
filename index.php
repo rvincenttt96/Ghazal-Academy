@@ -20,7 +20,16 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in']) {
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="robots" content="noindex, nofollow">
     <meta name="description" content="ورود دانش‌آموز و استاد به پنل آموزشگاه زبان غزال. این صفحه برای گوگل نیست.">
-    <title>ورود به پنل آموزشگاه زبان غزال</title>
+    <meta name="theme-color" content="#0b0f19">
+    <meta name="application-name" content="پنل غزال">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="پنل غزال">
+    <link rel="manifest" href="/manifest.json?v=pwa4" crossorigin="use-credentials">
+    <link rel="icon" type="image/png" href="/assets/icons/favicon-32x32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
+    <title>پنل غزال</title>
     <link href="assets/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="assets/css/liquid-glass.css?v=lg21" rel="stylesheet">
     <style>

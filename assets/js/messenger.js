@@ -58,10 +58,16 @@
     const inputEl = $('gzmInput');
     const fileInput = $('gzmFileInput');
 
+    if (searchInput && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+        searchInput.placeholder = 'جستجو در چت‌ها و پیام‌ها…';
+    }
+
     function syncVisualViewport() {
         const vv = window.visualViewport;
         const h = vv ? Math.round(vv.height) : window.innerHeight;
         const t = vv ? Math.round(vv.offsetTop) : 0;
+        const kbOpen = vv ? ((window.innerHeight - vv.height) > 120) : false;
+        document.body.classList.toggle('gzm-kb-open', kbOpen);
         document.documentElement.style.setProperty('--gzm-vvh', h + 'px');
         document.documentElement.style.setProperty('--gzm-vvt', t + 'px');
         if (state && state.activeId && messagesEl) {
@@ -234,6 +240,8 @@
         }
         if (typeof window.__gzmUpdateNavBadges === 'function') {
             window.__gzmUpdateNavBadges(n);
+        } else if (typeof window.__gzmSyncAppBadge === 'function') {
+            window.__gzmSyncAppBadge(n);
         }
         const baseTitle = document.title.replace(/^\(\d+\)\s*/, '');
         document.title = n > 0 ? ('(' + n + ') ' + baseTitle) : baseTitle;

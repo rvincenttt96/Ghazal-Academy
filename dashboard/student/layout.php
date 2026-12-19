@@ -138,13 +138,14 @@ $student_exit_icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 6
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="robots" content="noindex, nofollow">
+    <meta name="application-name" content="پنل غزال">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="پنل غزال">
     <link rel="icon" type="image/png" href="/assets/icons/favicon-32x32.png">
-    <link rel="apple-touch-icon" sizes="192x192" href="/assets/icons/android-chrome-192x192.png">
-    <title><?= htmlspecialchars($page_title_display) ?> - <?= st_t('panel_title_suffix', 'پنل آموزشی') ?></title>
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
+    <title>پنل غزال — <?= htmlspecialchars($page_title_display) ?></title>
     <?php if (st_is_rtl()): ?>
     <link href="../../assets/css/bootstrap.rtl.min.css" rel="stylesheet">
     <?php else: ?>
@@ -152,7 +153,8 @@ $student_exit_icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 6
     <?php endif; ?>
     <link href="../../assets/css/dashboard-style.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/dashboard-style.css') ?: 1 ?>" rel="stylesheet">
     <link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
-<link rel="manifest" href="manifest.json?v=pwa2">
+    <link href="/assets/css/pwa-native.css?v=pwa4" rel="stylesheet">
+<link rel="manifest" href="manifest.json?v=pwa4" crossorigin="use-credentials">
 <meta name="theme-color" content="#0b0f19">
 <script>
 if ('serviceWorker' in navigator) {

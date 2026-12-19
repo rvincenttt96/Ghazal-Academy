@@ -1,0 +1,270 @@
+/* ==========================================================================
+   Ghazal Panel — Native Mobile & Standalone PWA Shell (iOS & Android)
+   Built with ghazal-ui, mobile-native, apple-design, emil-design-eng, vibe-ui-suite
+   ========================================================================== */
+
+:root {
+    --pwa-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --pwa-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --pwa-safe-top: env(safe-area-inset-top, 0px);
+    --pwa-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+}
+
+button,
+[role="button"],
+.btn-menu,
+.gzm-pwa-tab {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+/* Safe-Area Aware Mobile Top Bar & Slide-Out Drawer (iOS Dynamic Island / Notch & Android Status Bar) */
+@media (max-width: 991.98px) {
+    .mobile-navbar {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 1025 !important;
+        padding: calc(10px + var(--pwa-safe-top)) 8px 10px !important;
+        background: rgba(11, 15, 25, 0.9) !important;
+        backdrop-filter: blur(20px) saturate(165%) !important;
+        -webkit-backdrop-filter: blur(20px) saturate(165%) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28) !important;
+    }
+
+    .mobile-navbar .title-nav,
+    .mobile-navbar .navbar-brand {
+        font-size: 0.96rem !important;
+        font-weight: 800 !important;
+        color: #f8fafc !important;
+        letter-spacing: -0.01em;
+    }
+
+    .mobile-navbar .btn-menu {
+        width: 42px !important;
+        height: 42px !important;
+        border-radius: 12px !important;
+        background: rgba(255, 255, 255, 0.07) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        color: #f8fafc !important;
+        transition: transform 130ms var(--pwa-ease-out), background-color 150ms var(--pwa-ease-out) !important;
+    }
+
+    .mobile-navbar .btn-menu:active {
+        transform: scale(0.94) !important;
+        background: rgba(255, 255, 255, 0.14) !important;
+    }
+
+    .mobile-navbar img {
+        width: 36px !important;
+        height: 36px !important;
+        border-radius: 10px !important;
+        background: #ffffff !important;
+        padding: 2px !important;
+        object-fit: contain !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    .mobile-sidebar {
+        top: 0 !important;
+        height: 100dvh !important;
+        padding-top: var(--pwa-safe-top) !important;
+        padding-bottom: calc(22px + var(--pwa-safe-bottom)) !important;
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch;
+        transition: right 260ms var(--pwa-ease-drawer), left 260ms var(--pwa-ease-drawer) !important;
+    }
+}
+
+/* Native Standalone Web App Bottom Dock & Global Push Banner (iOS & Android PWA) */
+.gzm-pwa-tabbar {
+    display: none;
+}
+
+@media (max-width: 991.98px) {
+    html.is-standalone-pwa .gzm-pwa-tabbar {
+        position: fixed;
+        inset-inline: 0;
+        bottom: 0;
+        z-index: 1030;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        align-items: center;
+        gap: 2px;
+        padding: 6px 6px calc(6px + var(--pwa-safe-bottom));
+        background: rgba(11, 15, 25, 0.94);
+        backdrop-filter: blur(22px) saturate(175%);
+        -webkit-backdrop-filter: blur(22px) saturate(175%);
+        border-top: 1px solid rgba(255, 255, 255, 0.09);
+        box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        transition: transform 200ms var(--pwa-ease-out), opacity 180ms var(--pwa-ease-out);
+    }
+
+    /* Hide bottom dock when inside an active fullscreen chat, keyboard is open, or drawer is open */
+    html.is-standalone-pwa body.gzm-chat-fullscreen .gzm-pwa-tabbar,
+    html.is-standalone-pwa body.gzm-kb-open .gzm-pwa-tabbar,
+    html.is-standalone-pwa body:has(.mobile-sidebar.show) .gzm-pwa-tabbar {
+        transform: translateY(110%);
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    html.is-standalone-pwa .main-content,
+    html.is-standalone-pwa body.gzm-page-active .main-content {
+        padding-bottom: calc(80px + var(--pwa-safe-bottom)) !important;
+    }
+
+    .gzm-pwa-tab {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-height: 48px;
+        padding: 4px 2px;
+        border: none;
+        background: transparent;
+        border-radius: 12px;
+        color: #94a3b8;
+        text-decoration: none !important;
+        font-size: 0.67rem;
+        font-weight: 700;
+        line-height: 1.2;
+        cursor: pointer;
+        transition: transform 120ms var(--pwa-ease-out), color 150ms var(--pwa-ease-out), background-color 150ms var(--pwa-ease-out);
+    }
+
+    .gzm-pwa-tab:active {
+        transform: scale(0.92);
+    }
+
+    .gzm-pwa-tab svg {
+        width: 21px;
+        height: 21px;
+        flex-shrink: 0;
+        transition: transform 160ms var(--pwa-ease-out);
+    }
+
+    .gzm-pwa-tab.is-active {
+        color: #f8fafc;
+    }
+
+    .gzm-pwa-tab.is-active .gzm-pwa-tab-ico {
+        background: rgba(225, 29, 72, 0.22);
+        color: #fda4af;
+        border-color: rgba(251, 113, 133, 0.36);
+    }
+
+    .gzm-pwa-tab-ico {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 28px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        transition: background-color 160ms var(--pwa-ease-out), border-color 160ms var(--pwa-ease-out), color 160ms var(--pwa-ease-out);
+    }
+
+    .gzm-pwa-tab-lbl {
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .gzm-pwa-badge {
+        position: absolute;
+        top: -4px;
+        inset-inline-start: -4px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #e11d48;
+        border: 2px solid #0b0f19;
+        color: #fff;
+        font-size: 0.63rem;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+    }
+}
+
+/* 1-Tap Standalone Web App Push Activation Strip (shown on any page when permission is default) */
+.gzm-pwa-push-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 8px 10px 4px;
+    padding: 10px 13px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(81, 181, 178, 0.16), rgba(15, 23, 42, 0.95));
+    border: 1px solid rgba(81, 181, 178, 0.4);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+    font-size: 0.8rem;
+}
+
+.gzm-pwa-push-strip-copy {
+    min-width: 0;
+    flex: 1;
+    line-height: 1.45;
+}
+
+.gzm-pwa-push-strip-copy strong {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #fff;
+}
+
+.gzm-pwa-push-strip-copy span {
+    display: block;
+    font-size: 0.73rem;
+    color: #cbd5e1;
+    margin-top: 1px;
+}
+
+.gzm-pwa-push-strip-btn {
+    border: 1px solid rgba(251, 113, 133, 0.5);
+    background: linear-gradient(135deg, #e11d48, #be123c);
+    color: #fff;
+    border-radius: 10px;
+    padding: 8px 13px;
+    font-family: inherit;
+    font-size: 0.77rem;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 120ms var(--pwa-ease-out);
+}
+
+.gzm-pwa-push-strip-btn:active {
+    transform: scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mobile-navbar .btn-menu,
+    .mobile-sidebar,
+    .gzm-pwa-tabbar,
+    .gzm-pwa-tab,
+    .gzm-pwa-tab-ico,
+    .gzm-pwa-push-strip-btn {
+        transition: none !important;
+    }
+}

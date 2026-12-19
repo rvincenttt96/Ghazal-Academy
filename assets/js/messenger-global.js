@@ -2,11 +2,20 @@
     if (window.__gzmGlobalInit) return;
     window.__gzmGlobalInit = true;
 
-    const isMessagesPage = /\/messages\.php(?:$|\?)/.test(window.location.pathname + window.location.search);
+    const pathname = window.location.pathname || '';
+    const isMessagesPage = /\/messages\.php(?:$|\?)/.test(pathname + window.location.search);
     const DEVICE_KEY_NAME = 'gzm_device_key_v1';
     const OPEN_TABS_KEY = 'gzm_open_tabs_v1';
     const LEADER_KEY = 'gzm_unread_leader_ts_v1';
     const TAB_ID = 't_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
+
+    const isStandalonePwa = Boolean(
+        (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches)) ||
+        window.navigator.standalone === true
+    );
+    if (isStandalonePwa) {
+        document.documentElement.classList.add('is-standalone-pwa');
+    }
 
     function getDeviceKey() {
         let dk = '';
@@ -26,8 +35,7 @@
     function isMobileOrPwa() {
         const ua = navigator.userAgent || '';
         const mobileUa = /iPad|iPhone|iPod|Android|Mobile/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
-        return mobileUa || standalone;
+        return mobileUa || isStandalonePwa;
     }
     window.__gzmIsMobileOrPwa = isMobileOrPwa;
 
@@ -35,6 +43,18 @@
         return isMessagesPage && document.visibilityState === 'visible' && document.hasFocus();
     }
     window.__gzmIsViewingMessages = isActivelyViewingMessages;
+
+    function syncHomeScreenAppBadge(total) {
+        try {
+            const n = Number(total || 0);
+            if (navigator.setAppBadge && n > 0) {
+                navigator.setAppBadge(n).catch(() => {});
+            } else if (navigator.clearAppBadge && n <= 0) {
+                navigator.clearAppBadge().catch(() => {});
+            }
+        } catch (e) {}
+    }
+    window.__gzmSyncAppBadge = syncHomeScreenAppBadge;
 
     // Track open tabs of panel.ghazalify.com in this browser profile
     function readOpenTabs() {
@@ -70,7 +90,7 @@
             remaining = Object.keys(tabs).length;
         } catch (e) {}
 
-        // If this was the LAST open tab of panel.ghazalify.com in this browser, tell server immediately!
+        // Only silence Desktop browser tabs when the last tab closes; Mobile/PWA stays subscribed in background!
         if (remaining === 0 && !isMobileOrPwa()) {
             tabClosedSent = true;
             try {
@@ -110,7 +130,6 @@
         } catch (e) {}
     }
 
-    // Keep desktop background tabs marked alive (45s interval, server window 150s)
     setInterval(() => {
         markTabAlive();
         sendTabPing(false);
@@ -118,7 +137,10 @@
 
     document.addEventListener('visibilitychange', () => {
         sendTabPing(true);
-        if (document.visibilityState === 'visible' && !isMessagesPage) checkUnread(true);
+        if (document.visibilityState === 'visible') {
+            if (!isMessagesPage) checkUnread(true);
+            syncPushOwner();
+        }
     });
     window.addEventListener('focus', () => sendTabPing(false));
     window.addEventListener('blur', () => {
@@ -146,7 +168,7 @@
         }
         .gzm-global-toast {
             position: fixed;
-            bottom: max(18px, env(safe-area-inset-bottom));
+            bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + (var(--gzm-dock-offset, 0px)));
             left: 18px;
             z-index: 9970;
             width: min(350px, calc(100vw - 28px));
@@ -177,6 +199,9 @@
             white-space: nowrap;
             flex-shrink: 0;
         }
+        @media (max-width: 991.98px) {
+            html.is-standalone-pwa { --gzm-dock-offset: 64px; }
+        }
         @media (prefers-reduced-motion: reduce) {
             .gzm-global-toast { transition: none !important; }
         }
@@ -185,6 +210,15 @@
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    function urlB64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - base64String.length % 4) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = atob(base64);
+        const out = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) out[i] = rawData.charCodeAt(i);
+        return out;
     }
 
     let lastPushReceivedAt = 0;
@@ -243,22 +277,33 @@
     }
 
     function updateNavBadges(total) {
+        const n = Number(total || 0);
         document.querySelectorAll('.sidebar-nav a[href="messages.php"], .sidebar-nav a[href$="/messages.php"]').forEach(link => {
             let badge = link.querySelector('.gzm-nav-badge');
-            if (total > 0) {
+            if (n > 0) {
                 if (!badge) {
                     badge = document.createElement('span');
                     badge.className = 'gzm-nav-badge';
                     link.appendChild(badge);
                 }
-                badge.textContent = total > 99 ? '99+' : String(total);
+                badge.textContent = n > 99 ? '99+' : String(n);
             } else if (badge) {
                 badge.remove();
             }
         });
+        const dockBadge = document.getElementById('gzmPwaDockBadge');
+        if (dockBadge) {
+            if (n > 0) {
+                dockBadge.textContent = n > 99 ? '99+' : String(n);
+                dockBadge.style.display = 'inline-flex';
+            } else {
+                dockBadge.style.display = 'none';
+            }
+        }
+        syncHomeScreenAppBadge(n);
         if (!isMessagesPage) {
             const base = document.title.replace(/^\(\d+\)\s*/, '');
-            document.title = total > 0 ? ('(' + total + ') ' + base) : base;
+            document.title = n > 0 ? ('(' + n + ') ' + base) : base;
         }
     }
     window.__gzmUpdateNavBadges = updateNavBadges;
@@ -304,7 +349,7 @@
                 navigator.serviceWorker.ready.then(reg => {
                     reg.showNotification(title, {
                         body: body,
-                        icon: '/assets/icons/android-chrome-192x192.png',
+                        icon: '/assets/icons/pwa-icon-192.png',
                         badge: '/assets/icons/favicon-32x32.png',
                         dir: 'rtl',
                         lang: 'fa',
@@ -315,7 +360,7 @@
                     });
                 }).catch(() => {});
             } else {
-                const n = new Notification(title, { body: body, icon: '/assets/icons/android-chrome-192x192.png', dir: 'rtl', lang: 'fa', tag: notifTag });
+                const n = new Notification(title, { body: body, icon: '/assets/icons/pwa-icon-192.png', dir: 'rtl', lang: 'fa', tag: notifTag });
                 n.onclick = () => { window.focus(); window.location.href = url; };
             }
         } catch (e) {}
@@ -325,7 +370,6 @@
         if (isMessagesPage || document.visibilityState === 'hidden') return;
         const now = Date.now();
         if (!force && now < unreadBackoffUntil) return;
-        // Multi-tab polling deduplication: avoid multiple tabs hitting unread_count at once
         if (!force) {
             try {
                 const lastRun = Number(localStorage.getItem(LEADER_KEY) || '0');
@@ -388,7 +432,7 @@
     async function cleanupOtherRolePushSubs() {
         try {
             if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistrations) return;
-            const curDir = window.location.pathname.replace(/[^/]*$/, '');
+            const curDir = pathname.replace(/[^/]*$/, '');
             const regs = await navigator.serviceWorker.getRegistrations();
             for (const reg of regs) {
                 const scopePath = new URL(reg.scope).pathname;
@@ -406,6 +450,37 @@
         } catch (e) {}
     }
 
+    async function ensureGlobalSwReg() {
+        if (!('serviceWorker' in navigator)) return null;
+        let reg = await navigator.serviceWorker.getRegistration('./');
+        if (!reg) {
+            reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
+        }
+        if (!reg.active) {
+            await Promise.race([
+                navigator.serviceWorker.ready,
+                new Promise(res => setTimeout(res, 3500)),
+            ]);
+            reg = (await navigator.serviceWorker.getRegistration('./')) || reg;
+        }
+        return reg;
+    }
+
+    async function postSubscriptionToServer(sub) {
+        const json = sub && sub.toJSON ? sub.toJSON() : null;
+        if (!json || !json.endpoint || !json.keys || !json.keys.p256dh || !json.keys.auth) return false;
+        const fd = new FormData();
+        fd.append('endpoint', json.endpoint);
+        fd.append('p256dh', json.keys.p256dh);
+        fd.append('auth', json.keys.auth);
+        fd.append('device_key', DEVICE_KEY);
+        fd.append('is_pwa', isMobileOrPwa() ? '1' : '0');
+        fd.append('viewing', isActivelyViewingMessages() ? '1' : '0');
+        const r = await fetch('ajax-messages.php?action=push_subscribe', { method: 'POST', body: fd, credentials: 'same-origin' });
+        return r.ok;
+    }
+
+    // Auto-subscribe & sync Push on ANY page of the Web App so background notifications arrive even without opening messages.php!
     async function syncPushOwner() {
         try {
             if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
@@ -415,31 +490,145 @@
                 return;
             }
             if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-            const reg = await navigator.serviceWorker.getRegistration('./');
+            const reg = await ensureGlobalSwReg();
             if (!reg || !reg.pushManager) return;
-            const sub = await reg.pushManager.getSubscription();
+            let sub = await reg.pushManager.getSubscription();
+            if (!sub) {
+                // Auto-heal missing/rotated subscription on ANY page!
+                const cr = await fetch('ajax-messages.php?action=push_config&device_key=' + encodeURIComponent(DEVICE_KEY), { credentials: 'same-origin' });
+                const raw = await cr.text();
+                if (raw && raw[0] === '{') {
+                    const cfg = JSON.parse(raw);
+                    if (cfg && cfg.vapid_public) {
+                        sub = await reg.pushManager.subscribe({
+                            userVisibleOnly: true,
+                            applicationServerKey: urlB64ToUint8Array(cfg.vapid_public),
+                        }).catch(() => null);
+                    }
+                }
+            }
             if (!sub) { hasActivePushSub = false; return; }
             hasActivePushSub = true;
-            const json = sub.toJSON ? sub.toJSON() : null;
-            if (!json || !json.endpoint || !json.keys || !json.keys.p256dh || !json.keys.auth) return;
-            const fd = new FormData();
-            fd.append('endpoint', json.endpoint);
-            fd.append('p256dh', json.keys.p256dh);
-            fd.append('auth', json.keys.auth);
-            fd.append('device_key', DEVICE_KEY);
-            fd.append('is_pwa', isMobileOrPwa() ? '1' : '0');
-            fd.append('viewing', '0');
-            fetch('ajax-messages.php?action=push_subscribe', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(() => {});
+            await postSubscriptionToServer(sub);
         } catch (e) {}
     }
 
+    // 1-Tap Push Prompt Strip on non-messages pages inside Standalone PWA
+    function mountStandalonePushPrompt() {
+        if (!isStandalonePwa || isMessagesPage) return;
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') return;
+        if (Notification.permission !== 'default') return;
+        if (sessionStorage.getItem('gzm_pwa_strip_dismissed') === '1') return;
+        const mainContent = document.querySelector('.main-content');
+        if (!mainContent || document.getElementById('gzmPwaPushStrip')) return;
+
+        const strip = document.createElement('div');
+        strip.id = 'gzmPwaPushStrip';
+        strip.className = 'gzm-pwa-push-strip';
+        strip.innerHTML =
+            '<div class="gzm-pwa-push-strip-copy">' +
+                '<strong>فعال‌سازی نوتیفیکیشن پنل غزال</strong>' +
+                '<span>دریافت اعلان پیام‌ها حتی وقتی اپ بسته است</span>' +
+            '</div>' +
+            '<button type="button" class="gzm-pwa-push-strip-btn" id="gzmPwaStripBtn">فعال‌سازی</button>';
+        mainContent.insertBefore(strip, mainContent.firstChild);
+
+        document.getElementById('gzmPwaStripBtn').addEventListener('click', async function () {
+            const btn = this;
+            const permPromise = Notification.requestPermission();
+            btn.disabled = true;
+            try {
+                const perm = await permPromise;
+                if (perm === 'granted') {
+                    localStorage.removeItem('gzm_push_manual_off');
+                    await syncPushOwner();
+                    strip.remove();
+                } else {
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                btn.disabled = false;
+            }
+        });
+    }
+
+    // Native iOS / Android Bottom Tab Bar for Standalone Web App Mode
+    function mountStandaloneBottomTabbar() {
+        if (!isStandalonePwa || document.getElementById('gzmPwaTabbar')) return;
+        let role = 'student';
+        if (pathname.indexOf('/dashboard/supervisor/') !== -1) role = 'supervisor';
+        else if (pathname.indexOf('/dashboard/teacher/') !== -1) role = 'teacher';
+        else if (pathname.indexOf('/dashboard/student/') !== -1) role = 'student';
+        else return;
+
+        const curFile = (pathname.split('/').pop() || 'index.php').toLowerCase();
+        const ICO_HOME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>';
+        const ICO_ATT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>';
+        const ICO_PLAN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+        const ICO_TASK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>';
+        const ICO_CLASS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
+        const ICO_MSG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+        const ICO_MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>';
+
+        let tabs = [];
+        if (role === 'supervisor') {
+            tabs = [
+                { href: 'index.php', label: 'داشبورد', ico: ICO_HOME, match: ['index.php'] },
+                { href: 'attendance.php', label: 'حضور و غیاب', ico: ICO_ATT, match: ['attendance.php'] },
+                { href: 'term-plan.php', label: 'ترم‌پلن', ico: ICO_PLAN, match: ['term-plan.php', 'term-plan-details.php'] },
+                { href: 'messages.php', label: 'پیام‌ها', ico: ICO_MSG, match: ['messages.php'], isMsg: true },
+            ];
+        } else if (role === 'teacher') {
+            tabs = [
+                { href: 'index.php', label: 'داشبورد', ico: ICO_HOME, match: ['index.php'] },
+                { href: 'attendance.php', label: 'حضور و غیاب', ico: ICO_ATT, match: ['attendance.php', 'attendance-students.php'] },
+                { href: 'assignments.php', label: 'تکالیف', ico: ICO_TASK, match: ['assignments.php'] },
+                { href: 'messages.php', label: 'پیام‌ها', ico: ICO_MSG, match: ['messages.php'], isMsg: true },
+            ];
+        } else {
+            tabs = [
+                { href: 'index.php', label: 'داشبورد', ico: ICO_HOME, match: ['index.php'] },
+                { href: 'classes.php', label: 'کلاس‌ها', ico: ICO_CLASS, match: ['classes.php', 'join-online.php'] },
+                { href: 'assignments.php', label: 'تکالیف', ico: ICO_TASK, match: ['assignments.php', 'assignment.php'] },
+                { href: 'messages.php', label: 'پیام‌ها', ico: ICO_MSG, match: ['messages.php'], isMsg: true },
+            ];
+        }
+
+        const nav = document.createElement('nav');
+        nav.id = 'gzmPwaTabbar';
+        nav.className = 'gzm-pwa-tabbar';
+        nav.setAttribute('aria-label', 'ناوبری سریع پنل غزال');
+        nav.innerHTML = tabs.map(t => {
+            const active = t.match.indexOf(curFile) !== -1 ? ' is-active' : '';
+            const badge = t.isMsg ? '<span class="gzm-pwa-badge" id="gzmPwaDockBadge" style="display:none;">0</span>' : '';
+            return '<a class="gzm-pwa-tab' + active + '" href="' + t.href + '">' +
+                '<span class="gzm-pwa-tab-ico">' + t.ico + badge + '</span>' +
+                '<span class="gzm-pwa-tab-lbl">' + t.label + '</span>' +
+            '</a>';
+        }).join('') +
+        '<button type="button" class="gzm-pwa-tab" id="gzmPwaMenuBtn">' +
+            '<span class="gzm-pwa-tab-ico">' + ICO_MENU + '</span>' +
+            '<span class="gzm-pwa-tab-lbl">منو</span>' +
+        '</button>';
+
+        document.body.appendChild(nav);
+        const menuBtn = document.getElementById('gzmPwaMenuBtn');
+        if (menuBtn) {
+            menuBtn.addEventListener('click', () => {
+                const toggle = document.getElementById('mobileMenuToggle');
+                if (toggle) toggle.click();
+            });
+        }
+    }
+
     function bootGlobal() {
+        mountStandaloneBottomTabbar();
+        mountStandalonePushPrompt();
         if (!isMessagesPage) {
             checkUnread(true);
             syncPushOwner();
             setInterval(() => checkUnread(false), 25000);
         } else {
-            // On messages.php, messenger.js handles push sync & polling; global handles tab presence only
             cleanupOtherRolePushSubs();
         }
     }

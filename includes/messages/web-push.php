@@ -303,14 +303,21 @@ function push_send_single(array $sub, array $payload, array $vapid) {
     }
 
     $ch = curl_init($sub['endpoint']);
-    curl_setopt_array($ch, [
+    $curl_opts = [
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $body,
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 6,
-        CURLOPT_CONNECTTIMEOUT => 4,
-    ]);
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_CONNECTTIMEOUT => 5,
+    ];
+    if (defined('CURL_IPRESOLVE_V4')) {
+        $curl_opts[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+    }
+    if (defined('CURL_HTTP_VERSION_2TLS')) {
+        $curl_opts[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_2TLS;
+    }
+    curl_setopt_array($ch, $curl_opts);
     $resp = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
@@ -503,32 +510,28 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
 
     $subs = [];
     foreach ($by_user as $uid => $ulist) {
-        // 1. Suppress redundant OS push if user is actively staring at messages.php on any device right now
-        if (!$bypass_quiet) {
-            $actively_viewing = false;
-            foreach ($ulist as $rs) {
-                $idle = (int)($rs['idle_sec'] ?? 99999);
-                if (!empty($rs['tab_open']) && !empty($rs['viewing_messages']) && $idle <= 25) {
-                    $actively_viewing = true;
-                    break;
-                }
-            }
-            if ($actively_viewing) {
+        // Per-device smart delivery:
+        // - Mobile / Standalone PWA (`is_mobile_or_pwa = 1`): ALWAYS deliver background Web Push (even if a desktop tab is also open!)
+        // - Desktop browser tab (`is_mobile_or_pwa = 0`):
+        //     * Skip if THIS specific desktop tab is currently focused on messages.php (in-app live poll + chime handles it)
+        //     * Deliver only while a panel tab is genuinely open (`tab_open = 1 AND idle_sec <= 150`) OR explicit opt-in `allow_bg = 1`
+        foreach ($ulist as $rs) {
+            if ($only_device_key !== '') {
+                $subs[] = $rs;
                 continue;
             }
-        }
-
-        // 2. Deliver ONLY to eligible devices:
-        //    - Mobile / Standalone PWA: always eligible
-        //    - Desktop browser tab: ONLY when tab is genuinely open (tab_open=1 & idle<=150s) OR explicit opt-in allow_bg=1
-        //    - Explicit single-device test ($only_device_key !== ''): always test that device
-        foreach ($ulist as $rs) {
             $idle = (int)($rs['idle_sec'] ?? 99999);
             $is_mobile = !empty($rs['is_mobile_or_pwa']);
+            if ($is_mobile) {
+                $subs[] = $rs;
+                continue;
+            }
+            if (!$bypass_quiet && !empty($rs['tab_open']) && !empty($rs['viewing_messages']) && $idle <= 25) {
+                continue;
+            }
             $is_live_desktop = !empty($rs['tab_open']) && $idle <= 150;
             $has_opt_in_bg = !empty($rs['allow_bg']);
-
-            if ($only_device_key !== '' || $is_mobile || $is_live_desktop || $has_opt_in_bg) {
+            if ($is_live_desktop || $has_opt_in_bg) {
                 $subs[] = $rs;
             }
         }
@@ -577,14 +580,21 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
                     $headers[] = 'Content-Length: 0';
                 }
                 $ch = curl_init($sub['endpoint']);
-                curl_setopt_array($ch, [
+                $m_opts = [
                     CURLOPT_POST => true,
                     CURLOPT_POSTFIELDS => $body,
                     CURLOPT_HTTPHEADER => $headers,
                     CURLOPT_RETURNTRANSFER => true,
-                    CURLOPT_TIMEOUT => 6,
-                    CURLOPT_CONNECTTIMEOUT => 4,
-                ]);
+                    CURLOPT_TIMEOUT => 10,
+                    CURLOPT_CONNECTTIMEOUT => 5,
+                ];
+                if (defined('CURL_IPRESOLVE_V4')) {
+                    $m_opts[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+                }
+                if (defined('CURL_HTTP_VERSION_2TLS')) {
+                    $m_opts[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_2TLS;
+                }
+                curl_setopt_array($ch, $m_opts);
                 curl_multi_add_handle($mh, $ch);
                 $handles[] = ['ch' => $ch, 'sub' => $sub];
             }
@@ -613,6 +623,7 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
                     $failed++;
                     $err_msg = $err ?: ($code >= 300 ? ('HTTP ' . $code . ' ' . substr((string)$resp, 0, 120)) : 'push_error');
                     $errors[] = $err_msg;
+                    error_log('web-push multi fail uid=' . (int)$sub['user_id'] . ' ep=' . substr((string)$sub['endpoint'], 0, 48) . ' err=' . $err_msg);
                     if ($code === 404 || $code === 410) {
                         try { $del_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
                     }
@@ -634,7 +645,10 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
                 try { $ok_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
             } else {
                 $failed++;
-                if (!empty($res['error'])) $errors[] = $res['error'];
+                if (!empty($res['error'])) {
+                    $errors[] = $res['error'];
+                    error_log('web-push single fail uid=' . (int)$sub['user_id'] . ' ep=' . substr((string)$sub['endpoint'], 0, 48) . ' err=' . $res['error']);
+                }
                 if (!empty($res['gone'])) {
                     try { $del_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
                 }

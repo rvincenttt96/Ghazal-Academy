@@ -67,17 +67,19 @@ if (isset($lg_nav_aliases[$current_page])) {
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#0b0f19">
+    <meta name="application-name" content="پنل غزال">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="پنل غزال">
-    <link rel="manifest" href="manifest.json?v=pwa2">
+    <link rel="manifest" href="manifest.json?v=pwa4" crossorigin="use-credentials">
     <link rel="icon" type="image/png" href="/assets/icons/favicon-32x32.png">
-    <link rel="apple-touch-icon" sizes="192x192" href="/assets/icons/android-chrome-192x192.png">
-    <title><?= $title ?> - پنل آموزشی</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
+    <title>پنل غزال — <?= htmlspecialchars($title) ?></title>
     <link href="../../assets/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="../../assets/css/dashboard-style.css?v=<?= time() ?>" rel="stylesheet">
     <link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
+    <link href="/assets/css/pwa-native.css?v=pwa4" rel="stylesheet">
     <?php if (!empty($wall) && !empty($wall['css'])): ?>
     <link href="<?= htmlspecialchars($wall['css']) ?>" rel="stylesheet">
     <?php endif; ?>
