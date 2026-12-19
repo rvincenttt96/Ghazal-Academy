@@ -183,16 +183,28 @@ if ($token !== '' && $track_id > 0) {
                 // 5) Notify Mattermost Transaction Agent (non-blocking)
                 if (function_exists('zibal_notify_mattermost')) {
                     try {
+                        $net_toman = (int)$sess['tuition_toman'] + (int)$sess['books_toman'];
+                        $paid_rial_val = (int)($ver['amount'] ?? (($net_toman + (int)$sess['fee_toman']) * 10));
+                        $detail_parts = [];
+                        if (trim((string)($sess['term_label'] ?? '')) !== '') {
+                            $detail_parts[] = trim((string)$sess['term_label']);
+                        }
+                        if (trim((string)($sess['level_name'] ?? '')) !== '') {
+                            $detail_parts[] = 'لول ' . trim((string)$sess['level_name']);
+                        }
+                        if ($include_books) {
+                            $detail_parts[] = 'همراه با کتاب' . ($pickup_code !== '' ? (' | کد تحویل: ' . $pickup_code) : '');
+                        }
                         zibal_notify_mattermost([
-                            'student_name' => (string)$sess['student_name'],
-                            'student_code' => (string)$sess['student_code'],
-                            'term_label' => (string)$sess['term_label'] . ($include_books ? ' + کتاب' : ''),
-                            'amount_toman' => (int)$sess['tuition_toman'] + (int)$sess['books_toman'],
-                            'fee_toman' => (int)$sess['fee_toman'],
-                            'ref_number' => $ref_number,
-                            'track_id' => $track_id,
-                            'card_number' => $card_number,
-                            'source' => 'لینک پرداخت سریع اولیا',
+                            'section' => 'لینک پرداخت سریع اولیا',
+                            'payer' => (string)($sess['student_name'] ?: '—'),
+                            'code' => (string)($sess['student_code'] ?? ''),
+                            'detail' => implode(' — ', $detail_parts),
+                            'base_toman' => $net_toman,
+                            'paid_rial' => $paid_rial_val,
+                            'track_id' => (string)$track_id,
+                            'ref_number' => (string)$ref_number,
+                            'card_number' => (string)$card_number,
                         ]);
                     } catch (Throwable $me) {
                         // non-blocking
