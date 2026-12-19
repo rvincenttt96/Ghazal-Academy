@@ -1726,15 +1726,37 @@
         return (await navigator.serviceWorker.getRegistration('./')) || reg;
     }
 
+    function syncQuietHoursDim() {
+        const grid = $('gzmQuietGrid');
+        const chk = $('gzmQuietEnabled');
+        if (grid && chk) {
+            grid.classList.toggle('is-dimmed', !chk.checked);
+        }
+    }
+    const quietChkEl = $('gzmQuietEnabled');
+    if (quietChkEl) quietChkEl.addEventListener('change', syncQuietHoursDim);
+
+    function setPushStatusBadge(kind) {
+        const ico = $('gzmPushStatusIco');
+        if (!ico) return;
+        ico.classList.remove('is-ok', 'is-warn', 'is-err');
+        if (kind) ico.classList.add(kind);
+    }
+
     async function refreshPushState() {
         const dot = $('gzmPushDot');
         const statusText = $('gzmPushStatusText');
         const subText = $('gzmPushSubText');
         const toggleBtn = $('gzmPushToggleBtn');
         const testBtn = $('gzmPushTestBtn');
+        const actionsRow = $('gzmPushActionsRow');
+        const iosGuide = $('gzmIosGuide');
+        const iosSteps = $('gzmIosSteps');
         const promptBar = $('gzmPushPromptBar');
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isIOSChrome = isIOS && /CriOS/i.test(ua);
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
         try {
             pushConfig = await apiGet({ action: 'push_config' });
@@ -1742,20 +1764,44 @@
                 $('gzmQuietEnabled').checked = !!pushConfig.prefs.quiet_enabled;
                 $('gzmQuietStart').value = pushConfig.prefs.quiet_start || '22:00';
                 $('gzmQuietEnd').value = pushConfig.prefs.quiet_end || '07:00';
+                syncQuietHoursDim();
             }
         } catch (e) {}
 
         if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') {
             if (dot) dot.classList.remove('is-on');
             if (promptBar) promptBar.style.display = 'none';
-            if (testBtn) testBtn.disabled = true;
-            if (statusText) statusText.textContent = isIOS && !isStandalone ? 'برای اعلان در آیفون، پنل را به صفحه اصلی اضافه کنید' : 'مرورگر شما از Web Push پشتیبانی نمی‌کند';
-            if (subText) subText.textContent = isIOS && !isStandalone
-                ? 'در Safari دکمه Share را بزنید و گزینه Add to Home Screen را انتخاب کنید؛ سپس از آیکون روی صفحه وارد شوید تا اعلان‌ها فعال شوند.'
-                : 'لطفاً از Chrome، Edge یا Safari جدید استفاده کنید.';
-            if (toggleBtn) toggleBtn.disabled = true;
+            if (isIOS && !isStandalone) {
+                setPushStatusBadge('is-warn');
+                if (statusText) statusText.textContent = 'برای اعلان در آیفون، پنل را به صفحه اصلی اضافه کنید';
+                if (subText) subText.textContent = isIOSChrome
+                    ? 'در مرورگر Chrome آیفون، اعلان‌ها فقط پس از نصب پنل روی صفحه اصلی (Home Screen) فعال می‌شوند.'
+                    : 'در آیفون، اعلان‌ها فقط زمانی فعال می‌شوند که پنل را روی صفحه اصلی (Home Screen) نصب کنید.';
+                if (actionsRow) actionsRow.style.display = 'none';
+                if (iosGuide) iosGuide.style.display = 'flex';
+                if (iosSteps) {
+                    const step1 = isIOSChrome
+                        ? 'دکمه <strong>اشتراک‌گذاری (↑)</strong> را در نوار بالای Chrome (کنار آدرس سایت) بزنید.'
+                        : 'دکمه <strong>اشتراک‌گذاری (Share)</strong> را در نوار پایین Safari بزنید.';
+                    iosSteps.innerHTML =
+                        '<li><span class="gzm-ios-num">۱</span><span>' + step1 + '</span></li>' +
+                        '<li><span class="gzm-ios-num">۲</span><span>گزینه <strong>Add to Home Screen</strong> (افزودن به صفحه اصلی) و سپس <strong>Add</strong> را بزنید.</span></li>' +
+                        '<li><span class="gzm-ios-num">۳</span><span>پنل را از <strong>آیکون روی صفحه اصلی آیفون</strong> باز کنید و دکمه فعال‌سازی اعلان را بزنید.</span></li>';
+                }
+            } else {
+                setPushStatusBadge('is-err');
+                if (actionsRow) actionsRow.style.display = '';
+                if (iosGuide) iosGuide.style.display = 'none';
+                if (testBtn) testBtn.disabled = true;
+                if (toggleBtn) toggleBtn.disabled = true;
+                if (statusText) statusText.textContent = 'مرورگر شما از Web Push پشتیبانی نمی‌کند';
+                if (subText) subText.textContent = 'لطفاً از Chrome، Edge یا Safari به‌روز استفاده کنید.';
+            }
             return;
         }
+
+        if (actionsRow) actionsRow.style.display = '';
+        if (iosGuide) iosGuide.style.display = 'none';
 
         try {
             const reg = await ensureServiceWorkerReady();
@@ -1787,13 +1833,15 @@
                 currentSubscription = null;
             }
             if (currentSubscription) {
+                setPushStatusBadge('is-ok');
                 if (dot) dot.classList.add('is-on');
                 if (promptBar) promptBar.style.display = 'none';
                 if (testBtn) testBtn.disabled = false;
-                if (statusText) statusText.textContent = 'اعلان Push روی این دستگاه فعال است ✓';
+                if (statusText) statusText.textContent = 'اعلان Push روی این دستگاه فعال است';
                 if (subText) subText.textContent = 'تعداد دستگاه‌های متصل به حساب شما: ' + Number(pushConfig.device_count || 0);
                 if (toggleBtn) { toggleBtn.disabled = false; toggleBtn.textContent = 'غیرفعال‌سازی اعلان این دستگاه'; }
             } else {
+                setPushStatusBadge(Notification.permission === 'denied' ? 'is-err' : '');
                 if (dot) dot.classList.remove('is-on');
                 if (testBtn) testBtn.disabled = true;
                 const dismissed = sessionStorage.getItem('gzm_push_bar_dismissed') === '1';
@@ -1802,11 +1850,12 @@
                 }
                 if (statusText) statusText.textContent = Notification.permission === 'denied' ? 'دسترسی اعلان در مرورگر مسدود شده است' : 'اعلان روی این دستگاه هنوز فعال نیست';
                 if (subText) subText.textContent = Notification.permission === 'denied'
-                    ? 'روی آیکون قفل/تنظیمات کنار آدرس سایت کلیک کنید و Notifications را روی Allow بگذارید، سپس صفحه را رفرش کنید.'
-                    : 'با فعال‌سازی اعلان، حتی وقتی پنل بسته است پیام‌های جدید و اطلاعیه‌ها روی گوشی/سیستم نمایش داده می‌شوند.';
+                    ? 'از تنظیمات کنار آدرس سایت (Notifications) دسترسی را روی Allow بگذارید، سپس صفحه را رفرش کنید.'
+                    : 'با فعال‌سازی اعلان، حتی وقتی پنل بسته است پیام‌های جدید و اطلاعیه‌ها روی گوشی یا سیستم نمایش داده می‌شوند.';
                 if (toggleBtn) { toggleBtn.disabled = Notification.permission === 'denied'; toggleBtn.textContent = 'فعال‌سازی اعلان روی این دستگاه'; }
             }
         } catch (e) {
+            setPushStatusBadge('is-err');
             if (statusText) statusText.textContent = 'خطا در آماده‌سازی Service Worker';
             if (subText) subText.textContent = e && e.message ? e.message : '';
         }

@@ -1057,7 +1057,7 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
 .gzm-toast.err { background: #2a1219; border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
 
 @media (prefers-reduced-motion: reduce) {
-    .gzm-tab-btn, .gzm-icon-btn, .gzm-pill, .gzm-conv-item, .gzm-send-btn, .gzm-btn, .gzm-modal-bg, .gzm-modal, .gzm-toast {
+    .gzm-tab-btn, .gzm-icon-btn, .gzm-pill, .gzm-conv-item, .gzm-send-btn, .gzm-btn, .gzm-modal-bg, .gzm-modal, .gzm-push-modal, .gzm-switch-track, .gzm-switch-thumb, .gzm-quiet-grid, .gzm-time-card, .gzm-toast {
         transition: none !important;
     }
 }
@@ -1198,6 +1198,13 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
 }
 .gzm-push-dot.is-on { background: #10b981; }
 
+.gzm-btn:disabled,
+.gzm-icon-btn:disabled {
+    opacity: 0.44;
+    cursor: not-allowed;
+    transform: none !important;
+}
+
 .gzm-push-status-box {
     background: var(--gzm-surface-2);
     border: 1px solid var(--gzm-border);
@@ -1205,10 +1212,417 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     padding: 12px 14px;
 }
 
+/* Redesigned Push & Quiet Hours Modal (Apple/OLED Sheet) */
+.gzm-push-modal {
+    max-width: 472px;
+    background: #0b0f19;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 28px 68px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    border-radius: 22px;
+}
+
+.gzm-pm-handle {
+    display: none;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    margin: 10px auto 2px;
+    flex-shrink: 0;
+}
+
+.gzm-pm-head {
+    padding: 16px 18px 14px;
+    background: #0b0f19;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 12px;
+}
+
+.gzm-pm-head-title {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.gzm-pm-head-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: rgba(225, 29, 72, 0.16);
+    border: 1px solid rgba(251, 113, 133, 0.32);
+    color: #fda4af;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.gzm-pm-head-ico svg { width: 19px; height: 19px; }
+
+.gzm-pm-head-sub {
+    display: block;
+    font-size: 0.74rem;
+    color: #94a3b8;
+    margin-top: 2px;
+}
+
+.gzm-pm-close svg { width: 17px; height: 17px; }
+
+.gzm-pm-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.gzm-pm-card {
+    background: #111827;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.gzm-pm-status-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    min-width: 0;
+}
+
+.gzm-pm-status-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: rgba(148, 163, 184, 0.14);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #cbd5e1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.gzm-pm-status-ico svg { width: 18px; height: 18px; }
+.gzm-pm-status-ico.is-ok {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.42);
+    color: #6ee7b7;
+}
+.gzm-pm-status-ico.is-warn {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(251, 191, 36, 0.38);
+    color: #fcd34d;
+}
+.gzm-pm-status-ico.is-err {
+    background: rgba(225, 29, 72, 0.18);
+    border-color: rgba(251, 113, 133, 0.4);
+    color: #fda4af;
+}
+
+.gzm-pm-status-copy { min-width: 0; flex: 1; }
+.gzm-pm-status-title {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #f8fafc;
+    line-height: 1.45;
+}
+.gzm-pm-status-sub {
+    font-size: 0.77rem;
+    color: #94a3b8;
+    margin-top: 4px;
+    line-height: 1.65;
+}
+
+.gzm-pm-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+}
+
+.gzm-pm-primary-btn,
+.gzm-pm-test-btn {
+    min-height: 44px;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+/* iOS 3-Step Home Screen Guide */
+.gzm-ios-guide {
+    background: rgba(81, 181, 178, 0.08);
+    border: 1px solid rgba(81, 181, 178, 0.28);
+    border-radius: 13px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.gzm-ios-guide-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #99f6e4;
+}
+
+.gzm-ios-guide-title svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+.gzm-ios-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.gzm-ios-steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 0.79rem;
+    color: #e2e8f0;
+    line-height: 1.6;
+}
+
+.gzm-ios-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: rgba(81, 181, 178, 0.22);
+    border: 1px solid rgba(81, 181, 178, 0.45);
+    color: #99f6e4;
+    font-size: 0.73rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.gzm-ios-note {
+    font-size: 0.73rem;
+    color: #94a3b8;
+    line-height: 1.6;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.gzm-pm-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.gzm-pm-sec-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: #f1f5f9;
+}
+
+.gzm-pm-sec-title svg { width: 16px; height: 16px; color: #99f6e4; flex-shrink: 0; }
+
+/* Tactile iOS Toggle Switch */
+.gzm-switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+    margin: 0;
+}
+
+.gzm-switch-copy { min-width: 0; flex: 1; }
+.gzm-switch-sub {
+    display: block;
+    font-size: 0.74rem;
+    color: #94a3b8;
+    margin-top: 3px;
+}
+
+.gzm-switch {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    width: 48px;
+    height: 28px;
+}
+
+.gzm-switch-input {
+    position: absolute;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    cursor: pointer;
+}
+
+.gzm-switch-track {
+    width: 48px;
+    height: 28px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 3px;
+    display: flex;
+    align-items: center;
+    transition: background-color 180ms var(--gzm-ease), border-color 180ms var(--gzm-ease);
+}
+
+.gzm-switch-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #f8fafc;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    transform: translateX(0);
+    transition: transform 180ms var(--gzm-ease);
+}
+
+.gzm-switch-input:checked + .gzm-switch-track {
+    background: #10b981;
+    border-color: rgba(110, 231, 183, 0.55);
+}
+
+.gzm-switch-input:checked + .gzm-switch-track .gzm-switch-thumb {
+    transform: translateX(-20px);
+}
+
+html[dir="ltr"] .gzm-switch-input:checked + .gzm-switch-track .gzm-switch-thumb {
+    transform: translateX(20px);
+}
+
+.gzm-switch-input:focus-visible + .gzm-switch-track {
+    box-shadow: 0 0 0 3px rgba(81, 181, 178, 0.35);
+}
+
+/* Quiet Hours Separated Time Tiles (Zero-Collision on iOS WebKit) */
+.gzm-quiet-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    transition: opacity 180ms var(--gzm-ease);
+}
+
+.gzm-quiet-grid.is-dimmed {
+    opacity: 0.48;
+}
+
+.gzm-time-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 13px;
+    background: #090d16;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 150ms var(--gzm-ease), box-shadow 150ms var(--gzm-ease);
+}
+
+.gzm-time-card:focus-within {
+    border-color: var(--gzm-teal);
+    box-shadow: 0 0 0 3px rgba(81, 181, 178, 0.2);
+}
+
+.gzm-time-lbl {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #94a3b8;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.gzm-modal input.gzm-time-input {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 4px 6px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    border: none !important;
+    border-radius: 8px !important;
+    background: rgba(255, 255, 255, 0.04) !important;
+    color: #f8fafc !important;
+    font-family: inherit !important;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    font-variant-numeric: tabular-nums !important;
+    text-align: center !important;
+    direction: ltr !important;
+    color-scheme: dark;
+    -webkit-appearance: none;
+    appearance: none;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.gzm-pm-foot {
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+    background: #0b0f19;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+}
+
+.gzm-pm-foot .gzm-btn {
+    min-height: 44px;
+    justify-content: center;
+}
+
+@media (max-width: 600px) {
+    .gzm-push-modal-bg {
+        align-items: flex-end !important;
+        padding: 0 !important;
+    }
+    .gzm-push-modal {
+        max-width: 100% !important;
+        max-height: 90dvh !important;
+        border-radius: 24px 24px 0 0 !important;
+        border-bottom: none !important;
+        transform: translateY(28px) scale(1);
+        transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms var(--gzm-ease);
+    }
+    .gzm-push-modal-bg.is-open .gzm-push-modal {
+        transform: translateY(0) scale(1);
+    }
+    .gzm-pm-handle {
+        display: block;
+    }
+    .gzm-pm-actions {
+        grid-template-columns: 1fr;
+    }
+}
+
 .gzm-quiet-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
 }
 
 .gzm-check-row {

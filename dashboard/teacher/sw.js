@@ -1,4 +1,4 @@
-const CACHE_NAME = 'educational-panel-tch-v6';
+const CACHE_NAME = 'educational-panel-tch-v7';
 const BASE_PATH = '/dashboard/teacher/';
 const urlsToCache = [
     BASE_PATH,
@@ -57,17 +57,11 @@ self.addEventListener('push', event => {
     };
     event.waitUntil(
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-            let viewingActiveMessages = false;
             list.forEach(c => {
-                if (c.focused && c.url && c.url.indexOf('/messages.php') !== -1) {
-                    viewingActiveMessages = true;
-                }
                 c.postMessage({ type: 'gzm_push_received', tag: options.tag });
             });
-            const mustShow = !!data.requireInteraction || data.tag === 'gzm-test' || !viewingActiveMessages;
-            if (mustShow) {
-                return self.registration.showNotification(title, options);
-            }
+            // Always showNotification to satisfy strict iOS WebKit userVisibleOnly enforcement
+            return self.registration.showNotification(title, options);
         })
     );
 });

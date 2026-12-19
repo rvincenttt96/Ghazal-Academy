@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg13">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg14">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -347,53 +347,101 @@ $is_sup = ($msg_role === 'supervisor');
     </div>
 </div>
 
-<!-- Modal: Push Notifications & Quiet Hours -->
-<div class="gzm-modal-bg" id="gzmPushModal" aria-hidden="true">
-    <div class="gzm-modal" role="dialog" aria-modal="true">
-        <div class="gzm-modal-head">
-            <h3>تنظیمات اعلان (Push) و ساعات سکوت</h3>
-            <button type="button" class="gzm-icon-btn" data-close-modal="gzmPushModal">×</button>
+<!-- Modal: Push Notifications & Quiet Hours (Redesigned Apple/OLED Sheet) -->
+<div class="gzm-modal-bg gzm-push-modal-bg" id="gzmPushModal" aria-hidden="true">
+    <div class="gzm-modal gzm-push-modal" role="dialog" aria-modal="true" aria-labelledby="gzmPushModalTitle">
+        <div class="gzm-pm-handle" aria-hidden="true"></div>
+        <div class="gzm-modal-head gzm-pm-head">
+            <div class="gzm-pm-head-title">
+                <span class="gzm-pm-head-ico" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                </span>
+                <div>
+                    <h3 id="gzmPushModalTitle">اعلان‌ها و ساعات سکوت</h3>
+                    <span class="gzm-pm-head-sub">مدیریت نوتیفیکیشن دستگاه‌ها و سکوت شبانه</span>
+                </div>
+            </div>
+            <button type="button" class="gzm-icon-btn gzm-pm-close" data-close-modal="gzmPushModal" aria-label="بستن">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </div>
-        <div class="gzm-modal-body" style="display:flex;flex-direction:column;gap:14px;">
-            <div class="gzm-push-status-box" id="gzmPushStatusBox">
-                <div id="gzmPushStatusText" style="font-weight:800;font-size:.9rem;">در حال بررسی وضعیت دستگاه…</div>
-                <div id="gzmPushSubText" style="font-size:.78rem;color:#94a3b8;margin-top:4px;line-height:1.6;"></div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="gzm-btn gzm-btn-primary" id="gzmPushToggleBtn" style="flex:1;">فعال‌سازی اعلان روی این دستگاه</button>
-                <button type="button" class="gzm-btn gzm-btn-ghost" id="gzmPushTestBtn">ارسال اعلان تستی</button>
-            </div>
-            <hr style="border-color:rgba(255,255,255,0.08);margin:2px 0;">
-            <div>
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                    <span class="gzm-mon-label">دستگاه‌های متصل (مدیریت نشست‌ها)</span>
+
+        <div class="gzm-modal-body gzm-pm-body">
+            <!-- Section 1: Device Push Status & Actions -->
+            <section class="gzm-pm-card" id="gzmPushStatusBox">
+                <div class="gzm-pm-status-row">
+                    <span class="gzm-pm-status-ico" id="gzmPushStatusIco" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    </span>
+                    <div class="gzm-pm-status-copy">
+                        <div id="gzmPushStatusText" class="gzm-pm-status-title">در حال بررسی وضعیت دستگاه…</div>
+                        <div id="gzmPushSubText" class="gzm-pm-status-sub"></div>
+                    </div>
+                </div>
+
+                <!-- Standard Push Action Buttons (Hidden on non-installed iOS browser tabs) -->
+                <div class="gzm-pm-actions" id="gzmPushActionsRow">
+                    <button type="button" class="gzm-btn gzm-btn-primary gzm-pm-primary-btn" id="gzmPushToggleBtn">فعال‌سازی اعلان روی این دستگاه</button>
+                    <button type="button" class="gzm-btn gzm-btn-ghost gzm-pm-test-btn" id="gzmPushTestBtn">ارسال تست</button>
+                </div>
+
+                <!-- Dedicated iOS Home-Screen Setup Guide (Shown only on iOS Chrome/Safari tabs) -->
+                <div class="gzm-ios-guide" id="gzmIosGuide" style="display:none;">
+                    <div class="gzm-ios-guide-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                        <span>۳ مرحله تا فعال‌سازی اعلان در آیفون</span>
+                    </div>
+                    <ol class="gzm-ios-steps" id="gzmIosSteps"></ol>
+                    <div class="gzm-ios-note">اپل در آیفون (چه Chrome و چه Safari) اجازهٔ اعلان را فقط پس از «افزودن به صفحه اصلی» فعال می‌کند.</div>
+                </div>
+            </section>
+
+            <!-- Section 2: Connected Devices / Sessions -->
+            <section class="gzm-pm-card">
+                <div class="gzm-pm-sec-head">
+                    <div class="gzm-pm-sec-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        <span>دستگاه‌های متصل</span>
+                    </div>
                     <button type="button" class="gzm-btn gzm-btn-ghost gzm-btn-xs" id="gzmDevicesRefreshBtn">بروزرسانی</button>
                 </div>
                 <div class="gzm-device-list" id="gzmDeviceList">
                     <div class="gzm-empty-side" style="padding:12px;">در حال بارگذاری…</div>
                 </div>
-            </div>
-            <hr style="border-color:rgba(255,255,255,0.08);margin:2px 0;">
-            <div>
-                <label class="gzm-check-row" style="margin-bottom:10px;">
-                    <input type="checkbox" id="gzmQuietEnabled">
-                    <span>فعال‌سازی ساعات سکوت (ارسال نکردن نوتیف چت در شب)</span>
+            </section>
+
+            <!-- Section 3: Quiet Hours (Redesigned Tactile Switch + Separated Time Tiles) -->
+            <section class="gzm-pm-card">
+                <label class="gzm-switch-row" for="gzmQuietEnabled">
+                    <div class="gzm-switch-copy">
+                        <div class="gzm-pm-sec-title">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                            <span>ساعات سکوت شبانه</span>
+                        </div>
+                        <span class="gzm-switch-sub">عدم ارسال اعلان چت در بازهٔ انتخابی</span>
+                    </div>
+                    <span class="gzm-switch">
+                        <input type="checkbox" id="gzmQuietEnabled" class="gzm-switch-input">
+                        <span class="gzm-switch-track" aria-hidden="true"><span class="gzm-switch-thumb"></span></span>
+                    </span>
                 </label>
-                <div class="gzm-quiet-row">
-                    <div>
-                        <label class="gzm-mon-label">از ساعت</label>
-                        <input type="time" id="gzmQuietStart" class="gzm-select" value="22:00" style="width:100%;">
-                    </div>
-                    <div>
-                        <label class="gzm-mon-label">تا ساعت</label>
-                        <input type="time" id="gzmQuietEnd" class="gzm-select" value="07:00" style="width:100%;">
-                    </div>
+
+                <div class="gzm-quiet-grid" id="gzmQuietGrid">
+                    <label class="gzm-time-card" for="gzmQuietStart">
+                        <span class="gzm-time-lbl">از ساعت</span>
+                        <input type="time" id="gzmQuietStart" class="gzm-time-input" value="22:00" step="60">
+                    </label>
+                    <label class="gzm-time-card" for="gzmQuietEnd">
+                        <span class="gzm-time-lbl">تا ساعت</span>
+                        <input type="time" id="gzmQuietEnd" class="gzm-time-input" value="07:00" step="60">
+                    </label>
                 </div>
-            </div>
+            </section>
         </div>
-        <div class="gzm-modal-foot">
+
+        <div class="gzm-modal-foot gzm-pm-foot">
             <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmPushModal">بستن</button>
-            <button type="button" class="gzm-btn gzm-btn-primary" id="gzmSavePushPrefsBtn">ذخیره ساعات سکوت</button>
+            <button type="button" class="gzm-btn gzm-btn-primary" id="gzmSavePushPrefsBtn">ذخیره تنظیمات</button>
         </div>
     </div>
 </div>
@@ -490,4 +538,4 @@ $is_sup = ($msg_role === 'supervisor');
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
 <script src="../../assets/js/vendor/lame.min.js?v=1.2.1"></script>
-<script src="../../assets/js/messenger.js?v=msg17"></script>
+<script src="../../assets/js/messenger.js?v=msg18"></script>

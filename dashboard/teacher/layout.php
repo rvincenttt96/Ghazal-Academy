@@ -66,8 +66,14 @@ if (isset($lg_nav_aliases[$current_page])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="robots" content="noindex, nofollow">
-    <link rel="icon" type="image/png" href="../../assets/icons/favicon-32x32.png">
-    <link rel="apple-touch-icon" href="../../assets/icons/favicon-32x32.png">
+    <meta name="theme-color" content="#0b0f19">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="پنل غزال">
+    <link rel="manifest" href="manifest.json?v=pwa2">
+    <link rel="icon" type="image/png" href="/assets/icons/favicon-32x32.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="/assets/icons/android-chrome-192x192.png">
     <title><?= $title ?> - پنل آموزشی</title>
     <link href="../../assets/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="../../assets/css/dashboard-style.css?v=<?= time() ?>" rel="stylesheet">
