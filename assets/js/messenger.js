@@ -939,11 +939,53 @@
         return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
+    function playNotifyChime() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            const ctx = new Ctx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(740, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(980, ctx.currentTime + 0.12);
+            gain.gain.setValueAtTime(0.06, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.23);
+        } catch (e) {}
+    }
+
+    async function ensureServiceWorkerReady() {
+        if (!('serviceWorker' in navigator)) {
+            throw new Error('مرورگر از Service Worker پشتیبانی نمی‌کند.');
+        }
+        let reg = await navigator.serviceWorker.getRegistration('./');
+        if (!reg) {
+            reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
+        }
+        if (reg.active) return reg;
+        const sw = reg.installing || reg.waiting;
+        if (sw) {
+            await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => resolve(), 5000);
+                sw.addEventListener('statechange', () => {
+                    if (sw.state === 'activated') { clearTimeout(timer); resolve(); }
+                });
+            });
+        }
+        return reg;
+    }
+
     async function refreshPushState() {
         const dot = $('gzmPushDot');
         const statusText = $('gzmPushStatusText');
         const subText = $('gzmPushSubText');
         const toggleBtn = $('gzmPushToggleBtn');
+        const testBtn = $('gzmPushTestBtn');
+        const promptBar = $('gzmPushPromptBar');
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
         const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
 
@@ -956,8 +998,10 @@
             }
         } catch (e) {}
 
-        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') {
             if (dot) dot.classList.remove('is-on');
+            if (promptBar) promptBar.style.display = 'none';
+            if (testBtn) testBtn.disabled = true;
             if (statusText) statusText.textContent = isIOS && !isStandalone ? 'برای اعلان در آیفون، پنل را به صفحه اصلی اضافه کنید' : 'مرورگر شما از Web Push پشتیبانی نمی‌کند';
             if (subText) subText.textContent = isIOS && !isStandalone
                 ? 'در Safari دکمه Share را بزنید و گزینه Add to Home Screen را انتخاب کنید؛ سپس از آیکون روی صفحه وارد شوید تا اعلان‌ها فعال شوند.'
@@ -967,22 +1011,96 @@
         }
 
         try {
-            const reg = await navigator.serviceWorker.ready;
+            const reg = await ensureServiceWorkerReady();
             currentSubscription = await reg.pushManager.getSubscription();
             if (currentSubscription) {
                 if (dot) dot.classList.add('is-on');
+                if (promptBar) promptBar.style.display = 'none';
+                if (testBtn) testBtn.disabled = false;
                 if (statusText) statusText.textContent = 'اعلان Push روی این دستگاه فعال است ✓';
                 if (subText) subText.textContent = 'تعداد دستگاه‌های متصل به حساب شما: ' + (pushConfig.device_count || 1);
                 if (toggleBtn) { toggleBtn.disabled = false; toggleBtn.textContent = 'غیرفعال‌سازی اعلان این دستگاه'; }
             } else {
                 if (dot) dot.classList.remove('is-on');
+                if (testBtn) testBtn.disabled = true;
+                const dismissed = sessionStorage.getItem('gzm_push_bar_dismissed') === '1';
+                if (promptBar) {
+                    promptBar.style.display = (Notification.permission !== 'denied' && !dismissed) ? 'flex' : 'none';
+                }
                 if (statusText) statusText.textContent = Notification.permission === 'denied' ? 'دسترسی اعلان در مرورگر مسدود شده است' : 'اعلان روی این دستگاه هنوز فعال نیست';
                 if (subText) subText.textContent = Notification.permission === 'denied'
-                    ? 'از تنظیمات سایت در نوار آدرس مرورگر، گزینه Notifications را روی Allow بگذارید.'
+                    ? 'روی آیکون قفل/تنظیمات کنار آدرس سایت کلیک کنید و Notifications را روی Allow بگذارید، سپس صفحه را رفرش کنید.'
                     : 'با فعال‌سازی اعلان، حتی وقتی پنل بسته است پیام‌های جدید و اطلاعیه‌ها روی گوشی/سیستم نمایش داده می‌شوند.';
                 if (toggleBtn) { toggleBtn.disabled = Notification.permission === 'denied'; toggleBtn.textContent = 'فعال‌سازی اعلان روی این دستگاه'; }
             }
-        } catch (e) {}
+        } catch (e) {
+            if (statusText) statusText.textContent = 'خطا در آماده‌سازی Service Worker';
+            if (subText) subText.textContent = e && e.message ? e.message : '';
+        }
+    }
+
+    async function enableOrDisablePush(triggerBtn) {
+        if (typeof Notification === 'undefined') {
+            toast('مرورگر شما از اعلان پشتیبانی نمی‌کند.', 'err');
+            return;
+        }
+        // IMPORTANT: Request permission synchronously inside click gesture BEFORE any await!
+        let permPromise = null;
+        if (!currentSubscription && Notification.permission !== 'granted') {
+            if (Notification.permission === 'denied') {
+                toast('دسترسی اعلان مسدود است؛ از تنظیمات کنار آدرس سایت (Notifications) آن را Allow کنید.', 'err');
+                return;
+            }
+            permPromise = Notification.requestPermission();
+        }
+
+        if (triggerBtn) triggerBtn.disabled = true;
+        try {
+            if (permPromise) {
+                const perm = await permPromise;
+                if (perm !== 'granted') {
+                    toast('اجازه نمایش اعلان داده نشد.', 'err');
+                    await refreshPushState();
+                    return;
+                }
+            }
+
+            const reg = await ensureServiceWorkerReady();
+            currentSubscription = await reg.pushManager.getSubscription();
+
+            if (currentSubscription && triggerBtn === $('gzmPushToggleBtn')) {
+                const ep = currentSubscription.endpoint;
+                await currentSubscription.unsubscribe();
+                const fd = new FormData();
+                fd.append('endpoint', ep);
+                await apiPost('push_unsubscribe', fd);
+                currentSubscription = null;
+                toast('اعلان روی این دستگاه غیرفعال شد.', 'ok');
+            } else if (!currentSubscription) {
+                if (!pushConfig.vapid_public) {
+                    pushConfig = await apiGet({ action: 'push_config' });
+                }
+                if (!pushConfig.vapid_public) {
+                    throw new Error('کلید VAPID سرور آماده نشد. لطفاً به پشتیبانی اطلاع دهید.');
+                }
+                const sub = await reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlB64ToUint8Array(pushConfig.vapid_public),
+                });
+                const fd = new FormData();
+                fd.append('endpoint', sub.endpoint);
+                fd.append('p256dh', arrayBufToB64Url(sub.getKey('p256dh')));
+                fd.append('auth', arrayBufToB64Url(sub.getKey('auth')));
+                await apiPost('push_subscribe', fd);
+                currentSubscription = sub;
+                toast('اعلان Push با موفقیت فعال شد! می‌توانید تست بزنید.', 'ok');
+            }
+        } catch (err) {
+            toast((err && err.message) || 'خطا در تنظیم اعلان', 'err');
+        } finally {
+            await refreshPushState();
+            if (triggerBtn) triggerBtn.disabled = false;
+        }
     }
 
     const pushBtn = $('gzmPushBtn');
@@ -995,45 +1113,17 @@
 
     const pushToggleBtn = $('gzmPushToggleBtn');
     if (pushToggleBtn) {
-        pushToggleBtn.addEventListener('click', async () => {
-            pushToggleBtn.disabled = true;
-            try {
-                const reg = await navigator.serviceWorker.ready;
-                if (currentSubscription) {
-                    const ep = currentSubscription.endpoint;
-                    await currentSubscription.unsubscribe();
-                    const fd = new FormData();
-                    fd.append('endpoint', ep);
-                    await apiPost('push_unsubscribe', fd);
-                    currentSubscription = null;
-                    toast('اعلان روی این دستگاه غیرفعال شد.', 'ok');
-                } else {
-                    const perm = await Notification.requestPermission();
-                    if (perm !== 'granted') {
-                        toast('اجازه نمایش اعلان داده نشد.', 'err');
-                        await refreshPushState();
-                        return;
-                    }
-                    if (!pushConfig.vapid_public) {
-                        pushConfig = await apiGet({ action: 'push_config' });
-                    }
-                    const sub = await reg.pushManager.subscribe({
-                        userVisibleOnly: true,
-                        applicationServerKey: urlB64ToUint8Array(pushConfig.vapid_public),
-                    });
-                    const fd = new FormData();
-                    fd.append('endpoint', sub.endpoint);
-                    fd.append('p256dh', arrayBufToB64Url(sub.getKey('p256dh')));
-                    fd.append('auth', arrayBufToB64Url(sub.getKey('auth')));
-                    await apiPost('push_subscribe', fd);
-                    currentSubscription = sub;
-                    toast('اعلان Push با موفقیت فعال شد!', 'ok');
-                }
-            } catch (err) {
-                toast(err.message || 'خطا در تنظیم اعلان', 'err');
-            } finally {
-                await refreshPushState();
-            }
+        pushToggleBtn.addEventListener('click', () => enableOrDisablePush(pushToggleBtn));
+    }
+    const quickEnableBtn = $('gzmQuickEnablePushBtn');
+    if (quickEnableBtn) {
+        quickEnableBtn.addEventListener('click', () => enableOrDisablePush(quickEnableBtn));
+    }
+    const dismissBarBtn = $('gzmDismissPushBarBtn');
+    if (dismissBarBtn) {
+        dismissBarBtn.addEventListener('click', () => {
+            sessionStorage.setItem('gzm_push_bar_dismissed', '1');
+            if ($('gzmPushPromptBar')) $('gzmPushPromptBar').style.display = 'none';
         });
     }
 
@@ -1109,6 +1199,7 @@
                 conversation_id: state.activeId || 0,
                 after_id: state.lastMsgId || 0,
             });
+            const prevTotal = Number(totalUnreadEl && totalUnreadEl.style.display !== 'none' ? totalUnreadEl.textContent : 0) || 0;
             if (d.conversations) {
                 state.conversations = d.conversations;
                 renderConversations();
@@ -1116,7 +1207,12 @@
             if (d.pending_broadcasts) {
                 renderPendingBroadcasts(d.pending_broadcasts);
             }
-            updateTotalUnread(d.total_unread || 0);
+            const nextTotal = Number(d.total_unread || 0);
+            if (nextTotal > prevTotal) {
+                playNotifyChime();
+                toast('پیام جدید دریافت شد!', 'ok');
+            }
+            updateTotalUnread(nextTotal);
             if (state.activeId) {
                 const nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 120;
                 let changed = false;

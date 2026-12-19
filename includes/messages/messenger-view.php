@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg5">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg6">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -33,6 +33,18 @@ $is_sup = ($msg_role === 'supervisor');
 
     <!-- Unacknowledged Mandatory Broadcasts Banner (All Roles) -->
     <div class="gzm-bcast-banner" id="gzmBcastBanner" style="display:none;"></div>
+
+    <!-- 1-Click Push Activation Bar (shown only if Push not yet enabled) -->
+    <div class="gzm-push-bar" id="gzmPushPromptBar" style="display:none;">
+        <div class="gzm-push-bar-copy">
+            <strong>دریافت اعلان پیام‌های جدید حتی وقتی پنل بسته است</strong>
+            <span>با یک کلیک اعلان مرورگر/گوشی را فعال کنید.</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+            <button type="button" class="gzm-btn gzm-btn-primary" id="gzmQuickEnablePushBtn" style="padding:7px 14px;font-size:.8rem;">فعال‌سازی فوری اعلان</button>
+            <button type="button" class="gzm-icon-btn" id="gzmDismissPushBarBtn" aria-label="بستن" style="width:32px;height:32px;">×</button>
+        </div>
+    </div>
 
     <!-- Main Chat Shell -->
     <div class="gzm-shell" id="gzmChatShell">
@@ -349,4 +361,4 @@ $is_sup = ($msg_role === 'supervisor');
 <?php endif; ?>
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
-<script src="../../assets/js/messenger.js?v=msg4"></script>
+<script src="../../assets/js/messenger.js?v=msg6"></script>

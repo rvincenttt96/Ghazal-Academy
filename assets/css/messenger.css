@@ -1051,6 +1051,33 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     margin-bottom: 12px;
 }
 
+.gzm-push-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: linear-gradient(135deg, rgba(81, 181, 178, 0.14), rgba(15, 23, 42, 0.92));
+    border: 1px solid rgba(81, 181, 178, 0.42);
+    border-radius: 14px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+}
+
+.gzm-push-bar-copy strong {
+    display: block;
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: #fff;
+}
+
+.gzm-push-bar-copy span {
+    display: block;
+    font-size: 0.76rem;
+    color: #cbd5e1;
+    margin-top: 2px;
+}
+
 .gzm-bcast-alert {
     background: linear-gradient(135deg, rgba(225, 29, 72, 0.16), rgba(15, 23, 42, 0.94));
     border: 1px solid rgba(251, 113, 133, 0.48);
