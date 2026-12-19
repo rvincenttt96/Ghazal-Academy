@@ -217,6 +217,171 @@
     if (bg) bg.classList.remove('is-open');
   }
 
+  function openBookPaylinkModal() {
+    var books = data.books.filter(function (b) { return Number(b.is_active) === 1; });
+    var rowsHtml = books.map(function (b) {
+      var st = Number(b.stock) || 0;
+      var stTag = st > 0 ? ('<span style="color:#6ee7b7;font-size:0.73rem;">موجودی: ' + st + '</span>') : ('<span style="color:#fcd34d;font-size:0.73rem;">سفارشی ۴۸ ساعته</span>');
+      return '<label data-title="' + esc(b.title.toLowerCase()) + '">' +
+        '<span style="display:flex;align-items:center;gap:8px;min-width:0;"><input type="checkbox" name="bpl-book" value="' + esc(b.title) + '" data-sell="' + (Number(b.sell_price) || 0) + '"><bdi dir="ltr">' + esc(b.title) + '</bdi></span>' +
+        '<span style="display:flex;align-items:center;gap:8px;white-space:nowrap;">' + stTag + '<strong style="font-variant-numeric:tabular-nums;">' + money(b.sell_price) + ' ت</strong></span>' +
+      '</label>';
+    }).join('');
+
+    var pkgCodes = Object.keys(data.packages || {});
+    var pkgOptions = '<option value="">— انتخاب سریع پکیج سطح (اختیاری) —</option>' +
+      pkgCodes.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+
+    var modal = openModal(
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
+        '<div>' +
+          '<h3 style="margin:0;font-size:1.05rem;font-weight:800;">ارسال لینک پرداخت آنلاین کتاب</h3>' +
+          '<p style="margin:3px 0 0;font-size:0.76rem;color:#94a3b8;">سفارش فقط پس از پرداخت موفق در زیبال ثبت می‌شود و کد ۵ رقمی تحویل پیامک می‌گردد.</p>' +
+        '</div>' +
+        '<button type="button" class="gbs-btn gbs-btn-sm" id="bpl-close">بستن</button>' +
+      '</div>' +
+      '<div id="bpl-form-area">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+          '<div class="gbs-field"><label>نام زبان‌آموز *</label><input id="bpl-name" class="gbs-input" placeholder="مثلاً مائده گلستانی"></div>' +
+          '<div class="gbs-field"><label>کد پرونده (اختیاری)</label><input id="bpl-code" class="gbs-input" dir="ltr" inputmode="numeric" placeholder="1666"></div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+          '<div class="gbs-field"><label>شماره موبایل (برای پیامک لینک و کد تحویل)</label><input id="bpl-phone" class="gbs-input" dir="ltr" inputmode="tel" placeholder="09123456789"></div>' +
+          '<div class="gbs-field"><label>انتخاب سریع پکیج سطح</label><select id="bpl-pkg" class="gbs-input">' + pkgOptions + '</select></div>' +
+        '</div>' +
+        '<div class="gbs-field"><label>جستجو و انتخاب کتاب‌ها</label>' +
+          '<input id="bpl-filter" class="gbs-input" placeholder="جستجوی نام کتاب..." style="margin-bottom:8px;">' +
+          '<div class="gbs-book-pick" id="bpl-list">' + rowsHtml + '</div>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.04);">' +
+          '<label style="display:flex;align-items:center;gap:8px;font-size:0.83rem;cursor:pointer;"><input type="checkbox" id="bpl-send-sms" checked> ارسال پیامک لینک به موبایل زبان‌آموز</label>' +
+          '<strong id="bpl-total" style="color:#6ee7b7;font-variant-numeric:tabular-nums;">0 تومان</strong>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
+          '<button type="button" class="gbs-btn" id="bpl-cancel">انصراف</button>' +
+          '<button type="button" class="gbs-btn gbs-btn-primary" id="bpl-submit">ساخت لینک پرداخت آنلاین</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="bpl-result-area" style="display:none;"></div>'
+    );
+
+    modal.querySelector('#bpl-close').onclick = closeModal;
+    modal.querySelector('#bpl-cancel').onclick = closeModal;
+    var listEl = modal.querySelector('#bpl-list');
+    var totalEl = modal.querySelector('#bpl-total');
+    function recalc() {
+      var sum = 0;
+      listEl.querySelectorAll('input[name="bpl-book"]:checked').forEach(function (cb) {
+        sum += Number(cb.getAttribute('data-sell')) || 0;
+      });
+      totalEl.textContent = money(sum) + ' تومان';
+    }
+    var pkgSel = modal.querySelector('#bpl-pkg');
+    if (pkgSel) {
+      pkgSel.addEventListener('change', function () {
+        var code = pkgSel.value;
+        var titles = (data.packages && data.packages[code]) ? data.packages[code] : [];
+        listEl.querySelectorAll('input[name="bpl-book"]').forEach(function (cb) {
+          cb.checked = titles.indexOf(cb.value) !== -1;
+        });
+        recalc();
+      });
+    }
+    listEl.addEventListener('change', recalc);
+    modal.querySelector('#bpl-filter').addEventListener('input', function (e) {
+      var q = (e.target.value || '').trim().toLowerCase();
+      listEl.querySelectorAll('label').forEach(function (lb) {
+        lb.style.display = (!q || (lb.getAttribute('data-title') || '').indexOf(q) !== -1) ? 'flex' : 'none';
+      });
+    });
+
+    modal.querySelector('#bpl-submit').onclick = function () {
+      var stuName = (modal.querySelector('#bpl-name').value || '').trim();
+      var stuCode = faDigitsToEn((modal.querySelector('#bpl-code').value || '').trim());
+      var stuPhone = faDigitsToEn((modal.querySelector('#bpl-phone').value || '').trim());
+      var pkgCode = (pkgSel ? pkgSel.value : '').trim();
+      var sendSms = modal.querySelector('#bpl-send-sms').checked;
+      var picked = [];
+      listEl.querySelectorAll('input[name="bpl-book"]:checked').forEach(function (cb) { picked.push(cb.value); });
+
+      if (!stuName) { toast('نام زبان‌آموز را وارد کنید.', 'err'); modal.querySelector('#bpl-name').focus(); return; }
+      if (!picked.length) { toast('حداقل یک کتاب انتخاب کنید.', 'err'); return; }
+      if (sendSms && stuPhone.replace(/\D+/g, '').length < 10) {
+        toast('برای ارسال پیامک، شماره موبایل معتبر وارد کنید (یا تیک پیامک را بردارید).', 'err');
+        modal.querySelector('#bpl-phone').focus();
+        return;
+      }
+
+      var btn = modal.querySelector('#bpl-submit');
+      btn.disabled = true;
+      btn.textContent = 'در حال ساخت لینک...';
+
+      bsApi('create_book_paylink', {
+        student_name: stuName,
+        student_code: stuCode,
+        student_phone: stuPhone,
+        package_code: pkgCode,
+        books: picked,
+        send_sms: sendSms,
+        ttl_minutes: 2880
+      }).then(function (res) {
+        var formArea = modal.querySelector('#bpl-form-area');
+        var resArea = modal.querySelector('#bpl-result-area');
+        if (formArea) formArea.style.display = 'none';
+        var smsBadge = sendSms
+          ? (res.sms_sent
+            ? '<span class="gbs-badge is-ready">پیامک لینک ارسال شد ✓</span>'
+            : '<span class="gbs-badge is-wait">پیامک ارسال نشد — لینک را دستی کپی و ارسال کنید</span>')
+          : '<span class="gbs-badge is-ordered">لینک آماده ارسال دستی</span>';
+
+        resArea.innerHTML =
+          '<div style="padding:14px;border-radius:14px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.28);margin-bottom:14px;">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">' +
+              '<strong style="color:#6ee7b7;font-size:0.95rem;">لینک پرداخت کتاب ساخته شد</strong>' +
+              smsBadge +
+            '</div>' +
+            '<div style="font-size:0.82rem;color:#cbd5e1;display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-variant-numeric:tabular-nums;">' +
+              '<span>مبلغ کتاب‌ها: <strong>' + money(res.sell_total) + ' ت</strong></span>' +
+              '<span>کارمزد درگاه: <strong>' + money(res.fee_toman) + ' ت</strong></span>' +
+              '<span>جمع پرداختی: <strong style="color:#fde68a;">' + money(res.total_toman) + ' ت</strong></span>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;align-items:center;">' +
+              '<input id="bpl-url-out" class="gbs-input" dir="ltr" readonly value="' + esc(res.url || '') + '" style="flex:1;font-family:ui-monospace,monospace;font-size:0.84rem;">' +
+              '<button type="button" class="gbs-btn gbs-btn-green" id="bpl-copy-btn">کپی لینک</button>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
+            '<button type="button" class="gbs-btn" id="bpl-new-btn">ساخت لینک جدید</button>' +
+            '<button type="button" class="gbs-btn gbs-btn-primary" id="bpl-done-btn">بستن</button>' +
+          '</div>';
+        resArea.style.display = 'block';
+
+        resArea.querySelector('#bpl-done-btn').onclick = closeModal;
+        resArea.querySelector('#bpl-new-btn').onclick = function () { openBookPaylinkModal(); };
+        resArea.querySelector('#bpl-copy-btn').onclick = function () {
+          var urlVal = res.url || '';
+          var inp = resArea.querySelector('#bpl-url-out');
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(urlVal).then(function () {
+              toast('لینک پرداخت کتاب کپی شد.', 'ok');
+            }).catch(function () {
+              if (inp) { inp.select(); try { document.execCommand('copy'); } catch (_) {} }
+              toast('لینک پرداخت کتاب کپی شد.', 'ok');
+            });
+          } else {
+            if (inp) { inp.select(); try { document.execCommand('copy'); } catch (_) {} }
+            toast('لینک پرداخت کتاب کپی شد.', 'ok');
+          }
+        };
+        toast(res.sms_sent ? 'لینک پرداخت ساخته شد و پیامک ارسال گردید.' : 'لینک پرداخت کتاب آماده است.', 'ok');
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'ساخت لینک پرداخت آنلاین';
+        toast(err.message, 'err');
+      });
+    };
+  }
+
   function openWalkinModal() {
     var books = data.books.filter(function (b) { return Number(b.is_active) === 1; });
     var rowsHtml = books.map(function (b) {
@@ -790,6 +955,10 @@
           '<p>مدیریت یکپارچه سفارش‌های آنلاین دانش‌آموزان، تحویل با کد ۵ رقمی، موجودی انبار و بات <bdi dir="ltr">bookseller</bdi> مترموست</p>' +
         '</div>' +
         '<div class="gbs-acts">' +
+          '<button type="button" class="gbs-btn gbs-btn-primary" id="gbs-book-paylink-btn">' +
+            '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-left:5px;"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>' +
+            'ارسال لینک پرداخت کتاب' +
+          '</button>' +
           '<button type="button" class="gbs-btn" id="gbs-refresh-btn">' + (loading ? 'در حال بروزرسانی...' : 'بروزرسانی') + '</button>' +
         '</div>' +
       '</div>' +
@@ -829,6 +998,9 @@
     if (!root) return;
     var refBtn = root.querySelector('#gbs-refresh-btn');
     if (refBtn) refBtn.onclick = loadDashboard;
+
+    var paylinkBtn = root.querySelector('#gbs-book-paylink-btn');
+    if (paylinkBtn) paylinkBtn.onclick = openBookPaylinkModal;
 
     var vForm = root.querySelector('#gbs-verify-form');
     if (vForm) {

@@ -877,6 +877,41 @@ function bs_student_orders(PDO $pdo, string $student_code, int $user_id = 0): ar
     return $out;
 }
 
+function bs_book_paylink_ensure_schema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS zibal_book_paylinks (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            token VARCHAR(32) NOT NULL UNIQUE,
+            student_code VARCHAR(40) NOT NULL DEFAULT '',
+            student_name VARCHAR(191) NOT NULL DEFAULT '',
+            student_phone VARCHAR(32) NOT NULL DEFAULT '',
+            package_code VARCHAR(100) NOT NULL DEFAULT '',
+            books_json TEXT NOT NULL,
+            sell_total INT NOT NULL DEFAULT 0,
+            fee_toman INT NOT NULL DEFAULT 0,
+            amount_rial BIGINT NOT NULL DEFAULT 0,
+            status VARCHAR(24) NOT NULL DEFAULT 'active',
+            ttl_minutes INT NOT NULL DEFAULT 2880,
+            expires_at DATETIME NULL,
+            track_id BIGINT NULL,
+            ref_number VARCHAR(64) NULL,
+            card_number VARCHAR(32) NULL,
+            paid_at DATETIME NULL,
+            bs_order_id INT NULL,
+            books_tracking_code VARCHAR(64) NULL,
+            pickup_code VARCHAR(16) NULL,
+            created_by VARCHAR(80) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_bp_status (status),
+            KEY idx_bp_code (student_code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+}
+
 function bs_send_pickup_code_sms(string $raw_phone, string $student_name, string $package_label, string $pickup_code): array
 {
     if (!function_exists('sms_normalize_phone')) {

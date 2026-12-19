@@ -98,6 +98,36 @@ function qp_norm_level_key(string $level): string
 }
 
 /**
+ * Expand common Ghazal Academy level abbreviations into canonical bs_packages keys.
+ * e.g. CE1 -> CONNECTIVITYE1, CPI1 -> CONNECTIVITYPI1, CI1 -> CONNECTIVITYI1, WT5 -> WIDERWORLDT5, PH1 -> PHONICS1, SP4 -> SPROUT4
+ */
+function qp_level_candidates(string $level): array
+{
+    $norm = qp_norm_level_key($level);
+    if ($norm === '') return [];
+    $cands = [$norm];
+
+    if (preg_match('/^C(B|E|PI|I|UI|ADV)(\d+)$/', $norm, $m)) {
+        $cands[] = 'CONNECTIVITY' . $m[1] . $m[2];
+    } elseif (preg_match('/^CONNECTIVITY(B|E|PI|I|UI|ADV)(\d+)$/', $norm, $m)) {
+        $cands[] = 'C' . $m[1] . $m[2];
+    }
+    if (preg_match('/^W{1,2}T(\d+)$/', $norm, $m)) {
+        $cands[] = 'WIDERWORLDT' . $m[1];
+    }
+    if (preg_match('/^PH(\d+)$/', $norm, $m)) {
+        $cands[] = 'PHONICS' . $m[1];
+    }
+    if (preg_match('/^SP(\d+)$/', $norm, $m)) {
+        $cands[] = 'SPROUT' . $m[1];
+    }
+    if (preg_match('/^CPE\d*$/', $norm)) {
+        $cands[] = 'CPE';
+    }
+    return array_values(array_unique($cands));
+}
+
+/**
  * Find the target term for Quick-Pay:
  * 1) Prefers an upcoming/registration term (e.g. Winter 1) if present with highest numeric id.
  * 2) Otherwise picks the newest term by numeric id (CAST(id AS UNSIGNED) DESC) so future terms work automatically.
@@ -130,21 +160,22 @@ function qp_find_target_term(PDO $acc): ?array
  */
 function qp_match_book_package(PDO $panel_pdo, string $level, string $student_code): ?array
 {
-    $norm = qp_norm_level_key($level);
-    if ($norm === '') return null;
+    $cands = qp_level_candidates($level);
+    if (!$cands) return null;
 
     $catalog = bs_student_priced_catalog($panel_pdo);
     $matched = null;
     foreach ($catalog as $pkgCode => $pkg) {
         if (strpos((string)$pkgCode, 'سایر') !== false) continue;
         $pNorm = qp_norm_level_key((string)$pkgCode);
-        if ($pNorm !== '' && $pNorm === $norm) {
+        if ($pNorm !== '' && in_array($pNorm, $cands, true)) {
             $matched = $pkg;
             break;
         }
     }
     // Secondary match: try prefix without trailing spaces/dashes or common aliases (e.g. FCE 1 -> FCE1)
     if (!$matched) {
+        $norm = $cands[0];
         foreach ($catalog as $pkgCode => $pkg) {
             if (strpos((string)$pkgCode, 'سایر') !== false) continue;
             $pNorm = qp_norm_level_key((string)$pkgCode);
@@ -163,7 +194,7 @@ function qp_match_book_package(PDO $panel_pdo, string $level, string $student_co
     // Check if student already ordered this exact package recently (last 60 days, non-returned)
     $pkgCode = (string)$matched['code'];
     $st = $panel_pdo->prepare("
-        SELECT id, pickup_code, status, created_at
+        SELECT id, pickup_code, items_json, status, created_at
         FROM bs_orders
         WHERE student_code = ?
           AND status <> 'returned'
@@ -173,11 +204,18 @@ function qp_match_book_package(PDO $panel_pdo, string $level, string $student_co
     ");
     $st->execute([$student_code]);
     $recentOrders = $st->fetchAll(PDO::FETCH_ASSOC);
+    $pkgTitles = array_map(static function ($it) { return trim((string)$it['title']); }, $matched['items']);
     foreach ($recentOrders as $ord) {
-        $ist = $panel_pdo->prepare("SELECT book_title FROM bs_order_items WHERE order_id = ?");
-        $ist->execute([(int)$ord['id']]);
-        $orderedTitles = array_map('trim', $ist->fetchAll(PDO::FETCH_COLUMN));
-        $pkgTitles = array_map(static function ($it) { return trim((string)$it['title']); }, $matched['items']);
+        $itemsDec = json_decode((string)($ord['items_json'] ?? '[]'), true);
+        if (!is_array($itemsDec)) $itemsDec = [];
+        $orderedTitles = [];
+        foreach ($itemsDec as $it) {
+            if (is_array($it) && !empty($it['title'])) {
+                $orderedTitles[] = trim((string)$it['title']);
+            } elseif (is_string($it) && trim($it) !== '') {
+                $orderedTitles[] = trim($it);
+            }
+        }
         if ($pkgTitles && count(array_intersect($pkgTitles, $orderedTitles)) === count($pkgTitles)) {
             return [
                 'already_ordered' => true,

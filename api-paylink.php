@@ -184,6 +184,91 @@ if ($action === 'bookstore_admin') {
         exit;
     }
 
+    if ($sub === 'create_book_paylink') {
+        require_once __DIR__ . '/includes/zibal.php';
+        require_once __DIR__ . '/includes/sms.php';
+        bs_book_paylink_ensure_schema($pdo);
+
+        $stu_name = trim((string)($input['student_name'] ?? ''));
+        $stu_code = trim((string)($input['student_code'] ?? ''));
+        $stu_phone = sms_normalize_phone((string)($input['student_phone'] ?? ''));
+        $pkg_code = trim((string)($input['package_code'] ?? ''));
+        $books_in = is_array($input['books'] ?? null) ? $input['books'] : [];
+        $ttl = max(60, min(10080, (int)($input['ttl_minutes'] ?? 2880)));
+        $send_sms = !empty($input['send_sms']);
+
+        $clean_books = [];
+        $sell_total = 0;
+        $st_b = $pdo->prepare('SELECT title, sell_price FROM bs_books WHERE title = ? LIMIT 1');
+        foreach ($books_in as $bt) {
+            $t = trim((string)$bt);
+            if ($t === '') continue;
+            $st_b->execute([$t]);
+            $br = $st_b->fetch(PDO::FETCH_ASSOC);
+            $price = $br ? (int)$br['sell_price'] : (function_exists('bookstore_sell_price') ? (int)(bookstore_sell_price($t, 0) ?? 0) : 0);
+            $clean_books[] = ['title' => $t, 'price' => $price];
+            $sell_total += $price;
+        }
+        if (!$clean_books || $sell_total <= 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'حداقل یک کتاب با قیمت معتبر انتخاب کنید.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($stu_name === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'نام زبان‌آموز را وارد کنید.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $fee_toman = zibal_calc_gateway_fee_tomans($sell_total);
+        $total_toman = $sell_total + $fee_toman;
+        $amount_rial = $total_toman * 10;
+        $token = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(10))), 0, 10);
+        $expires_at = date('Y-m-d H:i:s', time() + ($ttl * 60));
+
+        $pdo->prepare("
+            INSERT INTO zibal_book_paylinks
+                (token, student_code, student_name, student_phone, package_code, books_json, sell_total, fee_toman, amount_rial, status, ttl_minutes, expires_at, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+        ")->execute([
+            $token,
+            $stu_code,
+            $stu_name,
+            $stu_phone,
+            $pkg_code,
+            json_encode($clean_books, JSON_UNESCAPED_UNICODE),
+            $sell_total,
+            $fee_toman,
+            $amount_rial,
+            $ttl,
+            $expires_at,
+            $actor,
+        ]);
+
+        $url = 'https://panel.ghazalify.com/book-pay.php?t=' . $token;
+        $sms_ok = false;
+        if ($send_sms && $stu_phone !== '') {
+            $pkg_lbl = $pkg_code !== '' ? " ({$pkg_code})" : '';
+            $msg = "آموزشگاه زبان غزال\n"
+                . "{$stu_name} عزیز، لینک پرداخت آنلاین کتاب{$pkg_lbl} به مبلغ " . number_format($sell_total) . " تومان:\n"
+                . $url . "\n"
+                . "پس از پرداخت، کد ۵ رقمی تحویل کتاب برای شما پیامک می‌شود.";
+            $sr = sms_send_once($stu_phone, $msg);
+            $sms_ok = !empty($sr['ok']);
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'token' => $token,
+            'url' => $url,
+            'sell_total' => $sell_total,
+            'fee_toman' => $fee_toman,
+            'total_toman' => $total_toman,
+            'sms_sent' => $sms_ok,
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($sub === 'send_book_sms') {
         $recipients = is_array($input['recipients'] ?? null) ? $input['recipients'] : [];
         if (!$recipients) {
