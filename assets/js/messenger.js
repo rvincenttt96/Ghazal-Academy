@@ -1027,12 +1027,23 @@
         try {
             const reg = await ensureServiceWorkerReady();
             currentSubscription = await reg.pushManager.getSubscription();
+            // Auto-sync browser subscription to current logged-in account if user switched accounts on same browser
+            if (currentSubscription && Number(pushConfig.device_count || 0) === 0) {
+                try {
+                    const fd = new FormData();
+                    fd.append('endpoint', currentSubscription.endpoint);
+                    fd.append('p256dh', arrayBufToB64Url(currentSubscription.getKey('p256dh')));
+                    fd.append('auth', arrayBufToB64Url(currentSubscription.getKey('auth')));
+                    await apiPost('push_subscribe', fd);
+                    pushConfig.device_count = 1;
+                } catch (e) {}
+            }
             if (currentSubscription) {
                 if (dot) dot.classList.add('is-on');
                 if (promptBar) promptBar.style.display = 'none';
                 if (testBtn) testBtn.disabled = false;
                 if (statusText) statusText.textContent = 'اعلان Push روی این دستگاه فعال است ✓';
-                if (subText) subText.textContent = 'تعداد دستگاه‌های متصل به حساب شما: ' + (pushConfig.device_count || 1);
+                if (subText) subText.textContent = 'تعداد دستگاه‌های متصل به حساب شما: ' + Number(pushConfig.device_count || 0);
                 if (toggleBtn) { toggleBtn.disabled = false; toggleBtn.textContent = 'غیرفعال‌سازی اعلان این دستگاه'; }
             } else {
                 if (dot) dot.classList.remove('is-on');
@@ -1146,6 +1157,14 @@
         pushTestBtn.addEventListener('click', async () => {
             pushTestBtn.disabled = true;
             try {
+                // Ensure current browser subscription is synced to current user before testing
+                if (currentSubscription) {
+                    const sfd = new FormData();
+                    sfd.append('endpoint', currentSubscription.endpoint);
+                    sfd.append('p256dh', arrayBufToB64Url(currentSubscription.getKey('p256dh')));
+                    sfd.append('auth', arrayBufToB64Url(currentSubscription.getKey('auth')));
+                    await apiPost('push_subscribe', sfd);
+                }
                 const d = await apiPost('push_test', new FormData());
                 playNotifyChime();
                 toast(d.message || 'اعلان تستی ارسال شد.', 'ok');

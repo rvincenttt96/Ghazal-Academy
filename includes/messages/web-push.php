@@ -346,6 +346,7 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
 
     $sent = 0;
     $failed = 0;
+    $errors = [];
     $del_st = $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE id = ?");
     $ok_st = $pdo->prepare("UPDATE messenger_push_subscriptions SET last_used_at = NOW(), fail_count = 0 WHERE id = ?");
 
@@ -362,10 +363,11 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
             try { $ok_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
         } else {
             $failed++;
+            if (!empty($res['error'])) $errors[] = $res['error'];
             if (!empty($res['gone'])) {
                 try { $del_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
             }
         }
     }
-    return ['sent' => $sent, 'failed' => $failed];
+    return ['sent' => $sent, 'failed' => $failed, 'total_subs' => count($subs), 'errors' => $errors];
 }

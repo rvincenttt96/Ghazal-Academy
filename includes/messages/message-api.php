@@ -487,7 +487,14 @@ try {
         if ($res['sent'] > 0) {
             msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان تستی به ' . $res['sent'] . ' دستگاه ارسال شد.']);
         }
-        msg_json(['status' => 'error', 'success' => false, 'message' => 'هیچ دستگاه فعالی برای شما ثبت نشده یا مرورگر اجازه اعلان نداده است.'], 400);
+        $detail = !empty($res['errors']) ? (' (' . implode(' | ', array_slice($res['errors'], 0, 2)) . ')') : '';
+        msg_json([
+            'status' => 'error',
+            'success' => false,
+            'message' => ((int)($res['total_subs'] ?? 0) === 0
+                ? 'این دستگاه هنوز به حساب فعلی شما وصل نشده است؛ دکمه غیرفعال‌سازی و سپس فعال‌سازی را بزنید.'
+                : ('ارسال اعلان از سرور به سرویس Push ناموفق بود' . $detail)),
+        ], 400);
     }
 
     // --- Phase 2-A: Targeted Broadcasts with Mandatory Read-Ack ---
