@@ -3,8 +3,8 @@
     window.__gzmGlobalInit = true;
 
     const isMessagesPage = /\/messages\.php(?:$|\?)/.test(window.location.pathname + window.location.search);
-    const STORAGE_KEY = 'gzm_last_seen_total_v1';
-    const STORAGE_MSG_KEY = 'gzm_last_alerted_msg_id_v1';
+    const STORAGE_MSG_KEY = 'gzm_alerted_msg_id_v2';
+    const STORAGE_BCAST_KEY = 'gzm_alerted_bcast_cnt_v2';
 
     // Inject minimal scoped styles for sidebar badge & global toast
     const style = document.createElement('style');
@@ -131,7 +131,29 @@
         }, 5500);
     }
 
-    let firstRun = true;
+    function fireBrowserNotification(title, body, url) {
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        try {
+            if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                navigator.serviceWorker.ready.then(reg => {
+                    reg.showNotification(title, {
+                        body: body,
+                        icon: '/assets/icons/android-chrome-192x192.png',
+                        badge: '/assets/icons/favicon-32x32.png',
+                        dir: 'rtl',
+                        lang: 'fa',
+                        tag: 'gzm-live-' + Date.now(),
+                        silent: false,
+                        data: { url: url }
+                    });
+                }).catch(() => {});
+            } else {
+                const n = new Notification(title, { body: body, icon: '/assets/icons/android-chrome-192x192.png', dir: 'rtl', lang: 'fa' });
+                n.onclick = () => { window.focus(); window.location.href = url; };
+            }
+        } catch (e) {}
+    }
+
     async function checkUnread() {
         if (document.visibilityState === 'hidden') return;
         try {
@@ -146,31 +168,27 @@
             updateNavBadges(total);
 
             if (!isMessagesPage) {
-                const prevTotal = Number(sessionStorage.getItem(STORAGE_KEY) || '0');
                 const lastMsgId = d.latest ? Number(d.latest.id || 0) : 0;
-                const prevAlertedId = Number(sessionStorage.getItem(STORAGE_MSG_KEY) || '0');
+                const prevAlertedId = Number(localStorage.getItem(STORAGE_MSG_KEY) || '0');
+                const pendingB = Number(d.pending_broadcasts || 0);
+                const prevB = Number(localStorage.getItem(STORAGE_BCAST_KEY) || '0');
 
-                const hasNewMsg = lastMsgId > 0 && lastMsgId > prevAlertedId;
-                const increased = !firstRun && total > prevTotal;
-
-                if ((hasNewMsg && !firstRun) || increased) {
+                if (lastMsgId > 0 && lastMsgId > prevAlertedId) {
+                    localStorage.setItem(STORAGE_MSG_KEY, String(lastMsgId));
+                    const title = 'پیام جدید از ' + d.latest.sender_name;
+                    const body = d.latest.preview || 'یک پیام جدید دارید';
+                    const url = 'messages.php?conv_id=' + d.latest.conv_id;
                     playChime();
-                    if (d.latest) {
-                        showGlobalToast(
-                            'پیام جدید از ' + d.latest.sender_name,
-                            d.latest.preview || 'یک پیام جدید دارید',
-                            'messages.php?conv_id=' + d.latest.conv_id
-                        );
-                        sessionStorage.setItem(STORAGE_MSG_KEY, String(lastMsgId));
-                    } else if (Number(d.pending_broadcasts || 0) > 0) {
-                        showGlobalToast('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php');
-                    }
-                } else if (firstRun && lastMsgId > 0 && prevAlertedId === 0) {
-                    sessionStorage.setItem(STORAGE_MSG_KEY, String(lastMsgId));
+                    showGlobalToast(title, body, url);
+                    fireBrowserNotification(title, body, url);
+                } else if (pendingB > 0 && pendingB > prevB) {
+                    localStorage.setItem(STORAGE_BCAST_KEY, String(pendingB));
+                    playChime();
+                    showGlobalToast('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php');
+                    fireBrowserNotification('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php');
                 }
-                sessionStorage.setItem(STORAGE_KEY, String(total));
+                if (pendingB === 0) localStorage.setItem(STORAGE_BCAST_KEY, '0');
             }
-            firstRun = false;
         } catch (e) {}
     }
 
