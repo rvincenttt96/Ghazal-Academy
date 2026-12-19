@@ -944,18 +944,32 @@
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx) return;
             const ctx = new Ctx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(740, ctx.currentTime);
-            osc.frequency.exponentialRampToValueAtTime(980, ctx.currentTime + 0.12);
-            gain.gain.setValueAtTime(0.06, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.23);
+            if (ctx.state === 'suspended') ctx.resume();
+            const now = ctx.currentTime;
+            // Clean pleasant two-tone chime (C6 -> E6)
+            [587.33, 880.0].forEach((freq, idx) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                const t0 = now + idx * 0.11;
+                osc.frequency.setValueAtTime(freq, t0);
+                gain.gain.setValueAtTime(0.001, t0);
+                gain.gain.linearRampToValueAtTime(0.22, t0 + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(t0);
+                osc.stop(t0 + 0.25);
+            });
         } catch (e) {}
+    }
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', ev => {
+            if (ev.data && ev.data.type === 'gzm_push_received') {
+                playNotifyChime();
+            }
+        });
     }
 
     async function ensureServiceWorkerReady() {
@@ -1133,6 +1147,7 @@
             pushTestBtn.disabled = true;
             try {
                 const d = await apiPost('push_test', new FormData());
+                playNotifyChime();
                 toast(d.message || 'اعلان تستی ارسال شد.', 'ok');
             } catch (err) {
                 toast(err.message, 'err');

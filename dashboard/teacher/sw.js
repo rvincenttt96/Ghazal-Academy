@@ -1,4 +1,4 @@
-const CACHE_NAME = 'educational-panel-tch-v3';
+const CACHE_NAME = 'educational-panel-tch-v4';
 const BASE_PATH = '/dashboard/teacher/';
 const urlsToCache = [
     BASE_PATH,
@@ -50,11 +50,19 @@ self.addEventListener('push', event => {
         lang: 'fa',
         tag: data.tag || 'ghazal-msg',
         renotify: true,
+        silent: false,
         requireInteraction: !!data.requireInteraction,
         vibrate: [160, 80, 160],
         data: { url: data.url || (BASE_PATH + 'messages.php') }
     };
-    event.waitUntil(self.registration.showNotification(title, options));
+    event.waitUntil(
+        Promise.all([
+            self.registration.showNotification(title, options),
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+                list.forEach(c => c.postMessage({ type: 'gzm_push_received' }));
+            })
+        ])
+    );
 });
 
 self.addEventListener('notificationclick', event => {
