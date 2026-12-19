@@ -453,4 +453,4 @@ $is_sup = ($msg_role === 'supervisor');
 <?php endif; ?>
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
-<script src="../../assets/js/messenger.js?v=msg11"></script>
+<script src="../../assets/js/messenger.js?v=msg12"></script>

@@ -821,6 +821,7 @@ function msg_total_unread(PDO $pdo, $user_id) {
             JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
             WHERE m.sender_id != ?
               AND m.deleted_at IS NULL
+              AND IFNULL(cp.is_muted, 0) = 0
               AND m.id > COALESCE(cp.last_read_message_id, 0)
         ");
         $st->execute([$user_id, $user_id]);

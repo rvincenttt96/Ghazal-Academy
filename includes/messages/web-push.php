@@ -350,22 +350,103 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
     $del_st = $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE id = ?");
     $ok_st = $pdo->prepare("UPDATE messenger_push_subscriptions SET last_used_at = NOW(), fail_count = 0 WHERE id = ?");
 
-    foreach ($subs as $sub) {
-        $role_path = in_array($sub['role'], ['supervisor', 'teacher', 'student'], true) ? $sub['role'] : 'student';
-        $p = $payload;
-        if (!empty($p['url_suffix'])) {
-            $p['url'] = '/dashboard/' . $role_path . '/' . ltrim($p['url_suffix'], '/');
-            unset($p['url_suffix']);
+    // Parallel batch delivery via curl_multi (up to 20 concurrent handles per batch)
+    $use_multi = function_exists('curl_multi_init') && count($subs) > 1;
+    if ($use_multi) {
+        $chunks = array_chunk($subs, 20);
+        foreach ($chunks as $chunk) {
+            $mh = curl_multi_init();
+            $handles = [];
+            foreach ($chunk as $sub) {
+                $role_path = in_array($sub['role'], ['supervisor', 'teacher', 'student'], true) ? $sub['role'] : 'student';
+                $p = $payload;
+                if (!empty($p['url_suffix'])) {
+                    $p['url'] = '/dashboard/' . $role_path . '/' . ltrim($p['url_suffix'], '/');
+                    unset($p['url_suffix']);
+                }
+                $auth_header = push_build_vapid_header($sub['endpoint'], $vapid);
+                if (!$auth_header) {
+                    $failed++;
+                    $errors[] = 'vapid_sign_failed';
+                    continue;
+                }
+                $json = json_encode($p, JSON_UNESCAPED_UNICODE);
+                $body = push_encrypt_payload($json, $sub['p256dh'], $sub['auth']);
+                $headers = [
+                    'Authorization: ' . $auth_header,
+                    'TTL: 86400',
+                    'Urgency: high',
+                ];
+                if ($body !== null) {
+                    $headers[] = 'Content-Encoding: aes128gcm';
+                    $headers[] = 'Content-Type: application/octet-stream';
+                    $headers[] = 'Content-Length: ' . strlen($body);
+                } else {
+                    $body = '';
+                    $headers[] = 'Content-Length: 0';
+                }
+                $ch = curl_init($sub['endpoint']);
+                curl_setopt_array($ch, [
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => $body,
+                    CURLOPT_HTTPHEADER => $headers,
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_TIMEOUT => 6,
+                    CURLOPT_CONNECTTIMEOUT => 4,
+                ]);
+                curl_multi_add_handle($mh, $ch);
+                $handles[] = ['ch' => $ch, 'sub' => $sub];
+            }
+
+            $running = null;
+            do {
+                $mrc = curl_multi_exec($mh, $running);
+                if ($running && $mrc === CURLM_OK) {
+                    curl_multi_select($mh, 0.25);
+                }
+            } while ($running > 0 && $mrc === CURLM_OK);
+
+            foreach ($handles as $h) {
+                $ch = $h['ch'];
+                $sub = $h['sub'];
+                $resp = curl_multi_getcontent($ch);
+                $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $err = curl_error($ch);
+                curl_multi_remove_handle($mh, $ch);
+                curl_close($ch);
+
+                if ($code >= 200 && $code < 300) {
+                    $sent++;
+                    try { $ok_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
+                } else {
+                    $failed++;
+                    $err_msg = $err ?: ($code >= 300 ? ('HTTP ' . $code . ' ' . substr((string)$resp, 0, 120)) : 'push_error');
+                    $errors[] = $err_msg;
+                    if ($code === 404 || $code === 410) {
+                        try { $del_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
+                    }
+                }
+            }
+            curl_multi_close($mh);
         }
-        $res = push_send_single($sub, $p, $vapid);
-        if ($res['ok']) {
-            $sent++;
-            try { $ok_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
-        } else {
-            $failed++;
-            if (!empty($res['error'])) $errors[] = $res['error'];
-            if (!empty($res['gone'])) {
-                try { $del_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
+    } else {
+        foreach ($subs as $sub) {
+            $role_path = in_array($sub['role'], ['supervisor', 'teacher', 'student'], true) ? $sub['role'] : 'student';
+            $p = $payload;
+            if (!empty($p['url_suffix'])) {
+                $p['url'] = '/dashboard/' . $role_path . '/' . ltrim($p['url_suffix'], '/');
+                unset($p['url_suffix']);
+            }
+            $res = push_send_single($sub, $p, $vapid);
+            if ($res['ok']) {
+                $sent++;
+                try { $ok_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
+            } else {
+                $failed++;
+                if (!empty($res['error'])) $errors[] = $res['error'];
+                if (!empty($res['gone'])) {
+                    try { $del_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
+                }
             }
         }
     }

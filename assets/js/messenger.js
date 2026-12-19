@@ -1120,13 +1120,17 @@
     }
 
     function playNotifyChime() {
+        if (typeof window.__gzmPlayChime === 'function') {
+            window.__gzmPlayChime();
+            return;
+        }
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx) return;
-            const ctx = new Ctx();
+            if (!window.__gzmAudioCtx) window.__gzmAudioCtx = new Ctx();
+            const ctx = window.__gzmAudioCtx;
             if (ctx.state === 'suspended') ctx.resume();
             const now = ctx.currentTime;
-            // Clean pleasant two-tone chime (C6 -> E6)
             [587.33, 880.0].forEach((freq, idx) => {
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
@@ -1148,6 +1152,7 @@
         navigator.serviceWorker.addEventListener('message', ev => {
             if (ev.data && ev.data.type === 'gzm_push_received') {
                 playNotifyChime();
+                if (typeof poll === 'function') poll();
             }
         });
     }

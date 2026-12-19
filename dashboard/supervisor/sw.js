@@ -1,4 +1,4 @@
-const CACHE_NAME = 'educational-panel-sup-v4';
+const CACHE_NAME = 'educational-panel-sup-v5';
 const BASE_PATH = '/dashboard/supervisor/';
 const urlsToCache = [
     BASE_PATH,
@@ -56,12 +56,19 @@ self.addEventListener('push', event => {
         data: { url: data.url || (BASE_PATH + 'messages.php') }
     };
     event.waitUntil(
-        Promise.all([
-            self.registration.showNotification(title, options),
-            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-                list.forEach(c => c.postMessage({ type: 'gzm_push_received' }));
-            })
-        ])
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+            let viewingActiveMessages = false;
+            list.forEach(c => {
+                if (c.focused && c.url && c.url.indexOf('/messages.php') !== -1) {
+                    viewingActiveMessages = true;
+                }
+                c.postMessage({ type: 'gzm_push_received', tag: options.tag });
+            });
+            const mustShow = !!data.requireInteraction || data.tag === 'gzm-test' || !viewingActiveMessages;
+            if (mustShow) {
+                return self.registration.showNotification(title, options);
+            }
+        })
     );
 });
 

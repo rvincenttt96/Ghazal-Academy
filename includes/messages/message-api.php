@@ -38,7 +38,10 @@ try {
                     FROM messages m
                     JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
                     LEFT JOIN users u ON u.id = m.sender_id
-                    WHERE m.sender_id != ? AND m.deleted_at IS NULL AND m.id > COALESCE(cp.last_read_message_id, 0)
+                    WHERE m.sender_id != ?
+                      AND m.deleted_at IS NULL
+                      AND IFNULL(cp.is_muted, 0) = 0
+                      AND m.id > COALESCE(cp.last_read_message_id, 0)
                     ORDER BY m.id DESC
                     LIMIT 1
                 ");
@@ -47,7 +50,9 @@ try {
                 if ($lr) {
                     $prev = trim((string)($lr['message'] ?? ''));
                     if ($prev === '' && !empty($lr['attachment_type'])) {
-                        $prev = $lr['attachment_type'] === 'image' ? 'تصویر ارسال کرد' : 'فایل پیوست ارسال کرد';
+                        $prev = $lr['attachment_type'] === 'image'
+                            ? 'تصویر ارسال کرد'
+                            : ($lr['attachment_type'] === 'audio' ? 'پیام صوتی ارسال کرد' : 'فایل پیوست ارسال کرد');
                     }
                     $latest = [
                         'id' => (int)$lr['id'],

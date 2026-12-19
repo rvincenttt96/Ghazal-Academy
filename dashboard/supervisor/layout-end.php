@@ -13,7 +13,7 @@ require __DIR__ . '/supervisor-ai-chat.php';
 ?>
 <?php endif; ?>
 <script src="/assets/js/supervisor-ai.js?v=a6"></script>
-<script src="/assets/js/messenger-global.js?v=mg4"></script>
+<script src="/assets/js/messenger-global.js?v=mg5"></script>
 <script>
 // منوی موبایل
 document.addEventListener('DOMContentLoaded', function() {

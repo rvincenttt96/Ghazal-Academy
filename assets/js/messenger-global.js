@@ -68,25 +68,31 @@
         return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     }
 
-    let sharedAudioCtx = null;
+    let lastPushReceivedAt = 0;
+    let lastChimeAt = 0;
+    let hasActivePushSub = false;
+
     function unlockAudio() {
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx) return;
-            if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
-            if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+            if (!window.__gzmAudioCtx) window.__gzmAudioCtx = new Ctx();
+            if (window.__gzmAudioCtx.state === 'suspended') window.__gzmAudioCtx.resume();
         } catch (e) {}
     }
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
 
     function playChime() {
+        const nowMs = Date.now();
+        if (nowMs - lastChimeAt < 900) return;
+        lastChimeAt = nowMs;
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx) return;
-            if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
-            if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
-            const ctx = sharedAudioCtx;
+            if (!window.__gzmAudioCtx) window.__gzmAudioCtx = new Ctx();
+            const ctx = window.__gzmAudioCtx;
+            if (ctx.state === 'suspended') ctx.resume();
             const now = ctx.currentTime;
             [587.33, 880.0].forEach((freq, idx) => {
                 const osc = ctx.createOscillator();
@@ -104,10 +110,12 @@
             });
         } catch (e) {}
     }
+    window.__gzmPlayChime = playChime;
 
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', ev => {
             if (ev.data && ev.data.type === 'gzm_push_received') {
+                lastPushReceivedAt = Date.now();
                 playChime();
                 checkUnread();
             }
@@ -153,8 +161,11 @@
         }, 5500);
     }
 
-    function fireBrowserNotification(title, body, url) {
+    function fireBrowserNotification(title, body, url, tag) {
         if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        // Avoid duplicate OS notification when Web Push is already active or just fired
+        if (hasActivePushSub || (Date.now() - lastPushReceivedAt) < 15000) return;
+        const notifTag = tag || 'gzm-live-msg';
         try {
             if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
                 navigator.serviceWorker.ready.then(reg => {
@@ -164,13 +175,14 @@
                         badge: '/assets/icons/favicon-32x32.png',
                         dir: 'rtl',
                         lang: 'fa',
-                        tag: 'gzm-live-' + Date.now(),
+                        tag: notifTag,
+                        renotify: true,
                         silent: false,
                         data: { url: url }
                     });
                 }).catch(() => {});
             } else {
-                const n = new Notification(title, { body: body, icon: '/assets/icons/android-chrome-192x192.png', dir: 'rtl', lang: 'fa' });
+                const n = new Notification(title, { body: body, icon: '/assets/icons/android-chrome-192x192.png', dir: 'rtl', lang: 'fa', tag: notifTag });
                 n.onclick = () => { window.focus(); window.location.href = url; };
             }
         } catch (e) {}
@@ -202,12 +214,12 @@
                     const url = 'messages.php?conv_id=' + d.latest.conv_id;
                     playChime();
                     showGlobalToast(title, body, url);
-                    fireBrowserNotification(title, body, url);
+                    fireBrowserNotification(title, body, url, 'gzm-conv-' + d.latest.conv_id);
                 } else if (pendingB > 0 && pendingB > prevB) {
                     localStorage.setItem(STORAGE_BCAST_KEY, String(pendingB));
                     playChime();
                     showGlobalToast('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php');
-                    fireBrowserNotification('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php');
+                    fireBrowserNotification('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php', 'gzm-broadcast-global');
                 }
                 if (pendingB === 0) localStorage.setItem(STORAGE_BCAST_KEY, '0');
             }
@@ -221,7 +233,8 @@
             const reg = await navigator.serviceWorker.getRegistration('./');
             if (!reg || !reg.pushManager) return;
             const sub = await reg.pushManager.getSubscription();
-            if (!sub) return;
+            if (!sub) { hasActivePushSub = false; return; }
+            hasActivePushSub = true;
             const json = sub.toJSON ? sub.toJSON() : null;
             if (!json || !json.endpoint || !json.keys || !json.keys.p256dh || !json.keys.auth) return;
             const fd = new FormData();
