@@ -156,6 +156,18 @@ try {
     </div>
 
     <div class="col-6 col-md-6 col-lg-4">
+        <a href="messages.php" class="text-decoration-none">
+            <div class="dashboard-card bg-announcement h-100">
+                <div class="card-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path opacity=".4" fill="currentColor" d="M32 128l0 224c0 35.3 28.7 64 64 64l40 0c13.3 0 24 10.7 24 24l0 68 112-84c6.9-5.2 15.3-8 24-8l120 0c35.3 0 64-28.7 64-64l0-224c0-35.3-28.7-64-64-64L96 64c-35.3 0-64 28.7-64 64z"/><path fill="currentColor" d="M179.2 533.6l112-84c1.4-1 3.1-1.6 4.8-1.6l120 0c53 0 96-43 96-96l0-224c0-53-43-96-96-96L96 32C43 32 0 75 0 128L0 352c0 53 43 96 96 96l32 0 0 68c0 15.5 12.5 28 28 28 6.1 0 12-2 16.8-5.6l6.4-4.8z"/></svg>
+                </div>
+                <h5 class="mb-1"><?= st_t('card_messages', 'پیام‌رسان') ?></h5>
+                <p class="mb-0"><?= st_t('card_messages_sub', 'گفت‌وگو با استاد، سوپروایزر و گروه کلاس') ?></p>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-6 col-md-6 col-lg-4">
         <a href="profile.php" class="text-decoration-none">
             <div class="dashboard-card bg-profile h-100">
                 <div class="card-icon">

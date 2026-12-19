@@ -1,0 +1,784 @@
+(function () {
+    const root = document.getElementById('gzmRoot');
+    if (!root) return;
+
+    const apiBase = root.getAttribute('data-api') || '../../includes/messages/message-api.php';
+    const myRole = root.getAttribute('data-role') || 'student';
+
+    const state = {
+        conversations: [],
+        activeId: 0,
+        activeConv: null,
+        messages: [],
+        lastMsgId: 0,
+        filter: 'all',
+        search: '',
+        replyTo: null,
+        editingId: 0,
+        pendingFile: null,
+        deleteTargetId: 0,
+        pollTimer: null,
+        contactsCache: [],
+        sending: false,
+    };
+
+    const $ = id => document.getElementById(id);
+    const shell = $('gzmChatShell');
+    const convListEl = $('gzmConvList');
+    const searchHitsEl = $('gzmSearchHits');
+    const searchInput = $('gzmSearchInput');
+    const totalUnreadEl = $('gzmTotalUnread');
+    const placeholderEl = $('gzmPlaceholder');
+    const chatViewEl = $('gzmChatView');
+    const messagesEl = $('gzmMessages');
+    const inputEl = $('gzmInput');
+    const fileInput = $('gzmFileInput');
+
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    function normFa(s) {
+        return String(s || '').toLowerCase()
+            .replace(/[ي]/g, 'ی').replace(/[ك]/g, 'ک')
+            .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+    }
+
+    function toast(msg, kind) {
+        const wrap = $('gzmToastWrap');
+        if (!wrap) return;
+        const el = document.createElement('div');
+        el.className = 'gzm-toast' + (kind ? ' ' + kind : '');
+        el.textContent = msg;
+        wrap.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('show'));
+        setTimeout(() => {
+            el.classList.remove('show');
+            setTimeout(() => el.remove(), 220);
+        }, 3200);
+    }
+
+    function openModal(id) {
+        const m = $(id);
+        if (!m) return;
+        m.classList.add('is-open');
+        m.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeModal(id) {
+        const m = $(id);
+        if (!m) return;
+        m.classList.remove('is-open');
+        m.setAttribute('aria-hidden', 'true');
+    }
+
+    document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+    });
+    document.querySelectorAll('.gzm-modal-bg').forEach(bg => {
+        bg.addEventListener('click', e => {
+            if (e.target === bg) closeModal(bg.id);
+        });
+    });
+
+    async function apiGet(params) {
+        const qs = new URLSearchParams(params).toString();
+        const r = await fetch(apiBase + '?' + qs, { credentials: 'same-origin' });
+        const d = await r.json();
+        if (!d || !d.success) throw new Error((d && d.message) || 'خطا در ارتباط با سرور');
+        return d;
+    }
+
+    async function apiPost(action, formData) {
+        formData.append('action', action);
+        const r = await fetch(apiBase + '?action=' + encodeURIComponent(action), {
+            method: 'POST',
+            body: formData,
+            credentials: 'same-origin',
+        });
+        const d = await r.json();
+        if (!d || !d.success) throw new Error((d && d.message) || 'خطا در ثبت اطلاعات');
+        return d;
+    }
+
+    function initials(name) {
+        const parts = String(name || '؟').trim().split(/\s+/);
+        return (parts[0] ? parts[0][0] : '؟') + (parts[1] ? parts[1][0] : '');
+    }
+
+    function avatarHtml(conv) {
+        if (conv.type !== 'private') {
+            return '<div class="gzm-avatar is-group"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>';
+        }
+        if (conv.avatar) {
+            return '<div class="gzm-avatar"><img src="' + esc(conv.avatar) + '" alt=""></div>';
+        }
+        return '<div class="gzm-avatar">' + esc(initials(conv.title)) + '</div>';
+    }
+
+    function shortTime(tsStr) {
+        if (!tsStr) return '';
+        const d = new Date(tsStr.replace(' ', 'T'));
+        if (isNaN(d.getTime())) return '';
+        const now = new Date();
+        const sameDay = d.toDateString() === now.toDateString();
+        if (sameDay) {
+            return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        }
+        return String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function updateTotalUnread(n) {
+        if (!totalUnreadEl) return;
+        if (n > 0) {
+            totalUnreadEl.textContent = String(n);
+            totalUnreadEl.style.display = '';
+        } else {
+            totalUnreadEl.style.display = 'none';
+        }
+    }
+
+    function renderConversations() {
+        const q = normFa(state.search);
+        const list = state.conversations.filter(c => {
+            if (state.filter === 'unread' && !(c.unread > 0)) return false;
+            if (state.filter === 'groups' && c.type === 'private') return false;
+            if (state.filter === 'private' && c.type !== 'private') return false;
+            if (q) {
+                const hay = normFa(c.title + ' ' + c.subtitle + ' ' + c.last_message);
+                if (hay.indexOf(q) === -1) return false;
+            }
+            return true;
+        });
+
+        if (!list.length) {
+            convListEl.innerHTML = '<div class="gzm-empty-side">گفت‌وگویی با این فیلتر پیدا نشد.</div>';
+            return;
+        }
+
+        convListEl.innerHTML = list.map(c => {
+            const active = c.id === state.activeId ? ' is-active' : '';
+            const pinMark = c.is_pinned ? '<span class="gzm-tag-mini">سنجاق</span>' : '';
+            const muteMark = c.is_muted ? '<span class="gzm-tag-mini" style="opacity:.65;">بی‌صدا</span>' : '';
+            const grpTag = c.type === 'class_group' ? '<span class="gzm-tag-mini">کلاس</span>' : '';
+            const unreadHtml = c.unread > 0 ? '<span class="gzm-unread-pill">' + c.unread + '</span>' : '';
+            return `
+                <button type="button" class="gzm-conv-item${active}" data-conv-id="${c.id}">
+                    ${avatarHtml(c)}
+                    <div class="gzm-conv-body">
+                        <div class="gzm-conv-top">
+                            <div class="gzm-conv-name"><bdi>${esc(c.title)}</bdi>${grpTag}${pinMark}${muteMark}</div>
+                            <span class="gzm-conv-time"><bdi dir="ltr">${esc(shortTime(c.last_time))}</bdi></span>
+                        </div>
+                        <div class="gzm-conv-bottom">
+                            <div class="gzm-conv-preview">${esc(c.last_message || c.subtitle || 'شروع گفت‌وگو…')}</div>
+                            ${unreadHtml}
+                        </div>
+                    </div>
+                </button>
+            `;
+        }).join('');
+
+        convListEl.querySelectorAll('.gzm-conv-item').forEach(btn => {
+            btn.addEventListener('click', () => openConversation(Number(btn.getAttribute('data-conv-id'))));
+        });
+    }
+
+    function updateChatHeader() {
+        const meta = state.conversations.find(c => c.id === state.activeId);
+        if (!meta) return;
+        $('gzmChatTitle').textContent = meta.title;
+        $('gzmChatSub').textContent = meta.subtitle || '';
+        const av = $('gzmChatAvatar');
+        if (meta.type !== 'private') {
+            av.className = 'gzm-avatar is-group';
+            av.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>';
+            $('gzmMembersBtn').style.display = '';
+        } else {
+            av.className = 'gzm-avatar';
+            av.innerHTML = meta.avatar ? '<img src="' + esc(meta.avatar) + '" alt="">' : esc(initials(meta.title));
+            $('gzmMembersBtn').style.display = 'none';
+        }
+        $('gzmPinBtn').classList.toggle('is-active', !!meta.is_pinned);
+        $('gzmMuteBtn').classList.toggle('is-active', !!meta.is_muted);
+    }
+
+    function renderMessageItem(m) {
+        const isGroup = state.activeConv && state.activeConv.type !== 'private';
+        const rowCls = ['gzm-msg-row'];
+        if (m.is_mine) rowCls.push('is-mine');
+        if (m.is_deleted) rowCls.push('is-deleted');
+
+        let inner = '';
+        if (!m.is_mine && isGroup) {
+            inner += '<div class="gzm-sender-line"><span>' + esc(m.sender_name) + '</span><span class="gzm-sender-role">' + esc(m.sender_role_label) + '</span></div>';
+        }
+        if (m.reply && !m.is_deleted) {
+            inner += '<div class="gzm-quote"><strong>' + esc(m.reply.sender_name) + '</strong><span>' + esc(m.reply.text) + '</span></div>';
+        }
+        if (m.is_deleted) {
+            inner += '<div>این پیام حذف شده است.</div>';
+        } else {
+            if (m.attachment_path) {
+                if (m.attachment_type === 'image') {
+                    inner += '<img class="gzm-att-img" src="' + esc(m.attachment_path) + '" data-lightbox="' + esc(m.attachment_path) + '" alt="' + esc(m.attachment_name) + '">';
+                } else if (m.attachment_type === 'audio') {
+                    inner += '<audio class="gzm-att-audio" controls src="' + esc(m.attachment_path) + '"></audio>';
+                } else {
+                    inner += '<a class="gzm-att-file" href="' + esc(m.attachment_path) + '" download="' + esc(m.attachment_name) + '" target="_blank" rel="noopener">📎 <bdi dir="ltr">' + esc(m.attachment_name || 'فایل پیوست') + '</bdi></a>';
+                }
+            }
+            if (m.message) {
+                inner += '<div>' + esc(m.message).replace(/\n/g, '<br>') + '</div>';
+            }
+        }
+
+        const edited = m.is_edited ? '<span>ویرایش‌شده</span>' : '';
+        const ticks = m.is_mine ? ('<span class="gzm-seen' + (m.is_seen ? ' is-seen' : '') + '">' + (m.is_seen ? '✓✓' : '✓') + '</span>') : '';
+        inner += '<div class="gzm-msg-foot">' + edited + '<span><bdi dir="ltr">' + esc(m.time_hm) + '</bdi></span>' + ticks + '</div>';
+
+        let acts = '';
+        if (!m.is_deleted) {
+            acts += '<div class="gzm-msg-actions">';
+            acts += '<button type="button" class="gzm-act-link" data-act="reply" data-id="' + m.id + '">پاسخ</button>';
+            if (m.can_edit && m.message) {
+                acts += '<button type="button" class="gzm-act-link" data-act="edit" data-id="' + m.id + '">ویرایش</button>';
+            }
+            if (m.can_delete) {
+                acts += '<button type="button" class="gzm-act-link is-del" data-act="delete" data-id="' + m.id + '">حذف</button>';
+            }
+            acts += '</div>';
+        }
+
+        return '<div class="' + rowCls.join(' ') + '" data-msg-id="' + m.id + '"><div class="gzm-bubble">' + inner + '</div>' + acts + '</div>';
+    }
+
+    function renderMessages(scrollBottom) {
+        if (!state.messages.length) {
+            messagesEl.innerHTML = '<div class="gzm-empty-side">هنوز پیامی ثبت نشده است. اولین پیام را بفرستید!</div>';
+            return;
+        }
+        messagesEl.innerHTML = state.messages.map(renderMessageItem).join('');
+        if (scrollBottom) {
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+    }
+
+    async function openConversation(convId) {
+        if (!convId) return;
+        state.activeId = convId;
+        state.lastMsgId = 0;
+        clearReplyOrEdit();
+        placeholderEl.style.display = 'none';
+        chatViewEl.style.display = 'flex';
+        shell.classList.add('is-chat-open');
+        messagesEl.innerHTML = '<div class="gzm-empty-side">در حال بارگذاری پیام‌ها…</div>';
+        renderConversations();
+        updateChatHeader();
+
+        try {
+            const d = await apiGet({ action: 'get_messages', conversation_id: convId });
+            state.activeConv = d.conversation;
+            state.messages = d.messages || [];
+            state.lastMsgId = state.messages.length ? state.messages[state.messages.length - 1].id : 0;
+            const c = state.conversations.find(x => x.id === convId);
+            if (c) c.unread = 0;
+            renderConversations();
+            updateChatHeader();
+            renderMessages(true);
+            inputEl.focus();
+        } catch (err) {
+            toast(err.message, 'err');
+        }
+    }
+
+    function clearReplyOrEdit() {
+        state.replyTo = null;
+        state.editingId = 0;
+        $('gzmReplyBar').style.display = 'none';
+    }
+
+    function clearAttachment() {
+        state.pendingFile = null;
+        fileInput.value = '';
+        $('gzmAttachBar').style.display = 'none';
+    }
+
+    messagesEl.addEventListener('click', e => {
+        const img = e.target.closest('[data-lightbox]');
+        if (img) {
+            $('gzmLightboxImg').src = img.getAttribute('data-lightbox');
+            openModal('gzmLightbox');
+            return;
+        }
+        const btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        const act = btn.getAttribute('data-act');
+        const mid = Number(btn.getAttribute('data-id'));
+        const msg = state.messages.find(x => x.id === mid);
+        if (!msg) return;
+
+        if (act === 'reply') {
+            state.editingId = 0;
+            state.replyTo = msg;
+            $('gzmReplyTitle').textContent = 'پاسخ به ' + msg.sender_name;
+            $('gzmReplyText').textContent = msg.message || msg.attachment_name || 'فایل پیوست';
+            $('gzmReplyBar').style.display = 'flex';
+            inputEl.focus();
+        } else if (act === 'edit') {
+            state.replyTo = null;
+            state.editingId = mid;
+            $('gzmReplyTitle').textContent = 'ویرایش پیام';
+            $('gzmReplyText').textContent = msg.message;
+            $('gzmReplyBar').style.display = 'flex';
+            inputEl.value = msg.message;
+            inputEl.focus();
+        } else if (act === 'delete') {
+            state.deleteTargetId = mid;
+            openModal('gzmDeleteModal');
+        }
+    });
+
+    $('gzmCancelReplyBtn').addEventListener('click', () => {
+        if (state.editingId) inputEl.value = '';
+        clearReplyOrEdit();
+    });
+    $('gzmCancelAttachBtn').addEventListener('click', clearAttachment);
+
+    fileInput.addEventListener('change', () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        if (f.size > 15 * 1024 * 1024) {
+            toast('حجم فایل نباید بیشتر از ۱۵ مگابایت باشد.', 'err');
+            clearAttachment();
+            return;
+        }
+        state.pendingFile = f;
+        $('gzmAttachName').textContent = f.name;
+        $('gzmAttachBar').style.display = 'flex';
+    });
+
+    async function handleSubmit(e) {
+        if (e) e.preventDefault();
+        if (state.sending || !state.activeId) return;
+        const text = inputEl.value.trim();
+
+        if (state.editingId) {
+            if (!text) return;
+            state.sending = true;
+            try {
+                const fd = new FormData();
+                fd.append('message_id', String(state.editingId));
+                fd.append('message', text);
+                await apiPost('edit_message', fd);
+                const m = state.messages.find(x => x.id === state.editingId);
+                if (m) { m.message = text; m.is_edited = true; }
+                inputEl.value = '';
+                clearReplyOrEdit();
+                renderMessages(false);
+                toast('پیام ویرایش شد.', 'ok');
+            } catch (err) {
+                toast(err.message, 'err');
+            } finally {
+                state.sending = false;
+            }
+            return;
+        }
+
+        if (!text && !state.pendingFile) return;
+        state.sending = true;
+        $('gzmSendBtn').disabled = true;
+        try {
+            const fd = new FormData();
+            fd.append('conversation_id', String(state.activeId));
+            fd.append('message', text);
+            if (state.replyTo) fd.append('reply_to_id', String(state.replyTo.id));
+            if (state.pendingFile) fd.append('attachment', state.pendingFile);
+
+            const d = await apiPost('send_message', fd);
+            inputEl.value = '';
+            inputEl.style.height = 'auto';
+            clearReplyOrEdit();
+            clearAttachment();
+            if (d.message) {
+                state.messages.push(d.message);
+                state.lastMsgId = d.message.id;
+            }
+            if (d.conversations) state.conversations = d.conversations;
+            renderMessages(true);
+            renderConversations();
+        } catch (err) {
+            toast(err.message, 'err');
+        } finally {
+            state.sending = false;
+            $('gzmSendBtn').disabled = false;
+            inputEl.focus();
+        }
+    }
+
+    $('gzmComposerForm').addEventListener('submit', handleSubmit);
+    inputEl.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleSubmit();
+        }
+    });
+    inputEl.addEventListener('input', () => {
+        inputEl.style.height = 'auto';
+        inputEl.style.height = Math.min(120, inputEl.scrollHeight) + 'px';
+    });
+
+    $('gzmDeleteConfirmBtn').addEventListener('click', async () => {
+        const mid = state.deleteTargetId;
+        if (!mid) return;
+        try {
+            const fd = new FormData();
+            fd.append('message_id', String(mid));
+            await apiPost('delete_message', fd);
+            const m = state.messages.find(x => x.id === mid);
+            if (m) { m.is_deleted = true; m.message = ''; m.attachment_path = ''; }
+            closeModal('gzmDeleteModal');
+            renderMessages(false);
+            toast('پیام حذف شد.', 'ok');
+        } catch (err) {
+            toast(err.message, 'err');
+        }
+    });
+
+    $('gzmBackBtn').addEventListener('click', () => {
+        shell.classList.remove('is-chat-open');
+    });
+
+    async function togglePref(field) {
+        if (!state.activeId) return;
+        try {
+            const fd = new FormData();
+            fd.append('conversation_id', String(state.activeId));
+            fd.append('field', field);
+            const d = await apiPost('toggle_pref', fd);
+            if (d.conversations) state.conversations = d.conversations;
+            renderConversations();
+            updateChatHeader();
+        } catch (err) {
+            toast(err.message, 'err');
+        }
+    }
+    $('gzmPinBtn').addEventListener('click', () => togglePref('is_pinned'));
+    $('gzmMuteBtn').addEventListener('click', () => togglePref('is_muted'));
+
+    function openMembersModal() {
+        if (!state.activeConv || state.activeConv.type === 'private') return;
+        const members = state.activeConv.members || [];
+        $('gzmMembersTitle').textContent = 'اعضای ' + (state.activeConv.title || 'گروه') + ' (' + members.length + ')';
+        $('gzmMembersList').innerHTML = members.map(m => `
+            <div class="gzm-contact-item" style="cursor:default;">
+                <strong>${esc(m.full_name)}</strong>
+                <span class="gzm-tag-mini">${esc(m.role_label)}</span>
+            </div>
+        `).join('');
+        openModal('gzmMembersModal');
+    }
+    $('gzmMembersBtn').addEventListener('click', openMembersModal);
+    $('gzmChatMetaBtn').addEventListener('click', openMembersModal);
+
+    // Filters & Search
+    $('gzmFilters').querySelectorAll('.gzm-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+            $('gzmFilters').querySelectorAll('.gzm-pill').forEach(p => p.classList.remove('is-active'));
+            pill.classList.add('is-active');
+            state.filter = pill.getAttribute('data-filter') || 'all';
+            renderConversations();
+        });
+    });
+
+    let searchTimer = null;
+    searchInput.addEventListener('input', () => {
+        state.search = searchInput.value.trim();
+        renderConversations();
+        clearTimeout(searchTimer);
+        if (state.search.length < 2) {
+            searchHitsEl.style.display = 'none';
+            return;
+        }
+        searchTimer = setTimeout(async () => {
+            try {
+                const d = await apiGet({ action: 'search_messages', q: state.search });
+                const hits = d.results || [];
+                if (!hits.length) {
+                    searchHitsEl.style.display = 'none';
+                    return;
+                }
+                searchHitsEl.style.display = '';
+                searchHitsEl.innerHTML = '<div style="font-size:.73rem;color:#99f6e4;font-weight:800;padding:4px 8px;">نتایج در متن پیام‌ها:</div>' +
+                    hits.map(h => `
+                        <button type="button" class="gzm-conv-item" data-hit-conv="${h.conversation_id}">
+                            <div class="gzm-conv-body">
+                                <div class="gzm-conv-name">${esc(h.sender_name)}</div>
+                                <div class="gzm-conv-preview">${esc(h.message)}</div>
+                            </div>
+                        </button>
+                    `).join('');
+                searchHitsEl.querySelectorAll('[data-hit-conv]').forEach(b => {
+                    b.addEventListener('click', () => {
+                        searchInput.value = '';
+                        state.search = '';
+                        searchHitsEl.style.display = 'none';
+                        openConversation(Number(b.getAttribute('data-hit-conv')));
+                    });
+                });
+            } catch (e) {}
+        }, 320);
+    });
+
+    document.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            searchInput.focus();
+        }
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.gzm-modal-bg.is-open').forEach(m => closeModal(m.id));
+        }
+    });
+
+    // New Chat Modal
+    async function openNewChatModal() {
+        openModal('gzmNewChatModal');
+        $('gzmContactSearch').value = '';
+        $('gzmContactList').innerHTML = '<div class="gzm-empty-side">در حال بارگذاری مخاطبین مجاز…</div>';
+        try {
+            const d = await apiGet({ action: 'contacts' });
+            state.contactsCache = d.contacts || [];
+            renderContacts('');
+            $('gzmContactSearch').focus();
+        } catch (err) {
+            toast(err.message, 'err');
+        }
+    }
+
+    function renderContacts(q) {
+        const qn = normFa(q);
+        const list = state.contactsCache.filter(c => !qn || normFa(c.full_name + ' ' + c.username + ' ' + c.role_label).indexOf(qn) !== -1);
+        if (!list.length) {
+            $('gzmContactList').innerHTML = '<div class="gzm-empty-side">مخاطبی یافت نشد.</div>';
+            return;
+        }
+        $('gzmContactList').innerHTML = list.map(c => `
+            <button type="button" class="gzm-contact-item" data-dm-id="${c.id}">
+                <div>
+                    <strong style="display:block;font-size:.88rem;">${esc(c.full_name)}</strong>
+                    ${c.username ? '<small style="color:#94a3b8;font-size:.74rem;"><bdi dir="ltr">' + esc(c.username) + '</bdi></small>' : ''}
+                </div>
+                <span class="gzm-tag-mini">${esc(c.role_label)}</span>
+            </button>
+        `).join('');
+        $('gzmContactList').querySelectorAll('[data-dm-id]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const tid = Number(btn.getAttribute('data-dm-id'));
+                try {
+                    const fd = new FormData();
+                    fd.append('target_id', String(tid));
+                    const d = await apiPost('start_dm', fd);
+                    if (d.conversations) state.conversations = d.conversations;
+                    closeModal('gzmNewChatModal');
+                    openConversation(d.conversation_id);
+                } catch (err) {
+                    toast(err.message, 'err');
+                }
+            });
+        });
+    }
+
+    $('gzmNewChatBtn').addEventListener('click', openNewChatModal);
+    $('gzmEmptyNewBtn').addEventListener('click', openNewChatModal);
+    $('gzmContactSearch').addEventListener('input', e => renderContacts(e.target.value));
+
+    // Supervisor: Create Group + Monitor Tab
+    if (myRole === 'supervisor') {
+        const grpBtn = $('gzmNewGroupBtn');
+        const selectedIds = new Set();
+
+        function renderGroupMembers(q) {
+            const qn = normFa(q);
+            const list = state.contactsCache.filter(c => !qn || normFa(c.full_name + ' ' + c.role_label).indexOf(qn) !== -1);
+            $('gzmGroupMemberList').innerHTML = list.map(c => {
+                const checked = selectedIds.has(c.id) ? ' checked' : '';
+                return `
+                    <label class="gzm-contact-item" style="margin:0;">
+                        <span style="display:flex;align-items:center;gap:8px;">
+                            <input type="checkbox" value="${c.id}"${checked} style="width:17px;height:17px;accent-color:#e11d48;">
+                            <strong>${esc(c.full_name)}</strong>
+                        </span>
+                        <span class="gzm-tag-mini">${esc(c.role_label)}</span>
+                    </label>
+                `;
+            }).join('');
+            $('gzmGroupMemberList').querySelectorAll('input[type="checkbox"]').forEach(chk => {
+                chk.addEventListener('change', () => {
+                    const id = Number(chk.value);
+                    if (chk.checked) selectedIds.add(id); else selectedIds.delete(id);
+                });
+            });
+        }
+
+        if (grpBtn) {
+            grpBtn.addEventListener('click', async () => {
+                selectedIds.clear();
+                $('gzmGroupTitle').value = '';
+                $('gzmGroupMemberSearch').value = '';
+                openModal('gzmGroupModal');
+                if (!state.contactsCache.length) {
+                    const d = await apiGet({ action: 'contacts' });
+                    state.contactsCache = d.contacts || [];
+                }
+                renderGroupMembers('');
+            });
+            $('gzmGroupMemberSearch').addEventListener('input', e => renderGroupMembers(e.target.value));
+            $('gzmCreateGroupSubmit').addEventListener('click', async () => {
+                const title = $('gzmGroupTitle').value.trim();
+                if (!title) { toast('عنوان گروه را وارد کنید.', 'err'); return; }
+                if (!selectedIds.size) { toast('حداقل یک عضو انتخاب کنید.', 'err'); return; }
+                try {
+                    const fd = new FormData();
+                    fd.append('title', title);
+                    fd.append('member_ids', Array.from(selectedIds).join(','));
+                    const d = await apiPost('create_group', fd);
+                    if (d.conversations) state.conversations = d.conversations;
+                    closeModal('gzmGroupModal');
+                    toast('گروه ساخته شد.', 'ok');
+                    openConversation(d.conversation_id);
+                } catch (err) {
+                    toast(err.message, 'err');
+                }
+            });
+        }
+
+        // Top Tabs (Chats vs Monitor)
+        let teachersLoaded = false;
+        root.querySelectorAll('.gzm-tab-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                root.querySelectorAll('.gzm-tab-btn').forEach(b => b.classList.remove('is-active'));
+                btn.classList.add('is-active');
+                const tab = btn.getAttribute('data-tab');
+                shell.style.display = tab === 'chats' ? '' : 'none';
+                $('gzmMonitorView').style.display = tab === 'monitor' ? '' : 'none';
+                if (tab === 'monitor' && !teachersLoaded) {
+                    teachersLoaded = true;
+                    try {
+                        const d = await apiGet({ action: 'monitor_teachers' });
+                        $('gzmMonTeacher').innerHTML = '<option value="">یک استاد انتخاب کنید…</option>' +
+                            (d.teachers || []).map(t => '<option value="' + t.id + '">' + esc(t.full_name) + '</option>').join('');
+                    } catch (err) { toast(err.message, 'err'); }
+                }
+            });
+        });
+
+        const monTeacher = $('gzmMonTeacher');
+        if (monTeacher) {
+            monTeacher.addEventListener('change', async () => {
+                const tid = monTeacher.value;
+                $('gzmMonMsgs').innerHTML = '<div class="gzm-empty-side">یک گفت‌وگو از لیست انتخاب کنید.</div>';
+                if (!tid) {
+                    $('gzmMonConvList').innerHTML = '<div class="gzm-empty-side">یک استاد را انتخاب کنید.</div>';
+                    return;
+                }
+                try {
+                    const d = await apiGet({ action: 'monitor_conversations', teacher_id: tid });
+                    const list = d.conversations || [];
+                    if (!list.length) {
+                        $('gzmMonConvList').innerHTML = '<div class="gzm-empty-side">گفت‌وگویی برای این استاد ثبت نشده.</div>';
+                        return;
+                    }
+                    $('gzmMonConvList').innerHTML = list.map(c => `
+                        <button type="button" class="gzm-conv-item" data-mon-conv="${c.conversation_id}">
+                            <div class="gzm-conv-body">
+                                <div class="gzm-conv-name">${esc(c.label)}</div>
+                                <div class="gzm-conv-preview">${esc(c.last_message || 'بدون پیام')}</div>
+                            </div>
+                        </button>
+                    `).join('');
+                    $('gzmMonConvList').querySelectorAll('[data-mon-conv]').forEach(b => {
+                        b.addEventListener('click', async () => {
+                            const cid = b.getAttribute('data-mon-conv');
+                            try {
+                                const md = await apiGet({ action: 'monitor_messages', conversation_id: cid });
+                                const msgs = md.messages || [];
+                                if (!msgs.length) {
+                                    $('gzmMonMsgs').innerHTML = '<div class="gzm-empty-side">پیامی در این گفت‌وگو نیست.</div>';
+                                    return;
+                                }
+                                $('gzmMonMsgs').innerHTML = msgs.map(m => `
+                                    <div class="gzm-bubble" style="border-radius:12px;">
+                                        <div class="gzm-sender-line"><span>${esc(m.sender_name)}</span><span class="gzm-sender-role">${esc(m.sender_role_label)}</span></div>
+                                        <div>${m.is_deleted ? '<em>پیام حذف شده</em>' : esc(m.message || m.attachment_name || '')}</div>
+                                        <div class="gzm-msg-foot"><bdi dir="ltr">${esc(m.created_at)}</bdi></div>
+                                    </div>
+                                `).join('');
+                            } catch (err) { toast(err.message, 'err'); }
+                        });
+                    });
+                } catch (err) { toast(err.message, 'err'); }
+            });
+        }
+    }
+
+    // Bootstrap + Smart Polling (4s, pauses when tab hidden)
+    async function bootstrap() {
+        try {
+            const d = await apiGet({ action: 'bootstrap' });
+            state.conversations = d.conversations || [];
+            updateTotalUnread(d.total_unread || 0);
+            renderConversations();
+
+            // Support ?user_id=X or ?conv_id=X deep links
+            const urlParams = new URLSearchParams(window.location.search);
+            const openConvId = Number(urlParams.get('conv_id') || 0);
+            const openUserId = Number(urlParams.get('user_id') || 0);
+            if (openConvId > 0) {
+                openConversation(openConvId);
+            } else if (openUserId > 0) {
+                const fd = new FormData();
+                fd.append('target_id', String(openUserId));
+                const dm = await apiPost('start_dm', fd);
+                if (dm.conversations) state.conversations = dm.conversations;
+                openConversation(dm.conversation_id);
+            }
+        } catch (err) {
+            convListEl.innerHTML = '<div class="gzm-empty-side">' + esc(err.message) + '</div>';
+        }
+    }
+
+    async function poll() {
+        if (document.visibilityState === 'hidden') return;
+        try {
+            const d = await apiGet({
+                action: 'poll',
+                conversation_id: state.activeId || 0,
+                after_id: state.lastMsgId || 0,
+            });
+            if (d.conversations) {
+                state.conversations = d.conversations;
+                renderConversations();
+            }
+            updateTotalUnread(d.total_unread || 0);
+            if (state.activeId && Array.isArray(d.messages) && d.messages.length) {
+                const nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 120;
+                const existingIds = new Set(state.messages.map(m => m.id));
+                let added = false;
+                d.messages.forEach(m => {
+                    if (!existingIds.has(m.id)) {
+                        state.messages.push(m);
+                        if (m.id > state.lastMsgId) state.lastMsgId = m.id;
+                        added = true;
+                    }
+                });
+                if (added) renderMessages(nearBottom);
+            }
+        } catch (e) {}
+    }
+
+    bootstrap();
+    state.pollTimer = setInterval(poll, 4000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') poll();
+    });
+})();

@@ -1,0 +1,237 @@
+<?php
+/**
+ * Shared Messenger UI template — included by supervisor/messages.php, teacher/messages.php, student/messages.php
+ * Expects $msg_role ('supervisor'|'teacher'|'student') and $msg_user_id (int) to be defined.
+ */
+$msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
+$msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
+$is_sup = ($msg_role === 'supervisor');
+?>
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg1">
+
+<div class="gzm-root" id="gzmRoot"
+     data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
+     data-user-id="<?= $msg_user_id ?>"
+     data-api="../../includes/messages/message-api.php">
+
+    <?php if ($is_sup): ?>
+    <div class="gzm-top-tabs" role="tablist">
+        <button type="button" class="gzm-tab-btn is-active" data-tab="chats">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>گفت‌وگوها و گروه‌های کلاسی</span>
+        </button>
+        <button type="button" class="gzm-tab-btn" data-tab="monitor">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>نظارت بر چت اساتید</span>
+        </button>
+    </div>
+    <?php endif; ?>
+
+    <!-- Main Chat Shell -->
+    <div class="gzm-shell" id="gzmChatShell">
+        <!-- Sidebar: Conversations List -->
+        <aside class="gzm-side">
+            <div class="gzm-side-head">
+                <div class="gzm-side-title">
+                    <h2>پیام‌رسان داخلی</h2>
+                    <span class="gzm-total-badge" id="gzmTotalUnread" style="display:none;">0</span>
+                </div>
+                <div class="gzm-side-actions">
+                    <?php if ($is_sup): ?>
+                    <button type="button" class="gzm-icon-btn" id="gzmNewGroupBtn" title="ساخت گروه جدید">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </button>
+                    <?php endif; ?>
+                    <button type="button" class="gzm-icon-btn gzm-icon-primary" id="gzmNewChatBtn" title="گفت‌وگوی جدید">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="gzm-search-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="search" id="gzmSearchInput" class="gzm-search-input" placeholder="جستجو در چت‌ها و پیام‌ها... (Ctrl+K)" autocomplete="off">
+            </div>
+
+            <div class="gzm-filters" id="gzmFilters" role="tablist">
+                <button type="button" class="gzm-pill is-active" data-filter="all">همه</button>
+                <button type="button" class="gzm-pill" data-filter="unread">نخوانده</button>
+                <button type="button" class="gzm-pill" data-filter="groups">گروه‌ها</button>
+                <button type="button" class="gzm-pill" data-filter="private">خصوصی</button>
+            </div>
+
+            <div class="gzm-search-hits" id="gzmSearchHits" style="display:none;"></div>
+            <div class="gzm-conv-list" id="gzmConvList">
+                <div class="gzm-empty-side">در حال بارگذاری گفت‌وگوها…</div>
+            </div>
+        </aside>
+
+        <!-- Main Pane: Active Chat -->
+        <section class="gzm-main" id="gzmMainPane">
+            <div class="gzm-placeholder" id="gzmPlaceholder">
+                <div class="gzm-placeholder-ico">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </div>
+                <h3>یک گفت‌وگو انتخاب کنید</h3>
+                <p>از لیست سمت راست یکی از گروه‌های کلاسی یا چت‌های خصوصی را باز کنید، یا با دکمهٔ «+» پیام جدید بفرستید.</p>
+                <button type="button" class="gzm-btn gzm-btn-primary" id="gzmEmptyNewBtn">+ شروع گفت‌وگوی جدید</button>
+            </div>
+
+            <div class="gzm-chat-view" id="gzmChatView" style="display:none;">
+                <header class="gzm-chat-head">
+                    <div class="gzm-chat-head-right">
+                        <button type="button" class="gzm-icon-btn gzm-back-btn" id="gzmBackBtn" aria-label="بازگشت">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                        </button>
+                        <div class="gzm-avatar" id="gzmChatAvatar"></div>
+                        <div class="gzm-chat-meta" id="gzmChatMetaBtn" title="مشاهده جزئیات">
+                            <h3 id="gzmChatTitle">—</h3>
+                            <span id="gzmChatSub">—</span>
+                        </div>
+                    </div>
+                    <div class="gzm-chat-head-actions">
+                        <button type="button" class="gzm-icon-btn" id="gzmMembersBtn" title="اعضای گروه" style="display:none;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        </button>
+                        <button type="button" class="gzm-icon-btn" id="gzmPinBtn" title="سنجاق کردن چت">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                        </button>
+                        <button type="button" class="gzm-icon-btn" id="gzmMuteBtn" title="بی‌صدا کردن">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        </button>
+                    </div>
+                </header>
+
+                <div class="gzm-messages" id="gzmMessages"></div>
+
+                <div class="gzm-composer-wrap">
+                    <div class="gzm-reply-bar" id="gzmReplyBar" style="display:none;">
+                        <div class="gzm-reply-bar-body">
+                            <strong id="gzmReplyTitle">پاسخ به</strong>
+                            <span id="gzmReplyText"></span>
+                        </div>
+                        <button type="button" class="gzm-icon-btn" id="gzmCancelReplyBtn" aria-label="لغو">×</button>
+                    </div>
+
+                    <div class="gzm-attach-bar" id="gzmAttachBar" style="display:none;">
+                        <div class="gzm-attach-info">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                            <span id="gzmAttachName"></span>
+                        </div>
+                        <button type="button" class="gzm-icon-btn" id="gzmCancelAttachBtn" aria-label="حذف پیوست">×</button>
+                    </div>
+
+                    <form class="gzm-composer" id="gzmComposerForm">
+                        <label class="gzm-icon-btn" title="پیوست تصویر یا فایل (حداکثر ۱۵ مگابایت)" style="margin:0;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                            <input type="file" id="gzmFileInput" style="display:none;" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,audio/*">
+                        </label>
+                        <textarea id="gzmInput" class="gzm-input" rows="1" placeholder="پیام خود را بنویسید..."></textarea>
+                        <button type="submit" class="gzm-send-btn" id="gzmSendBtn" aria-label="ارسال">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <?php if ($is_sup): ?>
+    <!-- Supervisor Monitoring View -->
+    <div class="gzm-monitor" id="gzmMonitorView" style="display:none;">
+        <div class="gzm-monitor-grid">
+            <div class="gzm-monitor-col">
+                <label class="gzm-mon-label">۱. انتخاب استاد</label>
+                <select id="gzmMonTeacher" class="gzm-select">
+                    <option value="">یک استاد انتخاب کنید…</option>
+                </select>
+                <div class="gzm-mon-list" id="gzmMonConvList">
+                    <div class="gzm-empty-side">برای مشاهده گفت‌وگوها، یک استاد را انتخاب کنید.</div>
+                </div>
+            </div>
+            <div class="gzm-monitor-col gzm-monitor-msgs-col">
+                <label class="gzm-mon-label">۲. متن گفت‌وگو (فقط خواندنی)</label>
+                <div class="gzm-mon-msgs" id="gzmMonMsgs">
+                    <div class="gzm-empty-side">یک گفت‌وگو از لیست انتخاب کنید.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+</div>
+
+<!-- Modal: New Private Chat -->
+<div class="gzm-modal-bg" id="gzmNewChatModal" aria-hidden="true">
+    <div class="gzm-modal" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3>شروع گفت‌وگوی جدید</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmNewChatModal">×</button>
+        </div>
+        <div class="gzm-modal-body">
+            <input type="search" id="gzmContactSearch" class="gzm-search-input" style="padding-right:12px;margin-bottom:12px;" placeholder="جستجوی نام یا کد کاربری...">
+            <div class="gzm-contact-list" id="gzmContactList"></div>
+        </div>
+    </div>
+</div>
+
+<?php if ($is_sup): ?>
+<!-- Modal: Create Group (Supervisor Only) -->
+<div class="gzm-modal-bg" id="gzmGroupModal" aria-hidden="true">
+    <div class="gzm-modal" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3>ساخت گروه جدید</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmGroupModal">×</button>
+        </div>
+        <div class="gzm-modal-body">
+            <input type="text" id="gzmGroupTitle" class="gzm-search-input" style="padding-right:12px;margin-bottom:10px;" placeholder="عنوان گروه (مثلاً گروه اساتید ترم بهار)">
+            <input type="search" id="gzmGroupMemberSearch" class="gzm-search-input" style="padding-right:12px;margin-bottom:10px;" placeholder="فیلتر اعضا...">
+            <div class="gzm-contact-list" id="gzmGroupMemberList"></div>
+        </div>
+        <div class="gzm-modal-foot">
+            <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmGroupModal">انصراف</button>
+            <button type="button" class="gzm-btn gzm-btn-primary" id="gzmCreateGroupSubmit">ساخت گروه</button>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<!-- Modal: Group Members -->
+<div class="gzm-modal-bg" id="gzmMembersModal" aria-hidden="true">
+    <div class="gzm-modal" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3 id="gzmMembersTitle">اعضای گروه</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmMembersModal">×</button>
+        </div>
+        <div class="gzm-modal-body">
+            <div class="gzm-contact-list" id="gzmMembersList"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Delete Confirmation -->
+<div class="gzm-modal-bg" id="gzmDeleteModal" aria-hidden="true">
+    <div class="gzm-modal gzm-modal-sm" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3>حذف پیام</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmDeleteModal">×</button>
+        </div>
+        <div class="gzm-modal-body">
+            <p style="margin:0;color:#cbd5e1;font-size:.9rem;line-height:1.7;">آیا از حذف این پیام مطمئن هستید؟</p>
+        </div>
+        <div class="gzm-modal-foot">
+            <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmDeleteModal">انصراف</button>
+            <button type="button" class="gzm-btn gzm-btn-danger" id="gzmDeleteConfirmBtn">حذف پیام</button>
+        </div>
+    </div>
+</div>
+
+<!-- Lightbox for Images -->
+<div class="gzm-modal-bg" id="gzmLightbox" aria-hidden="true">
+    <div class="gzm-lightbox-box">
+        <button type="button" class="gzm-icon-btn gzm-lightbox-close" data-close-modal="gzmLightbox">×</button>
+        <img id="gzmLightboxImg" src="" alt="پیش‌نمایش تصویر">
+    </div>
+</div>
+
+<div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
+<script src="../../assets/js/messenger.js?v=msg1"></script>

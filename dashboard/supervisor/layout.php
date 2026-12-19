@@ -399,6 +399,9 @@ $teachers_info_active = in_array($current_page, [
                 <a href="qc.php" class="nav-item <?= $current_page == 'qc.php' ? 'active' : '' ?>">
                     <span class="nav-icon">⭐</span> Teachers' QC
                 </a>
+                <a href="messages.php" class="nav-item <?= $current_page == 'messages.php' ? 'active' : '' ?>">
+                    <span class="nav-icon">✉️</span> Messages
+                </a>
                 <a href="sms-center.php" class="nav-item <?= $current_page == 'sms-center.php' ? 'active' : '' ?>">
                     <span class="nav-icon">💬</span> SMS Center
                 </a>
@@ -479,6 +482,9 @@ $teachers_info_active = in_array($current_page, [
                 </a>
                 <a href="qc.php" class="nav-item <?= $current_page == 'qc.php' ? 'active' : '' ?>">
                     <span class="nav-icon">⭐</span> Teachers' QC
+                </a>
+                <a href="messages.php" class="nav-item <?= $current_page == 'messages.php' ? 'active' : '' ?>">
+                    <span class="nav-icon">✉️</span> Messages
                 </a>
                 <a href="sms-center.php" class="nav-item <?= $current_page == 'sms-center.php' ? 'active' : '' ?>">
                     <span class="nav-icon">💬</span> SMS Center

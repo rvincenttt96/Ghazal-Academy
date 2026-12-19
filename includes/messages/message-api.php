@@ -1,284 +1,410 @@
 <?php
-ini_set('display_errors',1);
-error_reporting(E_ALL);
+ini_set('display_errors', '0');
 require_once __DIR__ . '/../auth.php';
-require_once __DIR__ . '/message-core.php';
+require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/messenger.php';
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['user_id'])) {
-    echo json_encode([
-        "status" => "error",
-        "message" => "Unauthorized"
-    ]);
+function msg_json($payload, $code = 200) {
+    http_response_code($code);
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-global $pdo;
-
-$user_id = $_SESSION['user_id'];
-$action = $_GET['action'] ?? '';
-
-/*
-|--------------------------------------------------------------------------
-| Get or Create Conversation
-|--------------------------------------------------------------------------
-*/
-function getOrCreateConversation(PDO $pdo, $user1, $user2)
-{
-
-    if(!$user1 || !$user2 || $user2 == 'undefined'){
-        throw new Exception("Invalid user id");
-    }
-
-    // check existing conversation
-    $sql = "
-        SELECT c.id
-        FROM conversations c
-        JOIN conversation_participants cp1 
-            ON cp1.conversation_id = c.id
-        JOIN conversation_participants cp2 
-            ON cp2.conversation_id = c.id
-        WHERE c.type='private'
-        AND cp1.user_id = ?
-        AND cp2.user_id = ?
-        LIMIT 1
-    ";
-
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([$user1,$user2]);
-
-    $conv = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    if($conv){
-        return $conv['id'];
-    }
-
-    // create new conversation
-    $pdo->prepare("
-        INSERT INTO conversations (type,created_at)
-        VALUES ('private',NOW())
-    ")->execute();
-
-    $conversationId = $pdo->lastInsertId();
-
-    // insert participants (بدون role)
-    $ins = $pdo->prepare("
-        INSERT INTO conversation_participants 
-        (conversation_id,user_id)
-        VALUES (?,?)
-    ");
-
-    $ins->execute([$conversationId,$user1]);
-    $ins->execute([$conversationId,$user2]);
-
-    return $conversationId;
+$me = msg_current_user($pdo);
+if (!$me) {
+    msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی غیرمجاز. لطفاً دوباره وارد شوید.'], 401);
 }
 
+msg_ensure_schema($pdo);
+$action = trim((string)($_GET['action'] ?? $_POST['action'] ?? ''));
 
-
-/*
-|--------------------------------------------------------------------------
-| API ACTIONS
-|--------------------------------------------------------------------------
-*/
-switch ($action) {
-
-
-/* SEND MESSAGE */
-case 'send_message':
-
-$receiver_id = $_POST['receiver_id'] ?? null;
-$message = trim($_POST['message'] ?? '');
-
-if(!$receiver_id || $receiver_id == 'undefined'){
-    echo json_encode([
-        "status"=>"error",
-        "message"=>"Receiver invalid"
-    ]);
-    exit;
-}
-
-if(!$message){
-    echo json_encode([
-        "status"=>"error",
-        "message"=>"Message empty"
-    ]);
-    exit;
-}
-
-try{
-
-$conversation_id = getOrCreateConversation($pdo,$user_id,$receiver_id);
-
-$stmt = $pdo->prepare("
-    INSERT INTO messages
-    (conversation_id,sender_id,message,created_at)
-    VALUES (?,?,?,NOW())
-");
-
-$stmt->execute([
-    $conversation_id,
-    $user_id,
-    $message
-]);
-
-echo json_encode([
-    "status"=>"success",
-    "conversation_id"=>$conversation_id
-]);
-
-}catch(Exception $e){
-
-echo json_encode([
-    "status"=>"error",
-    "message"=>$e->getMessage()
-]);
-
-}
-
-break;
-
-
-
-/* GET MESSAGES */
-case 'get_messages':
-    $conversation_id = $_GET['conversation_id'] ?? 0;
-    if (!$conversation_id) {
-        echo json_encode(["status"=>"error","message"=>"Conversation ID required"]);
-        exit;
+try {
+    if ($action === 'unread_count') {
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'unread' => msg_total_unread($pdo, $me['id']),
+        ]);
     }
 
-    $messages = getMessages($conversation_id);
-    markMessagesRead($conversation_id, $user_id);
-
-    echo json_encode(["status"=>"success","messages"=>$messages]);
-break;
-
-
-/* GET USER CONVERSATIONS */
-case 'get_conversations':
-
-    $conversations = getUserConversations($user_id);
-
-    foreach ($conversations as &$conv) {
-        $last = getLastMessage($conv['conversation_id']);
-        $conv['last_message'] = $last['message'] ?? '';
-        $conv['last_time'] = $last['created_at'] ?? '';
+    if ($action === 'bootstrap') {
+        msg_sync_class_groups($pdo, $me);
+        $convs = msg_list_conversations($pdo, $me);
+        $total_unread = 0;
+        foreach ($convs as $c) {
+            if (empty($c['is_muted'])) $total_unread += (int)$c['unread'];
+        }
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'me' => [
+                'id' => $me['id'],
+                'full_name' => $me['full_name'],
+                'role' => $me['role'],
+                'role_label' => msg_role_label($me['role']),
+            ],
+            'conversations' => $convs,
+            'total_unread' => $total_unread,
+        ]);
     }
 
-    echo json_encode([
-        "status" => "success",
-        "conversations" => $conversations
-    ]);
-break;
-
-
-/* USERS BY ROLE */
-case 'get_users_by_role':
-    $role = $_GET['role'] ?? '';
-    if (!in_array($role,['teacher','student'])) {
-        echo json_encode(["status"=>"error","message"=>"Invalid role"]);
-        exit;
+    if ($action === 'poll') {
+        $conv_id = (int)($_GET['conversation_id'] ?? 0);
+        $after_id = (int)($_GET['after_id'] ?? 0);
+        $new_msgs = [];
+        if ($conv_id > 0 && msg_can_access_conversation($pdo, $me, $conv_id)) {
+            $new_msgs = msg_fetch_messages($pdo, $me, $conv_id, $after_id, 60, false);
+        }
+        $convs = msg_list_conversations($pdo, $me);
+        $total_unread = 0;
+        foreach ($convs as $c) {
+            if (empty($c['is_muted'])) $total_unread += (int)$c['unread'];
+        }
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'conversations' => $convs,
+            'messages' => $new_msgs,
+            'total_unread' => $total_unread,
+        ]);
     }
 
-    $stmt = $pdo->prepare("
-        SELECT id, full_name
-        FROM users
-        WHERE role=? AND is_deleted=0
-        ORDER BY full_name
-    ");
-    $stmt->execute([$role]);
+    if ($action === 'get_conversations') {
+        msg_sync_class_groups($pdo, $me);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'conversations' => msg_list_conversations($pdo, $me),
+        ]);
+    }
 
-    echo json_encode([
-        "status"=>"success",
-        "users"=>$stmt->fetchAll(PDO::FETCH_ASSOC)
-    ]);
-break;
+    if ($action === 'get_messages') {
+        $conv_id = (int)($_GET['conversation_id'] ?? 0);
+        $conv = msg_can_access_conversation($pdo, $me, $conv_id);
+        if (!$conv) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی به این گفت‌وگو مجاز نیست.'], 403);
+        }
+        $messages = msg_fetch_messages($pdo, $me, $conv_id, 0, 100, false);
 
+        // Members list for group info drawer
+        $st_m = $pdo->prepare("
+            SELECT u.id, u.full_name, u.role, u.avatar
+            FROM conversation_participants cp
+            JOIN users u ON u.id = cp.user_id
+            WHERE cp.conversation_id = ?
+            ORDER BY FIELD(u.role, 'supervisor', 'teacher', 'student'), u.full_name ASC
+        ");
+        $st_m->execute([$conv_id]);
+        $members = array_map(function ($m) {
+            return [
+                'id' => (int)$m['id'],
+                'full_name' => (string)$m['full_name'],
+                'role' => (string)$m['role'],
+                'role_label' => msg_role_label($m['role']),
+                'avatar' => (string)($m['avatar'] ?? ''),
+            ];
+        }, $st_m->fetchAll(PDO::FETCH_ASSOC));
 
-/* GET TEACHERS */
-case 'get_teachers':
-    $stmt = $pdo->prepare("
-        SELECT id, full_name
-        FROM users
-        WHERE role='teacher' AND is_deleted=0
-        ORDER BY full_name
-    ");
-    $stmt->execute();
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'conversation' => [
+                'id' => (int)$conv['id'],
+                'type' => (string)$conv['type'],
+                'title' => (string)($conv['title'] ?? ''),
+                'class_id' => (int)($conv['class_id'] ?? 0),
+                'members' => $members,
+            ],
+            'messages' => $messages,
+        ]);
+    }
 
-    echo json_encode([
-        "status"=>"success",
-        "teachers"=>$stmt->fetchAll(PDO::FETCH_ASSOC)
-    ]);
-break;
+    if ($action === 'contacts') {
+        $q = (string)($_GET['q'] ?? '');
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'contacts' => msg_allowed_contacts($pdo, $me, $q),
+        ]);
+    }
 
+    if ($action === 'start_dm' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $target_id = (int)($_POST['target_id'] ?? $_POST['receiver_id'] ?? 0);
+        $conv_id = msg_get_or_create_dm($pdo, $me, $target_id);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'conversation_id' => $conv_id,
+            'conversations' => msg_list_conversations($pdo, $me),
+        ]);
+    }
 
-/* TEACHER MONITORING */
-case 'get_teacher_conversations':
+    if ($action === 'create_group' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'فقط سوپروایزر می‌تواند گروه جدید بسازد.'], 403);
+        }
+        $title = trim((string)($_POST['title'] ?? ''));
+        $raw_ids = $_POST['member_ids'] ?? '';
+        $ids = is_array($raw_ids) ? $raw_ids : explode(',', (string)$raw_ids);
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), function ($v) { return $v > 0; })));
+        if ($title === '' || mb_strlen($title) > 120) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'عنوان گروه را وارد کنید (حداکثر ۱۲۰ کاراکتر).'], 400);
+        }
+        if (count($ids) < 1) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'حداقل یک عضو برای گروه انتخاب کنید.'], 400);
+        }
 
-$teacher_id = intval($_GET['teacher_id'] ?? 0);
+        $pdo->prepare("INSERT INTO conversations (type, title, created_by, created_at) VALUES ('group', ?, ?, NOW())")->execute([$title, $me['id']]);
+        $conv_id = (int)$pdo->lastInsertId();
+        $ins = $pdo->prepare("INSERT INTO conversation_participants (conversation_id, user_id, role) VALUES (?, ?, ?)");
+        $ins->execute([$conv_id, $me['id'], 'supervisor']);
 
-$sql = "
-SELECT
-c.id AS conversation_id,
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $st_u = $pdo->prepare("SELECT id, role FROM users WHERE id IN ($ph) AND IFNULL(is_deleted, 0) = 0");
+        $st_u->execute($ids);
+        foreach ($st_u->fetchAll(PDO::FETCH_ASSOC) as $u) {
+            if ((int)$u['id'] === $me['id']) continue;
+            try { $ins->execute([$conv_id, (int)$u['id'], strtolower((string)$u['role'])]); } catch (Throwable $e) {}
+        }
 
-u.id AS user_id,
-u.full_name AS user_name,
-u.role AS user_role,
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'conversation_id' => $conv_id,
+            'conversations' => msg_list_conversations($pdo, $me),
+        ]);
+    }
 
-m.message AS last_message,
-m.created_at AS last_time
+    if ($action === 'send_message' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $conv_id = (int)($_POST['conversation_id'] ?? 0);
+        $receiver_id = (int)($_POST['receiver_id'] ?? 0);
+        if ($conv_id < 1 && $receiver_id > 0) {
+            $conv_id = msg_get_or_create_dm($pdo, $me, $receiver_id);
+        }
+        $conv = msg_can_access_conversation($pdo, $me, $conv_id);
+        if (!$conv) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی به این گفت‌وگو مجاز نیست.'], 403);
+        }
 
-FROM conversations c
+        $text = trim((string)($_POST['message'] ?? ''));
+        $reply_to_id = (int)($_POST['reply_to_id'] ?? 0);
+        if ($reply_to_id > 0) {
+            $chk_r = $pdo->prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? LIMIT 1");
+            $chk_r->execute([$reply_to_id, $conv_id]);
+            if (!$chk_r->fetchColumn()) $reply_to_id = 0;
+        }
 
-JOIN conversation_participants cp_teacher
-ON cp_teacher.conversation_id = c.id
-AND cp_teacher.user_id = :teacher1
+        $att_path = null;
+        $att_name = null;
+        $att_type = null;
+        $att_size = 0;
 
-JOIN users ut
-ON ut.id = cp_teacher.user_id
-AND ut.role = 'teacher'
+        if (!empty($_FILES['attachment']) && !empty($_FILES['attachment']['tmp_name'])) {
+            $file = $_FILES['attachment'];
+            if ((int)$file['error'] !== UPLOAD_ERR_OK) {
+                msg_json(['status' => 'error', 'success' => false, 'message' => 'خطا در آپلود فایل پیوست.'], 400);
+            }
+            if ((int)$file['size'] > 15 * 1024 * 1024) {
+                msg_json(['status' => 'error', 'success' => false, 'message' => 'حجم فایل نباید بیشتر از ۱۵ مگابایت باشد.'], 400);
+            }
+            $orig = (string)($file['name'] ?? 'file');
+            $ext = strtolower((string)pathinfo($orig, PATHINFO_EXTENSION));
+            $img_exts = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+            $aud_exts = ['mp3', 'm4a', 'ogg', 'wav', 'webm'];
+            $doc_exts = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'zip'];
+            $allowed = array_merge($img_exts, $aud_exts, $doc_exts);
+            if (!in_array($ext, $allowed, true)) {
+                msg_json(['status' => 'error', 'success' => false, 'message' => 'فرمت فایل مجاز نیست.'], 400);
+            }
+            $dir = dirname(dirname(__DIR__)) . '/uploads/messages';
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            $fname = 'msg_' . $conv_id . '_' . time() . '_' . bin2hex(random_bytes(5)) . '.' . $ext;
+            $target = $dir . '/' . $fname;
+            if (!move_uploaded_file($file['tmp_name'], $target)) {
+                msg_json(['status' => 'error', 'success' => false, 'message' => 'ذخیره فایل روی سرور ناموفق بود.'], 500);
+            }
+            $att_path = '../../uploads/messages/' . $fname;
+            $att_name = mb_substr($orig, 0, 180);
+            $att_type = in_array($ext, $img_exts, true) ? 'image' : (in_array($ext, $aud_exts, true) ? 'audio' : 'file');
+            $att_size = (int)$file['size'];
+        }
 
-JOIN conversation_participants cp_other
-ON cp_other.conversation_id = c.id
-AND cp_other.user_id != :teacher2
+        if ($text === '' && !$att_path) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'متن پیام یا فایل پیوست را وارد کنید.'], 400);
+        }
+        if (mb_strlen($text) > 4000) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'متن پیام خیلی طولانی است (حداکثر ۴۰۰۰ کاراکتر).'], 400);
+        }
 
-JOIN users u
-ON u.id = cp_other.user_id
+        $st_ins = $pdo->prepare("
+            INSERT INTO messages (conversation_id, sender_id, message, reply_to_id, attachment_path, attachment_name, attachment_type, attachment_size, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+        ");
+        $st_ins->execute([
+            $conv_id,
+            $me['id'],
+            $text,
+            $reply_to_id > 0 ? $reply_to_id : null,
+            $att_path,
+            $att_name,
+            $att_type,
+            $att_size,
+        ]);
+        $new_id = (int)$pdo->lastInsertId();
 
-LEFT JOIN messages m
-ON m.id = (
-SELECT id
-FROM messages
-WHERE conversation_id = c.id
-ORDER BY created_at DESC
-LIMIT 1
-)
+        $pdo->prepare("UPDATE conversations SET updated_at = NOW() WHERE id = ?")->execute([$conv_id]);
+        $pdo->prepare("
+            UPDATE conversation_participants
+            SET last_read_message_id = GREATEST(COALESCE(last_read_message_id, 0), ?)
+            WHERE conversation_id = ? AND user_id = ?
+        ")->execute([$new_id, $conv_id, $me['id']]);
 
-ORDER BY m.created_at DESC
-";
+        $sent = msg_fetch_messages($pdo, $me, $conv_id, $new_id - 1, 5, false);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'conversation_id' => $conv_id,
+            'message' => $sent[0] ?? null,
+            'conversations' => msg_list_conversations($pdo, $me),
+        ]);
+    }
 
-$stmt = $pdo->prepare($sql);
+    if ($action === 'edit_message' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $msg_id = (int)($_POST['message_id'] ?? 0);
+        $text = trim((string)($_POST['message'] ?? ''));
+        if ($msg_id < 1 || $text === '') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'متن پیام نمی‌تواند خالی باشد.'], 400);
+        }
+        $st = $pdo->prepare("SELECT id, conversation_id, sender_id, deleted_at FROM messages WHERE id = ? LIMIT 1");
+        $st->execute([$msg_id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row || !empty($row['deleted_at']) || (int)$row['sender_id'] !== $me['id']) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'فقط پیام‌های خودتان قابل ویرایش است.'], 403);
+        }
+        $pdo->prepare("UPDATE messages SET message = ?, edited_at = NOW() WHERE id = ?")->execute([$text, $msg_id]);
+        msg_json(['status' => 'success', 'success' => true, 'message_id' => $msg_id, 'text' => $text]);
+    }
 
-$stmt->execute([
-'teacher1'=>$teacher_id,
-'teacher2'=>$teacher_id
-]);
+    if ($action === 'delete_message' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $msg_id = (int)($_POST['message_id'] ?? 0);
+        $st = $pdo->prepare("SELECT id, conversation_id, sender_id, deleted_at FROM messages WHERE id = ? LIMIT 1");
+        $st->execute([$msg_id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row || !empty($row['deleted_at'])) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'پیام یافت نشد.'], 404);
+        }
+        if ((int)$row['sender_id'] !== $me['id'] && $me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'شما مجاز به حذف این پیام نیستید.'], 403);
+        }
+        $pdo->prepare("UPDATE messages SET deleted_at = NOW(), deleted_by = ? WHERE id = ?")->execute([$me['id'], $msg_id]);
+        msg_json(['status' => 'success', 'success' => true, 'message_id' => $msg_id]);
+    }
 
-echo json_encode([
-"status"=>"success",
-"conversations"=>$stmt->fetchAll(PDO::FETCH_ASSOC)
-]);
+    if ($action === 'toggle_pref' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $conv_id = (int)($_POST['conversation_id'] ?? 0);
+        $field = (string)($_POST['field'] ?? '');
+        if (!in_array($field, ['is_pinned', 'is_muted'], true)) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'تنظیم نامعتبر.'], 400);
+        }
+        if (!msg_can_access_conversation($pdo, $me, $conv_id)) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی غیرمجاز.'], 403);
+        }
+        $pdo->prepare("UPDATE conversation_participants SET `$field` = IF(`$field` = 1, 0, 1) WHERE conversation_id = ? AND user_id = ?")->execute([$conv_id, $me['id']]);
+        msg_json(['status' => 'success', 'success' => true, 'conversations' => msg_list_conversations($pdo, $me)]);
+    }
 
-break;
+    if ($action === 'search_messages') {
+        $q = trim((string)($_GET['q'] ?? ''));
+        $q_norm = msg_norm_search($q);
+        if (mb_strlen($q_norm) < 2) {
+            msg_json(['status' => 'success', 'success' => true, 'results' => []]);
+        }
+        $st = $pdo->prepare("
+            SELECT m.id, m.conversation_id, m.message, m.created_at, u.full_name AS sender_name, c.type, c.title
+            FROM messages m
+            JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
+            JOIN conversations c ON c.id = m.conversation_id
+            LEFT JOIN users u ON u.id = m.sender_id
+            WHERE m.deleted_at IS NULL AND m.message IS NOT NULL AND m.message != ''
+            ORDER BY m.id DESC
+            LIMIT 400
+        ");
+        $st->execute([$me['id']]);
+        $hits = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (mb_strpos(msg_norm_search($r['message']), $q_norm) !== false) {
+                $hits[] = [
+                    'id' => (int)$r['id'],
+                    'conversation_id' => (int)$r['conversation_id'],
+                    'sender_name' => (string)($r['sender_name'] ?? 'کاربر'),
+                    'message' => mb_substr((string)$r['message'], 0, 120),
+                    'created_at' => (string)$r['created_at'],
+                ];
+                if (count($hits) >= 25) break;
+            }
+        }
+        msg_json(['status' => 'success', 'success' => true, 'results' => $hits]);
+    }
 
+    // --- Supervisor-Only Teacher Monitoring ---
+    if ($action === 'monitor_teachers') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $st = $pdo->query("SELECT id, full_name FROM users WHERE role = 'teacher' AND IFNULL(is_deleted, 0) = 0 ORDER BY full_name ASC");
+        msg_json(['status' => 'success', 'success' => true, 'teachers' => $st->fetchAll(PDO::FETCH_ASSOC)]);
+    }
 
+    if ($action === 'monitor_conversations') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $tid = (int)($_GET['teacher_id'] ?? 0);
+        if ($tid < 1) {
+            msg_json(['status' => 'success', 'success' => true, 'conversations' => []]);
+        }
+        $st = $pdo->prepare("
+            SELECT c.id AS conversation_id, c.type, c.title,
+                   u.full_name AS peer_name, u.role AS peer_role,
+                   m.message AS last_message, m.created_at AS last_time
+            FROM conversations c
+            JOIN conversation_participants cp_t ON cp_t.conversation_id = c.id AND cp_t.user_id = ?
+            LEFT JOIN conversation_participants cp_o ON cp_o.conversation_id = c.id AND cp_o.user_id != ? AND c.type = 'private'
+            LEFT JOIN users u ON u.id = cp_o.user_id
+            LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id AND deleted_at IS NULL)
+            ORDER BY COALESCE(m.created_at, c.created_at) DESC
+        ");
+        $st->execute([$tid, $tid]);
+        $rows = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $label = $r['type'] === 'private' ? ((string)($r['peer_name'] ?? 'کاربر') . ' (' . msg_role_label($r['peer_role'] ?? '') . ')') : ('گروه: ' . (string)($r['title'] ?? ''));
+            $rows[] = [
+                'conversation_id' => (int)$r['conversation_id'],
+                'label' => $label,
+                'last_message' => mb_substr((string)($r['last_message'] ?? ''), 0, 70),
+                'last_time' => (string)($r['last_time'] ?? ''),
+            ];
+        }
+        msg_json(['status' => 'success', 'success' => true, 'conversations' => $rows]);
+    }
 
+    if ($action === 'monitor_messages') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $conv_id = (int)($_GET['conversation_id'] ?? 0);
+        if ($conv_id < 1) {
+            msg_json(['status' => 'success', 'success' => true, 'messages' => []]);
+        }
+        $msgs = msg_fetch_messages($pdo, $me, $conv_id, 0, 120, true);
+        msg_json(['status' => 'success', 'success' => true, 'messages' => $msgs]);
+    }
 
-default:
-    echo json_encode(["status"=>"error","message"=>"Invalid action"]);
-break;
+    msg_json(['status' => 'error', 'success' => false, 'message' => 'عملیات نامعتبر است.'], 400);
+} catch (Throwable $e) {
+    msg_json(['status' => 'error', 'success' => false, 'message' => $e->getMessage()], 400);
 }
-
-?>
