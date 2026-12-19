@@ -267,11 +267,161 @@
         $('gzmMuteBtn').classList.toggle('is-active', !!meta.is_muted);
     }
 
+    function fmtAudioTime(sec) {
+        if (!isFinite(sec) || sec < 0) return '0:00';
+        const s = Math.floor(sec);
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return m + ':' + String(r).padStart(2, '0');
+    }
+
+    function voiceWaveBarsHtml(seed) {
+        const n = 26;
+        let out = '';
+        let h = Math.abs(Number(seed) || 17) * 9301 + 49297;
+        for (let i = 0; i < n; i++) {
+            h = (h * 9301 + 49297) % 233280;
+            const pct = 24 + Math.round((h / 233280) * 72);
+            out += '<span class="gzm-vp-bar" data-idx="' + i + '" style="height:' + pct + '%;"></span>';
+        }
+        return out;
+    }
+
+    const VP_PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
+    const VP_PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>';
+
+    function renderVoicePlayerHtml(m) {
+        const bars = voiceWaveBarsHtml(m.id);
+        if (m.is_sending) {
+            return `
+                <div class="gzm-vp is-sending">
+                    <button type="button" class="gzm-vp-play is-sending" disabled aria-label="در حال ارسال">
+                        <span class="gzm-vp-spin"></span>
+                    </button>
+                    <div class="gzm-vp-body">
+                        <div class="gzm-vp-wave">${bars}</div>
+                        <div class="gzm-vp-meta">
+                            <span>${esc(m.duration_hint || '0:00')}</span>
+                            <span class="gzm-vp-sending-lbl">در حال ارسال ویس…</span>
+                        </div>
+                    </div>
+                </div>`;
+        }
+        return `
+            <div class="gzm-vp" data-audio-src="${esc(m.attachment_path)}" data-vp-id="${m.id}">
+                <button type="button" class="gzm-vp-play js-vp-play" aria-label="پخش ویس">${VP_PLAY_SVG}</button>
+                <div class="gzm-vp-body">
+                    <div class="gzm-vp-wave js-vp-wave">${bars}</div>
+                    <div class="gzm-vp-meta">
+                        <span class="js-vp-time">${esc(m.duration_hint || '0:00')}</span>
+                        <button type="button" class="gzm-vp-speed js-vp-speed" title="سرعت پخش">1x</button>
+                    </div>
+                </div>
+            </div>`;
+    }
+
+    let activeVoiceAudio = null;
+    let activeVoiceEl = null;
+
+    function resetActiveVoice() {
+        if (activeVoiceAudio) {
+            try { activeVoiceAudio.pause(); } catch (e) {}
+            activeVoiceAudio = null;
+        }
+        if (activeVoiceEl) {
+            const btn = activeVoiceEl.querySelector('.js-vp-play');
+            if (btn) btn.innerHTML = VP_PLAY_SVG;
+            activeVoiceEl = null;
+        }
+    }
+
+    function updateVoiceBars(vpEl, ratio) {
+        const bars = vpEl.querySelectorAll('.gzm-vp-bar');
+        const filled = Math.round(Math.max(0, Math.min(1, ratio)) * bars.length);
+        bars.forEach((b, idx) => b.classList.toggle('is-played', idx < filled));
+    }
+
+    function bindVoicePlayers() {
+        messagesEl.querySelectorAll('.gzm-vp[data-audio-src]').forEach(vpEl => {
+            if (vpEl.__vpBound) return;
+            vpEl.__vpBound = true;
+            const src = vpEl.getAttribute('data-audio-src');
+            const playBtn = vpEl.querySelector('.js-vp-play');
+            const waveEl = vpEl.querySelector('.js-vp-wave');
+            const timeEl = vpEl.querySelector('.js-vp-time');
+            const speedBtn = vpEl.querySelector('.js-vp-speed');
+            const speeds = [1, 1.5, 2];
+            let speedIdx = 0;
+
+            const audio = new Audio();
+            audio.preload = 'metadata';
+            audio.src = src;
+
+            audio.addEventListener('loadedmetadata', () => {
+                if (isFinite(audio.duration) && audio.duration > 0) {
+                    timeEl.textContent = fmtAudioTime(audio.duration);
+                }
+            });
+
+            audio.addEventListener('timeupdate', () => {
+                const dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : 0;
+                if (dur > 0) {
+                    updateVoiceBars(vpEl, audio.currentTime / dur);
+                    timeEl.textContent = fmtAudioTime(audio.currentTime) + ' / ' + fmtAudioTime(dur);
+                } else {
+                    timeEl.textContent = fmtAudioTime(audio.currentTime);
+                }
+            });
+
+            audio.addEventListener('ended', () => {
+                playBtn.innerHTML = VP_PLAY_SVG;
+                updateVoiceBars(vpEl, 0);
+                if (isFinite(audio.duration) && audio.duration > 0) {
+                    timeEl.textContent = fmtAudioTime(audio.duration);
+                }
+                if (activeVoiceAudio === audio) { activeVoiceAudio = null; activeVoiceEl = null; }
+            });
+
+            playBtn.addEventListener('click', () => {
+                if (audio.paused) {
+                    if (activeVoiceAudio && activeVoiceAudio !== audio) resetActiveVoice();
+                    activeVoiceAudio = audio;
+                    activeVoiceEl = vpEl;
+                    audio.playbackRate = speeds[speedIdx];
+                    audio.play().then(() => {
+                        playBtn.innerHTML = VP_PAUSE_SVG;
+                    }).catch(() => {
+                        toast('پخش فایل صوتی ممکن نشد.', 'err');
+                    });
+                } else {
+                    audio.pause();
+                    playBtn.innerHTML = VP_PLAY_SVG;
+                }
+            });
+
+            waveEl.addEventListener('click', ev => {
+                const rect = waveEl.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+                if (isFinite(audio.duration) && audio.duration > 0) {
+                    audio.currentTime = ratio * audio.duration;
+                    updateVoiceBars(vpEl, ratio);
+                }
+            });
+
+            speedBtn.addEventListener('click', () => {
+                speedIdx = (speedIdx + 1) % speeds.length;
+                audio.playbackRate = speeds[speedIdx];
+                speedBtn.textContent = speeds[speedIdx] + 'x';
+            });
+        });
+    }
+
     function renderMessageItem(m) {
         const isGroup = state.activeConv && state.activeConv.type !== 'private';
         const rowCls = ['gzm-msg-row'];
         if (m.is_mine) rowCls.push('is-mine');
         if (m.is_deleted) rowCls.push('is-deleted');
+        if (m.is_sending) rowCls.push('is-sending');
 
         let inner = '';
         if (!m.is_mine && isGroup) {
@@ -283,11 +433,11 @@
         if (m.is_deleted) {
             inner += '<div>این پیام حذف شده است.</div>';
         } else {
-            if (m.attachment_path) {
+            if (m.attachment_type === 'audio' && (m.attachment_path || m.is_sending)) {
+                inner += renderVoicePlayerHtml(m);
+            } else if (m.attachment_path) {
                 if (m.attachment_type === 'image') {
                     inner += '<img class="gzm-att-img" src="' + esc(m.attachment_path) + '" data-lightbox="' + esc(m.attachment_path) + '" alt="' + esc(m.attachment_name) + '">';
-                } else if (m.attachment_type === 'audio') {
-                    inner += '<audio class="gzm-att-audio" controls src="' + esc(m.attachment_path) + '"></audio>';
                 } else {
                     inner += '<a class="gzm-att-file" href="' + esc(m.attachment_path) + '" download="' + esc(m.attachment_name) + '" target="_blank" rel="noopener">📎 <bdi dir="ltr">' + esc(m.attachment_name || 'فایل پیوست') + '</bdi></a>';
                 }
@@ -298,11 +448,13 @@
         }
 
         const edited = m.is_edited ? '<span>ویرایش‌شده</span>' : '';
-        const ticks = m.is_mine ? ('<span class="gzm-seen' + (m.is_seen ? ' is-seen' : '') + '">' + (m.is_seen ? '✓✓' : '✓') + '</span>') : '';
+        const ticks = m.is_sending
+            ? '<span class="gzm-seen">⏳</span>'
+            : (m.is_mine ? ('<span class="gzm-seen' + (m.is_seen ? ' is-seen' : '') + '">' + (m.is_seen ? '✓✓' : '✓') + '</span>') : '');
         inner += '<div class="gzm-msg-foot">' + edited + '<span><bdi dir="ltr">' + esc(m.time_hm) + '</bdi></span>' + ticks + '</div>';
 
         let acts = '';
-        if (!m.is_deleted) {
+        if (!m.is_deleted && !m.is_sending) {
             acts += '<div class="gzm-msg-actions">';
             acts += '<button type="button" class="gzm-act-link" data-act="reply" data-id="' + m.id + '">پاسخ</button>';
             if (m.can_edit && m.message) {
@@ -322,7 +474,9 @@
             messagesEl.innerHTML = '<div class="gzm-empty-side">هنوز پیامی ثبت نشده است. اولین پیام را بفرستید!</div>';
             return;
         }
+        resetActiveVoice();
         messagesEl.innerHTML = state.messages.map(renderMessageItem).join('');
+        bindVoicePlayers();
         if (scrollBottom) {
             messagesEl.scrollTop = messagesEl.scrollHeight;
         }
@@ -1472,24 +1626,52 @@
                     const ext = actualMime.indexOf('mp4') !== -1 ? 'mp4' : (actualMime.indexOf('ogg') !== -1 ? 'ogg' : 'webm');
                     const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: actualMime });
 
+                    const elapsedSec = Math.max(1, Math.round((Date.now() - recStartTs) / 1000));
+                    const durHint = fmtAudioTime(elapsedSec);
+                    const captionText = inputEl.value.trim();
                     const fd = new FormData();
                     fd.append('conversation_id', String(state.activeId));
-                    fd.append('message', inputEl.value.trim());
+                    fd.append('message', captionText);
                     if (state.replyTo) fd.append('reply_to_id', String(state.replyTo.id));
                     fd.append('attachment', file);
 
-                    toast('در حال ارسال ویس…', 'ok');
+                    // Instant optimistic "Sending voice..." bubble
+                    const tempId = -Date.now();
+                    const nowD = new Date();
+                    const hm = String(nowD.getHours()).padStart(2, '0') + ':' + String(nowD.getMinutes()).padStart(2, '0');
+                    state.messages.push({
+                        id: tempId,
+                        is_mine: true,
+                        is_sending: true,
+                        attachment_type: 'audio',
+                        attachment_path: '',
+                        duration_hint: durHint,
+                        message: captionText,
+                        time_hm: hm,
+                    });
+                    inputEl.value = '';
+                    clearReply();
+                    renderMessages(true);
+
                     try {
                         const d = await apiPost('send_message', fd);
-                        inputEl.value = '';
-                        clearReply();
-                        if (d.message_item) {
-                            state.messages.push(d.message_item);
-                            state.lastMsgId = Math.max(state.lastMsgId, d.message_item.id);
+                        const saved = d.message || d.message_item || null;
+                        const idx = state.messages.findIndex(x => x.id === tempId);
+                        if (saved) {
+                            saved.duration_hint = durHint;
+                            if (idx !== -1) state.messages[idx] = saved; else state.messages.push(saved);
+                            state.lastMsgId = Math.max(state.lastMsgId, saved.id);
+                            if (d.conversations) { state.conversations = d.conversations; renderConversations(); }
                             renderMessages(true);
+                        } else if (idx !== -1) {
+                            state.messages.splice(idx, 1);
+                            renderMessages(true);
+                            poll();
                         }
-                        poll();
                     } catch (err) {
+                        const idx = state.messages.findIndex(x => x.id === tempId);
+                        if (idx !== -1) state.messages.splice(idx, 1);
+                        renderMessages(false);
                         toast(err.message || 'خطا در ارسال ویس', 'err');
                     }
                 };
