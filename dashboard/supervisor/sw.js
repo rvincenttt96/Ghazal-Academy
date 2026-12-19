@@ -1,62 +1,75 @@
-const CACHE_NAME = 'educational-panel-v2';
+const CACHE_NAME = 'educational-panel-sup-v3';
+const BASE_PATH = '/dashboard/supervisor/';
 const urlsToCache = [
-    '/dashboard/supervisor/',
+    BASE_PATH,
     '/assets/css/bootstrap.rtl.min.css',
     '/assets/js/bootstrap.min.js'
 ];
 
 self.addEventListener('install', event => {
+    self.skipWaiting();
     event.waitUntil(
         caches.open(CACHE_NAME)
             .then(cache => cache.addAll(urlsToCache))
-            .catch(err => console.log('Failed to cache:', err))
+            .catch(() => {})
     );
 });
 
 self.addEventListener('activate', event => {
-    const cacheWhitelist = [CACHE_NAME];
     event.waitUntil(
-        caches.keys().then(cacheNames => {
-            return Promise.all(
-                cacheNames.map(cacheName => {
-                    if (cacheWhitelist.indexOf(cacheName) === -1) {
-                        return caches.delete(cacheName);
-                    }
-                })
-            );
-        })
+        caches.keys().then(names => Promise.all(
+            names.filter(n => n !== CACHE_NAME).map(n => caches.delete(n))
+        )).then(() => self.clients.claim())
     );
 });
 
 self.addEventListener('fetch', event => {
-    // فقط برای درخواست‌های GET
-    if (event.request.method !== 'GET') {
-        return;
-    }
-    
-    // جلوگیری از کش کردن فایل‌های PHP
-    if (event.request.url.includes('.php')) {
-        return;
-    }
-    
+    if (event.request.method !== 'GET' || event.request.url.includes('.php')) return;
     event.respondWith(
-        caches.match(event.request)
-            .then(response => {
-                if (response) {
-                    return response;
+        caches.match(event.request).then(resp => {
+            if (resp) return resp;
+            if (!navigator.onLine) {
+                return caches.match(BASE_PATH) || new Response('آفلاین هستید.', { status: 503 });
+            }
+            return fetch(event.request);
+        })
+    );
+});
+
+self.addEventListener('push', event => {
+    let data = {};
+    if (event.data) {
+        try { data = event.data.json(); } catch (e) { data = { body: event.data.text() }; }
+    }
+    const title = data.title || 'پیام جدید — پنل غزال';
+    const options = {
+        body: data.body || 'یک پیام یا اعلان جدید در پنل آموزشی دارید.',
+        icon: data.icon || '/assets/icons/android-chrome-192x192.png',
+        badge: data.badge || '/assets/icons/favicon-32x32.png',
+        dir: 'rtl',
+        lang: 'fa',
+        tag: data.tag || 'ghazal-msg',
+        renotify: true,
+        requireInteraction: !!data.requireInteraction,
+        vibrate: [160, 80, 160],
+        data: { url: data.url || (BASE_PATH + 'messages.php') }
+    };
+    event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', event => {
+    event.notification.close();
+    const targetUrl = (event.notification.data && event.notification.data.url) || (BASE_PATH + 'messages.php');
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+            for (const client of list) {
+                if (client.url.includes(BASE_PATH) && 'focus' in client) {
+                    client.focus();
+                    if ('navigate' in client) return client.navigate(targetUrl);
+                    return client;
                 }
-                
-                // اگر آفلاین بود، به صفحه اصلی هدایت کن
-                if (!navigator.onLine) {
-                    return caches.match('/dashboard/' + self.location.pathname.split('/')[3] + '/') 
-                        || caches.match('/dashboard/supervisor/')
-                        || new Response('آفلاین هستید. لطفاً اتصال اینترنت خود را بررسی کنید.', {
-                            status: 503,
-                            statusText: 'Service Unavailable'
-                        });
-                }
-                
-                return fetch(event.request);
-            })
+            }
+            if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+        })
     );
 });

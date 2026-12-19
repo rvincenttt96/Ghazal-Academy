@@ -138,13 +138,53 @@
     }
 
     function updateTotalUnread(n) {
-        if (!totalUnreadEl) return;
-        if (n > 0) {
-            totalUnreadEl.textContent = String(n);
-            totalUnreadEl.style.display = '';
-        } else {
-            totalUnreadEl.style.display = 'none';
+        if (totalUnreadEl) {
+            if (n > 0) {
+                totalUnreadEl.textContent = String(n);
+                totalUnreadEl.style.display = '';
+            } else {
+                totalUnreadEl.style.display = 'none';
+            }
         }
+        const baseTitle = document.title.replace(/^\(\d+\)\s*/, '');
+        document.title = n > 0 ? ('(' + n + ') ' + baseTitle) : baseTitle;
+    }
+
+    function renderPendingBroadcasts(list) {
+        const wrap = $('gzmBcastBanner');
+        if (!wrap) return;
+        const arr = Array.isArray(list) ? list : [];
+        if (!arr.length) {
+            wrap.style.display = 'none';
+            wrap.innerHTML = '';
+            return;
+        }
+        wrap.style.display = 'flex';
+        wrap.innerHTML = arr.map(b => `
+            <div class="gzm-bcast-alert" data-bcast-id="${b.id}">
+                <div style="flex:1;min-width:200px;">
+                    <h4>اطلاعیه مهم: ${esc(b.title)}</h4>
+                    <p>${esc(b.body)}</p>
+                    <small>از طرف ${esc(b.sender_name)} · <bdi dir="ltr">${esc(b.created_at)}</bdi></small>
+                </div>
+                <button type="button" class="gzm-btn gzm-btn-primary js-ack-bcast" data-id="${b.id}">متوجه شدم / خوانده شد ✓</button>
+            </div>
+        `).join('');
+        wrap.querySelectorAll('.js-ack-bcast').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                btn.disabled = true;
+                try {
+                    const fd = new FormData();
+                    fd.append('broadcast_id', btn.getAttribute('data-id'));
+                    const d = await apiPost('broadcast_ack', fd);
+                    renderPendingBroadcasts(d.pending_broadcasts || []);
+                    toast('تأیید خواندن شما ثبت شد.', 'ok');
+                } catch (err) {
+                    toast(err.message, 'err');
+                    btn.disabled = false;
+                }
+            });
+        });
     }
 
     function subtitleHtml(c) {
@@ -676,15 +716,149 @@
             });
         }
 
-        // Top Tabs (Chats vs Monitor)
+        // Top Tabs (Chats vs Broadcast vs Monitor)
         let teachersLoaded = false;
+        let bcastLoaded = false;
+        let activeDetailBcastId = 0;
+
+        async function loadBroadcastTab() {
+            try {
+                if (!bcastLoaded) {
+                    bcastLoaded = true;
+                    const meta = await apiGet({ action: 'broadcast_meta' });
+                    $('gzmBcastClass').innerHTML = (meta.classes || []).map(c =>
+                        '<option value="' + c.id + '">' + esc(c.title) + (c.teacher_name ? (' — ' + esc(c.teacher_name)) : '') + '</option>'
+                    ).join('');
+                    $('gzmBcastLevel').innerHTML = (meta.levels || []).map(l =>
+                        '<option value="' + esc(l) + '">' + esc(l) + '</option>'
+                    ).join('');
+                }
+                const d = await apiGet({ action: 'broadcast_list' });
+                renderBroadcastList(d.broadcasts || []);
+            } catch (err) { toast(err.message, 'err'); }
+        }
+
+        function renderBroadcastList(list) {
+            const box = $('gzmBcastList');
+            if (!box) return;
+            if (!list.length) {
+                box.innerHTML = '<div class="gzm-empty-side">هنوز اعلان همگانی ارسال نشده است.</div>';
+                return;
+            }
+            box.innerHTML = list.map(b => {
+                const pct = b.total_count > 0 ? Math.round((b.acked_count / b.total_count) * 100) : 0;
+                return `
+                    <div class="gzm-bcast-card">
+                        <div class="gzm-bcast-card-head">
+                            <h4>${esc(b.title)}</h4>
+                            <span class="gzm-tag-mini">${esc(b.target_label)}</span>
+                        </div>
+                        <div style="font-size:.82rem;color:#cbd5e1;line-height:1.6;">${esc(b.body)}</div>
+                        <div style="display:flex;justify-content:space-between;font-size:.76rem;color:#94a3b8;font-variant-numeric:tabular-nums;">
+                            <span>تأیید شده: <strong style="color:#6ee7b7;">${b.acked_count}</strong> از ${b.total_count} (${pct}%)</span>
+                            <span><bdi dir="ltr">${esc(b.created_at)}</bdi></span>
+                        </div>
+                        <div class="gzm-bcast-bar"><div class="gzm-bcast-bar-fill" style="width:${pct}%;"></div></div>
+                        <div class="gzm-bcast-actions">
+                            <button type="button" class="gzm-btn gzm-btn-ghost js-bcast-detail" data-id="${b.id}" data-title="${esc(b.title)}" style="padding:6px 11px;font-size:.77rem;">لیست خوانده / نخوانده (${b.unacked_count})</button>
+                            ${b.unacked_count > 0 ? '<button type="button" class="gzm-btn gzm-btn-primary js-bcast-remind" data-id="' + b.id + '" style="padding:6px 11px;font-size:.77rem;">یادآوری به نخوانده‌ها</button>' : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            box.querySelectorAll('.js-bcast-detail').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    activeDetailBcastId = Number(btn.getAttribute('data-id'));
+                    $('gzmBcastDetailTitle').textContent = 'وضعیت خواندن: ' + (btn.getAttribute('data-title') || '');
+                    $('gzmBcastDetailBody').innerHTML = '<div class="gzm-empty-side">در حال بارگذاری…</div>';
+                    openModal('gzmBcastDetailModal');
+                    try {
+                        const d = await apiGet({ action: 'broadcast_detail', broadcast_id: activeDetailBcastId });
+                        const unacked = d.unacked || [];
+                        const acked = d.acked || [];
+                        $('gzmBcastDetailRemindBtn').style.display = unacked.length ? '' : 'none';
+                        $('gzmBcastDetailBody').innerHTML =
+                            '<div style="margin-bottom:14px;"><strong style="color:#fda4af;font-size:.84rem;">نخوانده‌ها (' + unacked.length + ' نفر):</strong>' +
+                            (unacked.length ? unacked.map(u => '<div class="gzm-contact-item" style="margin-top:6px;cursor:default;"><span>' + esc(u.full_name) + '</span><span class="gzm-tag-mini">' + esc(u.role_label) + '</span></div>').join('') : '<div style="color:#6ee7b7;font-size:.82rem;margin-top:6px;">همه تأیید کرده‌اند ✓</div>') +
+                            '</div><div><strong style="color:#6ee7b7;font-size:.84rem;">تأییدکرده‌ها (' + acked.length + ' نفر):</strong>' +
+                            (acked.length ? acked.map(u => '<div class="gzm-contact-item" style="margin-top:6px;cursor:default;"><span>' + esc(u.full_name) + '</span><small style="color:#94a3b8;"><bdi dir="ltr">' + esc(u.acked_at) + '</bdi></small></div>').join('') : '<div style="color:#94a3b8;font-size:.82rem;margin-top:6px;">هنوز کسی تأیید نکرده</div>') +
+                            '</div>';
+                    } catch (err) { toast(err.message, 'err'); }
+                });
+            });
+
+            box.querySelectorAll('.js-bcast-remind').forEach(btn => {
+                btn.addEventListener('click', () => sendBroadcastReminder(Number(btn.getAttribute('data-id')), btn));
+            });
+        }
+
+        async function sendBroadcastReminder(bid, btn) {
+            if (!bid) return;
+            if (btn) btn.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append('broadcast_id', String(bid));
+                const d = await apiPost('broadcast_remind', fd);
+                toast(d.message || 'یادآوری ارسال شد.', 'ok');
+            } catch (err) {
+                toast(err.message, 'err');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        const detailRemindBtn = $('gzmBcastDetailRemindBtn');
+        if (detailRemindBtn) {
+            detailRemindBtn.addEventListener('click', () => sendBroadcastReminder(activeDetailBcastId, detailRemindBtn));
+        }
+
+        const bcastTargetSel = $('gzmBcastTarget');
+        if (bcastTargetSel) {
+            bcastTargetSel.addEventListener('change', () => {
+                $('gzmBcastClassWrap').style.display = bcastTargetSel.value === 'class' ? '' : 'none';
+                $('gzmBcastLevelWrap').style.display = bcastTargetSel.value === 'level' ? '' : 'none';
+            });
+        }
+
+        const bcastSendBtn = $('gzmBcastSendBtn');
+        if (bcastSendBtn) {
+            bcastSendBtn.addEventListener('click', async () => {
+                const title = $('gzmBcastTitle').value.trim();
+                const body = $('gzmBcastBody').value.trim();
+                if (!title || !body) { toast('عنوان و متن اطلاعیه را وارد کنید.', 'err'); return; }
+                const targetType = bcastTargetSel.value;
+                const targetVal = targetType === 'class' ? $('gzmBcastClass').value : (targetType === 'level' ? $('gzmBcastLevel').value : '');
+                bcastSendBtn.disabled = true;
+                try {
+                    const fd = new FormData();
+                    fd.append('title', title);
+                    fd.append('body', body);
+                    fd.append('target_type', targetType);
+                    fd.append('target_value', targetVal);
+                    fd.append('require_ack', $('gzmBcastReqAck').checked ? '1' : '0');
+                    const d = await apiPost('broadcast_create', fd);
+                    $('gzmBcastTitle').value = '';
+                    $('gzmBcastBody').value = '';
+                    renderBroadcastList(d.broadcasts || []);
+                    toast(d.message || 'اطلاعیه ارسال شد.', 'ok');
+                } catch (err) {
+                    toast(err.message, 'err');
+                } finally {
+                    bcastSendBtn.disabled = false;
+                }
+            });
+        }
+
         root.querySelectorAll('.gzm-tab-btn').forEach(btn => {
             btn.addEventListener('click', async () => {
                 root.querySelectorAll('.gzm-tab-btn').forEach(b => b.classList.remove('is-active'));
                 btn.classList.add('is-active');
                 const tab = btn.getAttribute('data-tab');
                 shell.style.display = tab === 'chats' ? '' : 'none';
-                $('gzmMonitorView').style.display = tab === 'monitor' ? '' : 'none';
+                if ($('gzmBroadcastView')) $('gzmBroadcastView').style.display = tab === 'broadcast' ? '' : 'none';
+                if ($('gzmMonitorView')) $('gzmMonitorView').style.display = tab === 'monitor' ? '' : 'none';
+                if (tab === 'broadcast') loadBroadcastTab();
                 if (tab === 'monitor' && !teachersLoaded) {
                     teachersLoaded = true;
                     try {
@@ -745,13 +919,169 @@
         }
     }
 
+    // Phase 2-A: Web Push Subscription & Quiet Hours Controller
+    let pushConfig = { supported: false, vapid_public: '', prefs: {}, device_count: 0 };
+    let currentSubscription = null;
+
+    function urlB64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - base64String.length % 4) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = atob(base64);
+        const out = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) out[i] = rawData.charCodeAt(i);
+        return out;
+    }
+
+    function arrayBufToB64Url(buf) {
+        const bytes = new Uint8Array(buf);
+        let str = '';
+        for (let i = 0; i < bytes.byteLength; i++) str += String.fromCharCode(bytes[i]);
+        return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    async function refreshPushState() {
+        const dot = $('gzmPushDot');
+        const statusText = $('gzmPushStatusText');
+        const subText = $('gzmPushSubText');
+        const toggleBtn = $('gzmPushToggleBtn');
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+
+        try {
+            pushConfig = await apiGet({ action: 'push_config' });
+            if (pushConfig.prefs) {
+                $('gzmQuietEnabled').checked = !!pushConfig.prefs.quiet_enabled;
+                $('gzmQuietStart').value = pushConfig.prefs.quiet_start || '22:00';
+                $('gzmQuietEnd').value = pushConfig.prefs.quiet_end || '07:00';
+            }
+        } catch (e) {}
+
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+            if (dot) dot.classList.remove('is-on');
+            if (statusText) statusText.textContent = isIOS && !isStandalone ? 'برای اعلان در آیفون، پنل را به صفحه اصلی اضافه کنید' : 'مرورگر شما از Web Push پشتیبانی نمی‌کند';
+            if (subText) subText.textContent = isIOS && !isStandalone
+                ? 'در Safari دکمه Share را بزنید و گزینه Add to Home Screen را انتخاب کنید؛ سپس از آیکون روی صفحه وارد شوید تا اعلان‌ها فعال شوند.'
+                : 'لطفاً از Chrome، Edge یا Safari جدید استفاده کنید.';
+            if (toggleBtn) toggleBtn.disabled = true;
+            return;
+        }
+
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            currentSubscription = await reg.pushManager.getSubscription();
+            if (currentSubscription) {
+                if (dot) dot.classList.add('is-on');
+                if (statusText) statusText.textContent = 'اعلان Push روی این دستگاه فعال است ✓';
+                if (subText) subText.textContent = 'تعداد دستگاه‌های متصل به حساب شما: ' + (pushConfig.device_count || 1);
+                if (toggleBtn) { toggleBtn.disabled = false; toggleBtn.textContent = 'غیرفعال‌سازی اعلان این دستگاه'; }
+            } else {
+                if (dot) dot.classList.remove('is-on');
+                if (statusText) statusText.textContent = Notification.permission === 'denied' ? 'دسترسی اعلان در مرورگر مسدود شده است' : 'اعلان روی این دستگاه هنوز فعال نیست';
+                if (subText) subText.textContent = Notification.permission === 'denied'
+                    ? 'از تنظیمات سایت در نوار آدرس مرورگر، گزینه Notifications را روی Allow بگذارید.'
+                    : 'با فعال‌سازی اعلان، حتی وقتی پنل بسته است پیام‌های جدید و اطلاعیه‌ها روی گوشی/سیستم نمایش داده می‌شوند.';
+                if (toggleBtn) { toggleBtn.disabled = Notification.permission === 'denied'; toggleBtn.textContent = 'فعال‌سازی اعلان روی این دستگاه'; }
+            }
+        } catch (e) {}
+    }
+
+    const pushBtn = $('gzmPushBtn');
+    if (pushBtn) {
+        pushBtn.addEventListener('click', () => {
+            openModal('gzmPushModal');
+            refreshPushState();
+        });
+    }
+
+    const pushToggleBtn = $('gzmPushToggleBtn');
+    if (pushToggleBtn) {
+        pushToggleBtn.addEventListener('click', async () => {
+            pushToggleBtn.disabled = true;
+            try {
+                const reg = await navigator.serviceWorker.ready;
+                if (currentSubscription) {
+                    const ep = currentSubscription.endpoint;
+                    await currentSubscription.unsubscribe();
+                    const fd = new FormData();
+                    fd.append('endpoint', ep);
+                    await apiPost('push_unsubscribe', fd);
+                    currentSubscription = null;
+                    toast('اعلان روی این دستگاه غیرفعال شد.', 'ok');
+                } else {
+                    const perm = await Notification.requestPermission();
+                    if (perm !== 'granted') {
+                        toast('اجازه نمایش اعلان داده نشد.', 'err');
+                        await refreshPushState();
+                        return;
+                    }
+                    if (!pushConfig.vapid_public) {
+                        pushConfig = await apiGet({ action: 'push_config' });
+                    }
+                    const sub = await reg.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlB64ToUint8Array(pushConfig.vapid_public),
+                    });
+                    const fd = new FormData();
+                    fd.append('endpoint', sub.endpoint);
+                    fd.append('p256dh', arrayBufToB64Url(sub.getKey('p256dh')));
+                    fd.append('auth', arrayBufToB64Url(sub.getKey('auth')));
+                    await apiPost('push_subscribe', fd);
+                    currentSubscription = sub;
+                    toast('اعلان Push با موفقیت فعال شد!', 'ok');
+                }
+            } catch (err) {
+                toast(err.message || 'خطا در تنظیم اعلان', 'err');
+            } finally {
+                await refreshPushState();
+            }
+        });
+    }
+
+    const pushTestBtn = $('gzmPushTestBtn');
+    if (pushTestBtn) {
+        pushTestBtn.addEventListener('click', async () => {
+            pushTestBtn.disabled = true;
+            try {
+                const d = await apiPost('push_test', new FormData());
+                toast(d.message || 'اعلان تستی ارسال شد.', 'ok');
+            } catch (err) {
+                toast(err.message, 'err');
+            } finally {
+                pushTestBtn.disabled = false;
+            }
+        });
+    }
+
+    const savePrefsBtn = $('gzmSavePushPrefsBtn');
+    if (savePrefsBtn) {
+        savePrefsBtn.addEventListener('click', async () => {
+            savePrefsBtn.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append('push_enabled', '1');
+                fd.append('quiet_enabled', $('gzmQuietEnabled').checked ? '1' : '0');
+                fd.append('quiet_start', $('gzmQuietStart').value || '22:00');
+                fd.append('quiet_end', $('gzmQuietEnd').value || '07:00');
+                const d = await apiPost('push_prefs', fd);
+                toast(d.message || 'ذخیره شد.', 'ok');
+                closeModal('gzmPushModal');
+            } catch (err) {
+                toast(err.message, 'err');
+            } finally {
+                savePrefsBtn.disabled = false;
+            }
+        });
+    }
+
     // Bootstrap + Smart Polling (4s, pauses when tab hidden)
     async function bootstrap() {
         try {
             const d = await apiGet({ action: 'bootstrap' });
             state.conversations = d.conversations || [];
             updateTotalUnread(d.total_unread || 0);
+            renderPendingBroadcasts(d.pending_broadcasts || []);
             renderConversations();
+            refreshPushState();
 
             // Support ?user_id=X or ?conv_id=X deep links
             const urlParams = new URLSearchParams(window.location.search);
@@ -782,6 +1112,9 @@
             if (d.conversations) {
                 state.conversations = d.conversations;
                 renderConversations();
+            }
+            if (d.pending_broadcasts) {
+                renderPendingBroadcasts(d.pending_broadcasts);
             }
             updateTotalUnread(d.total_unread || 0);
             if (state.activeId) {

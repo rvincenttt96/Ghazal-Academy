@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg3">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg4">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -18,14 +18,21 @@ $is_sup = ($msg_role === 'supervisor');
     <div class="gzm-top-tabs" role="tablist">
         <button type="button" class="gzm-tab-btn is-active" data-tab="chats">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span>گفت‌وگوها و گروه‌های کلاسی</span>
+            <span>گفت‌وگوها</span>
+        </button>
+        <button type="button" class="gzm-tab-btn" data-tab="broadcast">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span>اعلان همگانی</span>
         </button>
         <button type="button" class="gzm-tab-btn" data-tab="monitor">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            <span>نظارت بر چت اساتید</span>
+            <span>نظارت اساتید</span>
         </button>
     </div>
     <?php endif; ?>
+
+    <!-- Unacknowledged Mandatory Broadcasts Banner (All Roles) -->
+    <div class="gzm-bcast-banner" id="gzmBcastBanner" style="display:none;"></div>
 
     <!-- Main Chat Shell -->
     <div class="gzm-shell" id="gzmChatShell">
@@ -37,6 +44,10 @@ $is_sup = ($msg_role === 'supervisor');
                     <span class="gzm-total-badge" id="gzmTotalUnread" style="display:none;">0</span>
                 </div>
                 <div class="gzm-side-actions">
+                    <button type="button" class="gzm-icon-btn gzm-push-bell" id="gzmPushBtn" title="تنظیمات اعلان Push و ساعات سکوت">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        <span class="gzm-push-dot" id="gzmPushDot"></span>
+                    </button>
                     <?php if ($is_sup): ?>
                     <button type="button" class="gzm-icon-btn" id="gzmNewGroupBtn" title="ساخت گروه جدید">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -137,6 +148,52 @@ $is_sup = ($msg_role === 'supervisor');
     </div>
 
     <?php if ($is_sup): ?>
+    <!-- Supervisor Broadcasts View -->
+    <div class="gzm-monitor" id="gzmBroadcastView" style="display:none;">
+        <div class="gzm-bcast-grid">
+            <div class="gzm-bcast-form-card">
+                <h3 class="gzm-bcast-sec-title">ارسال اعلان همگانی هدفمند</h3>
+                <div class="gzm-field">
+                    <label class="gzm-mon-label">مخاطبین هدف</label>
+                    <select id="gzmBcastTarget" class="gzm-select">
+                        <option value="all_teachers">همه اساتید</option>
+                        <option value="no_voice_teachers">اساتید بدون ویس پلن کلی</option>
+                        <option value="class">یک کلاس خاص (استاد + زبان‌آموزان)</option>
+                        <option value="level">یک لول خاص</option>
+                        <option value="all_students">همه زبان‌آموزان فعال</option>
+                    </select>
+                </div>
+                <div class="gzm-field" id="gzmBcastClassWrap" style="display:none;">
+                    <label class="gzm-mon-label">انتخاب کلاس</label>
+                    <select id="gzmBcastClass" class="gzm-select"></select>
+                </div>
+                <div class="gzm-field" id="gzmBcastLevelWrap" style="display:none;">
+                    <label class="gzm-mon-label">انتخاب لول</label>
+                    <select id="gzmBcastLevel" class="gzm-select"></select>
+                </div>
+                <div class="gzm-field">
+                    <label class="gzm-mon-label">عنوان اطلاعیه</label>
+                    <input type="text" id="gzmBcastTitle" class="gzm-search-input" style="padding-inline-start:12px !important;" placeholder="مثلاً: مهلت ثبت ویس پلن کلی ترم">
+                </div>
+                <div class="gzm-field">
+                    <label class="gzm-mon-label">متن اطلاعیه / بخشنامه</label>
+                    <textarea id="gzmBcastBody" class="gzm-input" rows="4" placeholder="متن کامل اعلان را بنویسید..."></textarea>
+                </div>
+                <label class="gzm-check-row">
+                    <input type="checkbox" id="gzmBcastReqAck" checked>
+                    <span>الزام به تأیید «خوانده شد» (نمایش لیست نخوانده‌ها)</span>
+                </label>
+                <button type="button" class="gzm-btn gzm-btn-primary" id="gzmBcastSendBtn" style="width:100%;margin-top:10px;">ارسال اعلان همگانی + نوتیف Push</button>
+            </div>
+            <div class="gzm-bcast-list-col">
+                <h3 class="gzm-bcast-sec-title">اطلاعیه‌های ارسال‌شده و وضعیت تأیید</h3>
+                <div class="gzm-bcast-list" id="gzmBcastList">
+                    <div class="gzm-empty-side">در حال بارگذاری…</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Supervisor Monitoring View -->
     <div class="gzm-monitor" id="gzmMonitorView" style="display:none;">
         <div class="gzm-monitor-grid">
@@ -233,5 +290,63 @@ $is_sup = ($msg_role === 'supervisor');
     </div>
 </div>
 
+<!-- Modal: Push Notifications & Quiet Hours -->
+<div class="gzm-modal-bg" id="gzmPushModal" aria-hidden="true">
+    <div class="gzm-modal" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3>تنظیمات اعلان (Push) و ساعات سکوت</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmPushModal">×</button>
+        </div>
+        <div class="gzm-modal-body" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="gzm-push-status-box" id="gzmPushStatusBox">
+                <div id="gzmPushStatusText" style="font-weight:800;font-size:.9rem;">در حال بررسی وضعیت دستگاه…</div>
+                <div id="gzmPushSubText" style="font-size:.78rem;color:#94a3b8;margin-top:4px;line-height:1.6;"></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="gzm-btn gzm-btn-primary" id="gzmPushToggleBtn" style="flex:1;">فعال‌سازی اعلان روی این دستگاه</button>
+                <button type="button" class="gzm-btn gzm-btn-ghost" id="gzmPushTestBtn">ارسال اعلان تستی</button>
+            </div>
+            <hr style="border-color:rgba(255,255,255,0.08);margin:2px 0;">
+            <div>
+                <label class="gzm-check-row" style="margin-bottom:10px;">
+                    <input type="checkbox" id="gzmQuietEnabled">
+                    <span>فعال‌سازی ساعات سکوت (ارسال نکردن نوتیف چت در شب)</span>
+                </label>
+                <div class="gzm-quiet-row">
+                    <div>
+                        <label class="gzm-mon-label">از ساعت</label>
+                        <input type="time" id="gzmQuietStart" class="gzm-select" value="22:00" style="width:100%;">
+                    </div>
+                    <div>
+                        <label class="gzm-mon-label">تا ساعت</label>
+                        <input type="time" id="gzmQuietEnd" class="gzm-select" value="07:00" style="width:100%;">
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="gzm-modal-foot">
+            <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmPushModal">بستن</button>
+            <button type="button" class="gzm-btn gzm-btn-primary" id="gzmSavePushPrefsBtn">ذخیره ساعات سکوت</button>
+        </div>
+    </div>
+</div>
+
+<?php if ($is_sup): ?>
+<!-- Modal: Broadcast Read-Ack Details -->
+<div class="gzm-modal-bg" id="gzmBcastDetailModal" aria-hidden="true">
+    <div class="gzm-modal" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3 id="gzmBcastDetailTitle">وضعیت خواندن اطلاعیه</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmBcastDetailModal">×</button>
+        </div>
+        <div class="gzm-modal-body" id="gzmBcastDetailBody"></div>
+        <div class="gzm-modal-foot">
+            <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmBcastDetailModal">بستن</button>
+            <button type="button" class="gzm-btn gzm-btn-primary" id="gzmBcastDetailRemindBtn">ارسال یادآوری به نخوانده‌ها</button>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
-<script src="../../assets/js/messenger.js?v=msg3"></script>
+<script src="../../assets/js/messenger.js?v=msg4"></script>

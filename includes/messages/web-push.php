@@ -1,0 +1,371 @@
+<?php
+/**
+ * Pure-PHP Web Push Engine (RFC 8291 aes128gcm + RFC 8292 VAPID ES256)
+ * Zero external libraries — works on standard PHP 7.4+/8.x with OpenSSL + cURL.
+ */
+
+function push_b64u_encode($bin) {
+    return rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
+}
+
+function push_b64u_decode($str) {
+    $str = strtr((string)$str, '-_', '+/');
+    $pad = strlen($str) % 4;
+    if ($pad) {
+        $str .= str_repeat('=', 4 - $pad);
+    }
+    return base64_decode($str);
+}
+
+function push_ensure_schema(PDO $pdo) {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS messenger_push_config (
+                k VARCHAR(64) PRIMARY KEY,
+                v TEXT NOT NULL,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS messenger_push_subscriptions (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                role VARCHAR(32) NOT NULL DEFAULT 'student',
+                endpoint VARCHAR(500) NOT NULL,
+                p256dh VARCHAR(255) NOT NULL,
+                auth VARCHAR(128) NOT NULL,
+                user_agent VARCHAR(255) NULL DEFAULT NULL,
+                fail_count INT NOT NULL DEFAULT 0,
+                last_used_at DATETIME NULL DEFAULT NULL,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_push_endpoint (endpoint(255)),
+                KEY idx_push_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS messenger_notification_prefs (
+                user_id INT PRIMARY KEY,
+                push_enabled TINYINT(1) NOT NULL DEFAULT 1,
+                quiet_enabled TINYINT(1) NOT NULL DEFAULT 0,
+                quiet_start VARCHAR(5) NOT NULL DEFAULT '22:00',
+                quiet_end VARCHAR(5) NOT NULL DEFAULT '07:00',
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    } catch (Throwable $e) {
+        error_log('push_ensure_schema: ' . $e->getMessage());
+    }
+}
+
+function push_get_or_create_vapid(PDO $pdo) {
+    push_ensure_schema($pdo);
+    $rows = $pdo->query("SELECT k, v FROM messenger_push_config WHERE k IN ('vapid_public','vapid_private_pem','vapid_subject')")->fetchAll(PDO::FETCH_KEY_PAIR);
+
+    if (!empty($rows['vapid_public']) && !empty($rows['vapid_private_pem'])) {
+        return [
+            'public' => (string)$rows['vapid_public'],
+            'private_pem' => (string)$rows['vapid_private_pem'],
+            'subject' => (string)($rows['vapid_subject'] ?: 'mailto:admin@ghazalify.com'),
+        ];
+    }
+
+    if (!function_exists('openssl_pkey_new')) {
+        return null;
+    }
+
+    $res = openssl_pkey_new([
+        'curve_name' => 'prime256v1',
+        'private_key_type' => OPENSSL_KEYTYPE_EC,
+    ]);
+    if (!$res) {
+        return null;
+    }
+    $priv_pem = '';
+    if (!openssl_pkey_export($res, $priv_pem)) {
+        return null;
+    }
+    $det = openssl_pkey_get_details($res);
+    if (empty($det['ec']['x']) || empty($det['ec']['y'])) {
+        return null;
+    }
+    $x = str_pad($det['ec']['x'], 32, "\x00", STR_PAD_LEFT);
+    $y = str_pad($det['ec']['y'], 32, "\x00", STR_PAD_LEFT);
+    $pub_b64 = push_b64u_encode("\x04" . $x . $y);
+    $subject = 'mailto:admin@ghazalify.com';
+
+    $st = $pdo->prepare("INSERT INTO messenger_push_config (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)");
+    $st->execute(['vapid_public', $pub_b64]);
+    $st->execute(['vapid_private_pem', $priv_pem]);
+    $st->execute(['vapid_subject', $subject]);
+
+    return [
+        'public' => $pub_b64,
+        'private_pem' => $priv_pem,
+        'subject' => $subject,
+    ];
+}
+
+function push_der_to_raw_sig($der) {
+    $pos = 0;
+    if (strlen($der) < 8 || ord($der[0]) !== 0x30) return null;
+    $pos++;
+    $seqLen = ord($der[$pos++]);
+    if ($seqLen & 0x80) {
+        $pos += ($seqLen & 0x7f);
+    }
+    if (ord($der[$pos++]) !== 0x02) return null;
+    $rLen = ord($der[$pos++]);
+    $r = substr($der, $pos, $rLen);
+    $pos += $rLen;
+    if (ord($der[$pos++]) !== 0x02) return null;
+    $sLen = ord($der[$pos++]);
+    $s = substr($der, $pos, $sLen);
+
+    $r = ltrim($r, "\x00");
+    $s = ltrim($s, "\x00");
+    $r = str_pad($r, 32, "\x00", STR_PAD_LEFT);
+    $s = str_pad($s, 32, "\x00", STR_PAD_LEFT);
+    return $r . $s;
+}
+
+function push_ec_public_to_pem($raw65) {
+    // SubjectPublicKeyInfo ASN.1 header for P-256 uncompressed 65-byte point
+    $der = hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200') . $raw65;
+    return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n";
+}
+
+function push_hkdf($salt, $ikm, $info, $len) {
+    $prk = hash_hmac('sha256', $ikm, $salt, true);
+    $t = '';
+    $okm = '';
+    $counter = 1;
+    while (strlen($okm) < $len) {
+        $t = hash_hmac('sha256', $t . $info . chr($counter), $prk, true);
+        $okm .= $t;
+        $counter++;
+    }
+    return substr($okm, 0, $len);
+}
+
+/**
+ * Encrypts payload using RFC 8291 aes128gcm content encoding.
+ */
+function push_encrypt_payload($payload_json, $user_pub_b64, $user_auth_b64) {
+    if (!function_exists('openssl_pkey_derive')) {
+        return null;
+    }
+    $user_pub = push_b64u_decode($user_pub_b64);
+    $user_auth = push_b64u_decode($user_auth_b64);
+    if (strlen($user_pub) !== 65 || strlen($user_auth) !== 16) {
+        return null;
+    }
+
+    $local_res = openssl_pkey_new([
+        'curve_name' => 'prime256v1',
+        'private_key_type' => OPENSSL_KEYTYPE_EC,
+    ]);
+    if (!$local_res) return null;
+    $det = openssl_pkey_get_details($local_res);
+    if (empty($det['ec']['x']) || empty($det['ec']['y'])) return null;
+    $local_pub = "\x04"
+        . str_pad($det['ec']['x'], 32, "\x00", STR_PAD_LEFT)
+        . str_pad($det['ec']['y'], 32, "\x00", STR_PAD_LEFT);
+
+    $peer_pub_pem = push_ec_public_to_pem($user_pub);
+    $shared = @openssl_pkey_derive($peer_pub_pem, $local_res, 32);
+    if ($shared === false || strlen($shared) !== 32) {
+        return null;
+    }
+
+    $salt = random_bytes(16);
+    $ikm = push_hkdf($user_auth, $shared, "WebPush: info\x00" . $user_pub . $local_pub, 32);
+    $cek = push_hkdf($salt, $ikm, "Content-Encoding: aes128gcm\x00", 16);
+    $nonce = push_hkdf($salt, $ikm, "Content-Encoding: nonce\x00", 12);
+
+    $plaintext = $payload_json . "\x02"; // record delimiter
+    $tag = '';
+    $ciphertext = openssl_encrypt($plaintext, 'aes-128-gcm', $cek, OPENSSL_RAW_DATA, $nonce, $tag, '', 16);
+    if ($ciphertext === false || strlen($tag) !== 16) {
+        return null;
+    }
+
+    // Header: salt (16) || rs (4, uint32 BE = 4096) || idlen (1 = 65) || keyid (65)
+    $header = $salt . pack('N', 4096) . chr(65) . $local_pub;
+    return $header . $ciphertext . $tag;
+}
+
+function push_build_vapid_header($endpoint, array $vapid) {
+    $parts = parse_url($endpoint);
+    if (empty($parts['scheme']) || empty($parts['host'])) {
+        return null;
+    }
+    $aud = $parts['scheme'] . '://' . $parts['host'] . (!empty($parts['port']) ? ':' . $parts['port'] : '');
+    $header = push_b64u_encode(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
+    $claims = push_b64u_encode(json_encode([
+        'aud' => $aud,
+        'exp' => time() + 12 * 3600,
+        'sub' => $vapid['subject'],
+    ]));
+    $input = $header . '.' . $claims;
+    $der = '';
+    $pkey = openssl_pkey_get_private($vapid['private_pem']);
+    if (!$pkey || !openssl_sign($input, $der, $pkey, OPENSSL_ALGO_SHA256)) {
+        return null;
+    }
+    $raw_sig = push_der_to_raw_sig($der);
+    if (!$raw_sig || strlen($raw_sig) !== 64) {
+        return null;
+    }
+    $jwt = $input . '.' . push_b64u_encode($raw_sig);
+    return 'vapid t=' . $jwt . ', k=' . $vapid['public'];
+}
+
+function push_is_in_quiet_hours($quiet_enabled, $start_hm, $end_hm) {
+    if (!(int)$quiet_enabled) return false;
+    try {
+        $tz = new DateTimeZone('Asia/Tehran');
+        $now = (new DateTime('now', $tz))->format('H:i');
+    } catch (Throwable $e) {
+        $now = date('H:i');
+    }
+    $s = preg_match('/^\d{2}:\d{2}$/', (string)$start_hm) ? (string)$start_hm : '22:00';
+    $e = preg_match('/^\d{2}:\d{2}$/', (string)$end_hm) ? (string)$end_hm : '07:00';
+    if ($s === $e) return false;
+    if ($s < $e) {
+        return ($now >= $s && $now < $e);
+    }
+    // Overnight (e.g. 22:00 -> 07:00)
+    return ($now >= $s || $now < $e);
+}
+
+function push_send_single(array $sub, array $payload, array $vapid) {
+    if (!function_exists('curl_init')) {
+        return ['ok' => false, 'code' => 0, 'error' => 'curl_missing'];
+    }
+    $auth_header = push_build_vapid_header($sub['endpoint'], $vapid);
+    if (!$auth_header) {
+        return ['ok' => false, 'code' => 0, 'error' => 'vapid_sign_failed'];
+    }
+
+    $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    $body = push_encrypt_payload($json, $sub['p256dh'], $sub['auth']);
+    $headers = [
+        'Authorization: ' . $auth_header,
+        'TTL: 86400',
+        'Urgency: high',
+    ];
+    if ($body !== null) {
+        $headers[] = 'Content-Encoding: aes128gcm';
+        $headers[] = 'Content-Type: application/octet-stream';
+        $headers[] = 'Content-Length: ' . strlen($body);
+    } else {
+        $body = '';
+        $headers[] = 'Content-Length: 0';
+    }
+
+    $ch = curl_init($sub['endpoint']);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 6,
+        CURLOPT_CONNECTTIMEOUT => 4,
+    ]);
+    $resp = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+
+    return [
+        'ok' => ($code >= 200 && $code < 300),
+        'code' => $code,
+        'gone' => ($code === 404 || $code === 410),
+        'error' => $err ?: ($code >= 300 ? ('HTTP ' . $code . ' ' . substr((string)$resp, 0, 120)) : ''),
+    ];
+}
+
+function push_get_user_prefs(PDO $pdo, $user_id) {
+    push_ensure_schema($pdo);
+    $st = $pdo->prepare("SELECT push_enabled, quiet_enabled, quiet_start, quiet_end FROM messenger_notification_prefs WHERE user_id = ? LIMIT 1");
+    $st->execute([(int)$user_id]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return ['push_enabled' => 1, 'quiet_enabled' => 0, 'quiet_start' => '22:00', 'quiet_end' => '07:00'];
+    }
+    return [
+        'push_enabled' => (int)$row['push_enabled'],
+        'quiet_enabled' => (int)$row['quiet_enabled'],
+        'quiet_start' => (string)$row['quiet_start'],
+        'quiet_end' => (string)$row['quiet_end'],
+    ];
+}
+
+/**
+ * Send Web Push notifications to a list of user IDs (respects push_enabled & quiet hours unless $bypass_quiet = true).
+ */
+function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_quiet = false) {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $user_ids), function ($v) { return $v > 0; })));
+    if (!$ids) return ['sent' => 0, 'failed' => 0];
+
+    push_ensure_schema($pdo);
+    $vapid = push_get_or_create_vapid($pdo);
+    if (!$vapid) return ['sent' => 0, 'failed' => 0];
+
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+
+    // Load preferences
+    $prefs_map = [];
+    $st_p = $pdo->prepare("SELECT user_id, push_enabled, quiet_enabled, quiet_start, quiet_end FROM messenger_notification_prefs WHERE user_id IN ($ph)");
+    $st_p->execute($ids);
+    foreach ($st_p->fetchAll(PDO::FETCH_ASSOC) as $p) {
+        $prefs_map[(int)$p['user_id']] = $p;
+    }
+
+    $allowed_ids = [];
+    foreach ($ids as $uid) {
+        $pr = $prefs_map[$uid] ?? null;
+        if ($pr) {
+            if (!(int)$pr['push_enabled']) continue;
+            if (!$bypass_quiet && push_is_in_quiet_hours($pr['quiet_enabled'], $pr['quiet_start'], $pr['quiet_end'])) continue;
+        }
+        $allowed_ids[] = $uid;
+    }
+    if (!$allowed_ids) return ['sent' => 0, 'failed' => 0];
+
+    $aph = implode(',', array_fill(0, count($allowed_ids), '?'));
+    $st_s = $pdo->prepare("SELECT id, user_id, role, endpoint, p256dh, auth FROM messenger_push_subscriptions WHERE user_id IN ($aph)");
+    $st_s->execute($allowed_ids);
+    $subs = $st_s->fetchAll(PDO::FETCH_ASSOC);
+    if (!$subs) return ['sent' => 0, 'failed' => 0];
+
+    $sent = 0;
+    $failed = 0;
+    $del_st = $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE id = ?");
+    $ok_st = $pdo->prepare("UPDATE messenger_push_subscriptions SET last_used_at = NOW(), fail_count = 0 WHERE id = ?");
+
+    foreach ($subs as $sub) {
+        $role_path = in_array($sub['role'], ['supervisor', 'teacher', 'student'], true) ? $sub['role'] : 'student';
+        $p = $payload;
+        if (!empty($p['url_suffix'])) {
+            $p['url'] = '/dashboard/' . $role_path . '/' . ltrim($p['url_suffix'], '/');
+            unset($p['url_suffix']);
+        }
+        $res = push_send_single($sub, $p, $vapid);
+        if ($res['ok']) {
+            $sent++;
+            try { $ok_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
+        } else {
+            $failed++;
+            if (!empty($res['gone'])) {
+                try { $del_st->execute([(int)$sub['id']]); } catch (Throwable $e) {}
+            }
+        }
+    }
+    return ['sent' => $sent, 'failed' => $failed];
+}

@@ -3,6 +3,7 @@ ini_set('display_errors', '0');
 require_once __DIR__ . '/../auth.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/messenger.php';
+require_once __DIR__ . '/web-push.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -47,6 +48,7 @@ try {
             ],
             'conversations' => $convs,
             'total_unread' => $total_unread,
+            'pending_broadcasts' => msg_user_pending_broadcasts($pdo, $me['id']),
         ]);
     }
 
@@ -92,6 +94,7 @@ try {
             'other_max_read' => $other_max_read,
             'mutated' => $mutated,
             'total_unread' => $total_unread,
+            'pending_broadcasts' => msg_user_pending_broadcasts($pdo, $me['id']),
         ]);
     }
 
@@ -288,6 +291,33 @@ try {
         ")->execute([$new_id, $conv_id, $me['id']]);
 
         $sent = msg_fetch_messages($pdo, $me, $conv_id, $new_id - 1, 5, false);
+
+        // Fire Web Push to unmuted participants (excluding sender)
+        try {
+            $st_rec = $pdo->prepare("
+                SELECT user_id FROM conversation_participants
+                WHERE conversation_id = ? AND user_id != ? AND IFNULL(is_muted, 0) = 0
+            ");
+            $st_rec->execute([$conv_id, $me['id']]);
+            $rec_ids = $st_rec->fetchAll(PDO::FETCH_COLUMN);
+            if ($rec_ids) {
+                $push_title = ($conv['type'] === 'private')
+                    ? ('پیام جدید از ' . $me['full_name'])
+                    : ($me['full_name'] . ' در ' . ($conv['title'] ?: 'گروه'));
+                $push_body = $text !== ''
+                    ? mb_substr($text, 0, 140)
+                    : ($att_type === 'image' ? 'تصویر ارسال کرد' : ($att_type === 'audio' ? 'پیام صوتی ارسال کرد' : 'فایل پیوست ارسال کرد'));
+                push_notify_users($pdo, $rec_ids, [
+                    'title' => $push_title,
+                    'body' => $push_body,
+                    'url_suffix' => 'messages.php?conv_id=' . $conv_id,
+                    'tag' => 'gzm-conv-' . $conv_id,
+                ], false);
+            }
+        } catch (Throwable $e) {
+            error_log('msg push send_message: ' . $e->getMessage());
+        }
+
         msg_json([
             'status' => 'success',
             'success' => true,
@@ -372,6 +402,260 @@ try {
             }
         }
         msg_json(['status' => 'success', 'success' => true, 'results' => $hits]);
+    }
+
+    // --- Phase 2-A: Web Push Endpoints ---
+    if ($action === 'push_config') {
+        push_ensure_schema($pdo);
+        $vapid = push_get_or_create_vapid($pdo);
+        $prefs = push_get_user_prefs($pdo, $me['id']);
+        $st_cnt = $pdo->prepare("SELECT COUNT(*) FROM messenger_push_subscriptions WHERE user_id = ?");
+        $st_cnt->execute([$me['id']]);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'supported' => (bool)$vapid,
+            'vapid_public' => $vapid ? $vapid['public'] : '',
+            'prefs' => $prefs,
+            'device_count' => (int)$st_cnt->fetchColumn(),
+        ]);
+    }
+
+    if ($action === 'push_subscribe' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        push_ensure_schema($pdo);
+        $endpoint = trim((string)($_POST['endpoint'] ?? ''));
+        $p256dh = trim((string)($_POST['p256dh'] ?? ''));
+        $auth = trim((string)($_POST['auth'] ?? ''));
+        if ($endpoint === '' || $p256dh === '' || $auth === '') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'اطلاعات اشتراک اعلان ناقص است.'], 400);
+        }
+        $ua = mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 240);
+        $st = $pdo->prepare("
+            INSERT INTO messenger_push_subscriptions (user_id, role, endpoint, p256dh, auth, user_agent, fail_count, last_used_at)
+            VALUES (?, ?, ?, ?, ?, ?, 0, NOW())
+            ON DUPLICATE KEY UPDATE
+                user_id = VALUES(user_id),
+                role = VALUES(role),
+                p256dh = VALUES(p256dh),
+                auth = VALUES(auth),
+                user_agent = VALUES(user_agent),
+                fail_count = 0,
+                updated_at = NOW()
+        ");
+        $st->execute([$me['id'], $me['role'], $endpoint, $p256dh, $auth, $ua]);
+        $pdo->prepare("
+            INSERT INTO messenger_notification_prefs (user_id, push_enabled) VALUES (?, 1)
+            ON DUPLICATE KEY UPDATE push_enabled = 1
+        ")->execute([$me['id']]);
+        msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان روی این دستگاه فعال شد.']);
+    }
+
+    if ($action === 'push_unsubscribe' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        push_ensure_schema($pdo);
+        $endpoint = trim((string)($_POST['endpoint'] ?? ''));
+        if ($endpoint !== '') {
+            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE user_id = ? AND endpoint = ?")->execute([$me['id'], $endpoint]);
+        }
+        msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان روی این دستگاه غیرفعال شد.']);
+    }
+
+    if ($action === 'push_prefs' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        push_ensure_schema($pdo);
+        $push_enabled = !empty($_POST['push_enabled']) ? 1 : 0;
+        $quiet_enabled = !empty($_POST['quiet_enabled']) ? 1 : 0;
+        $quiet_start = preg_match('/^\d{2}:\d{2}$/', (string)($_POST['quiet_start'] ?? '')) ? (string)$_POST['quiet_start'] : '22:00';
+        $quiet_end = preg_match('/^\d{2}:\d{2}$/', (string)($_POST['quiet_end'] ?? '')) ? (string)$_POST['quiet_end'] : '07:00';
+        $pdo->prepare("
+            INSERT INTO messenger_notification_prefs (user_id, push_enabled, quiet_enabled, quiet_start, quiet_end)
+            VALUES (?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                push_enabled = VALUES(push_enabled),
+                quiet_enabled = VALUES(quiet_enabled),
+                quiet_start = VALUES(quiet_start),
+                quiet_end = VALUES(quiet_end)
+        ")->execute([$me['id'], $push_enabled, $quiet_enabled, $quiet_start, $quiet_end]);
+        msg_json(['status' => 'success', 'success' => true, 'message' => 'تنظیمات اعلان ذخیره شد.']);
+    }
+
+    if ($action === 'push_test' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $res = push_notify_users($pdo, [$me['id']], [
+            'title' => 'تست اعلان پنل غزال',
+            'body' => 'اعلان‌های پیام‌رسان روی دستگاه شما با موفقیت فعال است.',
+            'url_suffix' => 'messages.php',
+            'tag' => 'gzm-test',
+        ], true);
+        if ($res['sent'] > 0) {
+            msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان تستی به ' . $res['sent'] . ' دستگاه ارسال شد.']);
+        }
+        msg_json(['status' => 'error', 'success' => false, 'message' => 'هیچ دستگاه فعالی برای شما ثبت نشده یا مرورگر اجازه اعلان نداده است.'], 400);
+    }
+
+    // --- Phase 2-A: Targeted Broadcasts with Mandatory Read-Ack ---
+    if ($action === 'broadcast_meta') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $term_sql = term_sql_teaching('t');
+        $classes = $pdo->query("
+            SELECT c.id, c.title, u.full_name AS teacher_name
+            FROM classes c
+            LEFT JOIN users u ON u.id = c.teacher_id
+            LEFT JOIN terms t ON c.term_id = t.id
+            WHERE IFNULL(c.is_deleted, 0) = 0 AND IFNULL(c.is_archived, 0) = 0
+              AND ($term_sql OR c.term_id IS NULL)
+            ORDER BY c.title ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        $levels = [];
+        foreach ($classes as $c) {
+            $t = trim((string)$c['title']);
+            if ($t !== '') $levels[$t] = $t;
+        }
+        sort($levels, SORT_NATURAL | SORT_FLAG_CASE);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'classes' => $classes,
+            'levels' => array_values($levels),
+        ]);
+    }
+
+    if ($action === 'broadcast_list') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'broadcasts' => msg_list_broadcasts_supervisor($pdo),
+        ]);
+    }
+
+    if ($action === 'broadcast_detail') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $bid = (int)($_GET['broadcast_id'] ?? 0);
+        msg_broadcast_ensure_schema($pdo);
+        $st = $pdo->prepare("
+            SELECT r.user_id, r.acked_at, r.reminded_at, u.full_name, u.role
+            FROM messenger_broadcast_recipients r
+            JOIN users u ON u.id = r.user_id
+            WHERE r.broadcast_id = ?
+            ORDER BY (r.acked_at IS NULL) DESC, r.acked_at DESC, u.full_name ASC
+        ");
+        $st->execute([$bid]);
+        $acked = [];
+        $unacked = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $item = [
+                'user_id' => (int)$row['user_id'],
+                'full_name' => (string)$row['full_name'],
+                'role_label' => msg_role_label($row['role']),
+                'acked_at' => (string)($row['acked_at'] ?? ''),
+                'reminded_at' => (string)($row['reminded_at'] ?? ''),
+            ];
+            if ($item['acked_at'] !== '') $acked[] = $item; else $unacked[] = $item;
+        }
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'acked' => $acked,
+            'unacked' => $unacked,
+        ]);
+    }
+
+    if ($action === 'broadcast_create' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        msg_broadcast_ensure_schema($pdo);
+        $title = trim((string)($_POST['title'] ?? ''));
+        $body = trim((string)($_POST['body'] ?? ''));
+        $target_type = trim((string)($_POST['target_type'] ?? 'all_teachers'));
+        $target_value = trim((string)($_POST['target_value'] ?? ''));
+        $require_ack = !empty($_POST['require_ack']) ? 1 : 0;
+
+        if ($title === '' || $body === '') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'عنوان و متن اطلاعیه را کامل وارد کنید.'], 400);
+        }
+        list($rec_ids, $target_label) = msg_broadcast_resolve_recipients($pdo, $target_type, $target_value);
+        if (!$rec_ids) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'هیچ مخاطبی برای این شرط پیدا نشد.'], 400);
+        }
+
+        $st = $pdo->prepare("
+            INSERT INTO messenger_broadcasts (sender_id, title, body, target_type, target_value, target_label, require_ack, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+        ");
+        $st->execute([$me['id'], mb_substr($title, 0, 190), $body, $target_type, $target_value, $target_label, $require_ack]);
+        $bid = (int)$pdo->lastInsertId();
+
+        $ins_r = $pdo->prepare("INSERT IGNORE INTO messenger_broadcast_recipients (broadcast_id, user_id) VALUES (?, ?)");
+        foreach ($rec_ids as $uid) {
+            $ins_r->execute([$bid, $uid]);
+        }
+
+        $push_res = ['sent' => 0, 'failed' => 0];
+        try {
+            $push_res = push_notify_users($pdo, $rec_ids, [
+                'title' => 'اطلاعیه مهم: ' . mb_substr($title, 0, 80),
+                'body' => mb_substr($body, 0, 140),
+                'url_suffix' => 'messages.php',
+                'tag' => 'gzm-broadcast-' . $bid,
+                'requireInteraction' => (bool)$require_ack,
+            ], true);
+        } catch (Throwable $e) {}
+
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'message' => 'اطلاعیه برای ' . count($rec_ids) . ' نفر ثبت شد (' . $push_res['sent'] . ' اعلان Push ارسال شد).',
+            'broadcasts' => msg_list_broadcasts_supervisor($pdo),
+        ]);
+    }
+
+    if ($action === 'broadcast_remind' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $bid = (int)($_POST['broadcast_id'] ?? 0);
+        msg_broadcast_ensure_schema($pdo);
+        $st_b = $pdo->prepare("SELECT id, title, body FROM messenger_broadcasts WHERE id = ? LIMIT 1");
+        $st_b->execute([$bid]);
+        $b = $st_b->fetch(PDO::FETCH_ASSOC);
+        if (!$b) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'اطلاعیه یافت نشد.'], 404);
+        }
+        $st_u = $pdo->prepare("SELECT user_id FROM messenger_broadcast_recipients WHERE broadcast_id = ? AND acked_at IS NULL");
+        $st_u->execute([$bid]);
+        $unacked_ids = $st_u->fetchAll(PDO::FETCH_COLUMN);
+        if (!$unacked_ids) {
+            msg_json(['status' => 'success', 'success' => true, 'message' => 'همه مخاطبین این اطلاعیه را تأیید کرده‌اند!']);
+        }
+        $pdo->prepare("UPDATE messenger_broadcast_recipients SET reminded_at = NOW() WHERE broadcast_id = ? AND acked_at IS NULL")->execute([$bid]);
+        $push_res = push_notify_users($pdo, $unacked_ids, [
+            'title' => 'یادآوری تأیید اطلاعیه: ' . mb_substr((string)$b['title'], 0, 75),
+            'body' => mb_substr((string)$b['body'], 0, 140),
+            'url_suffix' => 'messages.php',
+            'tag' => 'gzm-broadcast-' . $bid,
+            'requireInteraction' => true,
+        ], true);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'message' => 'یادآوری برای ' . count($unacked_ids) . ' نفر نخوانده ثبت شد (' . $push_res['sent'] . ' اعلان Push).',
+        ]);
+    }
+
+    if ($action === 'broadcast_ack' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $bid = (int)($_POST['broadcast_id'] ?? 0);
+        msg_broadcast_ensure_schema($pdo);
+        $pdo->prepare("UPDATE messenger_broadcast_recipients SET acked_at = NOW() WHERE broadcast_id = ? AND user_id = ?")->execute([$bid, $me['id']]);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'pending_broadcasts' => msg_user_pending_broadcasts($pdo, $me['id']),
+        ]);
     }
 
     // --- Supervisor-Only Teacher Monitoring ---

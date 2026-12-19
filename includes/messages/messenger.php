@@ -829,3 +829,179 @@ function msg_total_unread(PDO $pdo, $user_id) {
         return 0;
     }
 }
+
+/* ==========================================================================
+ * Phase 2-A: Targeted Supervisor Broadcasts with Mandatory Read-Ack
+ * ========================================================================== */
+
+function msg_broadcast_ensure_schema(PDO $pdo) {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS messenger_broadcasts (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                sender_id INT NOT NULL,
+                title VARCHAR(191) NOT NULL,
+                body TEXT NOT NULL,
+                target_type VARCHAR(40) NOT NULL DEFAULT 'all_teachers',
+                target_value VARCHAR(191) NULL DEFAULT NULL,
+                target_label VARCHAR(191) NULL DEFAULT NULL,
+                require_ack TINYINT(1) NOT NULL DEFAULT 1,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_br_created (created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS messenger_broadcast_recipients (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                broadcast_id INT NOT NULL,
+                user_id INT NOT NULL,
+                acked_at DATETIME NULL DEFAULT NULL,
+                reminded_at DATETIME NULL DEFAULT NULL,
+                UNIQUE KEY uq_br_user (broadcast_id, user_id),
+                KEY idx_br_uid (user_id, acked_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    } catch (Throwable $e) {
+        error_log('msg_broadcast_ensure_schema: ' . $e->getMessage());
+    }
+}
+
+function msg_broadcast_resolve_recipients(PDO $pdo, $target_type, $target_value = '') {
+    $term_sql = term_sql_teaching('t');
+    $ids = [];
+    $label = '';
+
+    if ($target_type === 'all_teachers') {
+        $ids = $pdo->query("SELECT id FROM users WHERE role = 'teacher' AND IFNULL(is_deleted, 0) = 0")->fetchAll(PDO::FETCH_COLUMN);
+        $label = 'همه اساتید';
+    } elseif ($target_type === 'no_voice_teachers') {
+        $st = $pdo->query("
+            SELECT DISTINCT c.teacher_id
+            FROM classes c
+            LEFT JOIN terms t ON c.term_id = t.id
+            WHERE IFNULL(c.is_deleted, 0) = 0 AND IFNULL(c.is_archived, 0) = 0
+              AND ($term_sql OR c.term_id IS NULL)
+              AND c.teacher_id > 0
+              AND NOT EXISTS (
+                  SELECT 1 FROM term_plan_voice v
+                  WHERE v.class_id = c.id AND IFNULL(v.is_deleted, 0) = 0
+              )
+        ");
+        $ids = $st ? $st->fetchAll(PDO::FETCH_COLUMN) : [];
+        $label = 'اساتید بدون ویس پلن کلی';
+    } elseif ($target_type === 'class') {
+        $cid = (int)$target_value;
+        $st_c = $pdo->prepare("SELECT id, title, teacher_id FROM classes WHERE id = ? AND IFNULL(is_deleted, 0) = 0 LIMIT 1");
+        $st_c->execute([$cid]);
+        $c = $st_c->fetch(PDO::FETCH_ASSOC);
+        if ($c) {
+            if ((int)$c['teacher_id'] > 0) $ids[] = (int)$c['teacher_id'];
+            $st_s = $pdo->prepare("SELECT user_id FROM class_students WHERE class_id = ?");
+            $st_s->execute([$cid]);
+            foreach ($st_s->fetchAll(PDO::FETCH_COLUMN) as $sid) $ids[] = (int)$sid;
+            $label = 'کلاس ' . (string)$c['title'];
+        }
+    } elseif ($target_type === 'level') {
+        $lvl = trim((string)$target_value);
+        if ($lvl !== '') {
+            $st_c = $pdo->prepare("
+                SELECT c.id, c.teacher_id
+                FROM classes c
+                LEFT JOIN terms t ON c.term_id = t.id
+                WHERE IFNULL(c.is_deleted, 0) = 0 AND IFNULL(c.is_archived, 0) = 0
+                  AND ($term_sql OR c.term_id IS NULL)
+                  AND TRIM(c.title) = ?
+            ");
+            $st_c->execute([$lvl]);
+            $cids = [];
+            foreach ($st_c->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                $cids[] = (int)$c['id'];
+                if ((int)$c['teacher_id'] > 0) $ids[] = (int)$c['teacher_id'];
+            }
+            if ($cids) {
+                $ph = implode(',', array_fill(0, count($cids), '?'));
+                $st_s = $pdo->prepare("SELECT user_id FROM class_students WHERE class_id IN ($ph)");
+                $st_s->execute($cids);
+                foreach ($st_s->fetchAll(PDO::FETCH_COLUMN) as $sid) $ids[] = (int)$sid;
+            }
+            $label = 'لول ' . $lvl;
+        }
+    } elseif ($target_type === 'all_students') {
+        $st = $pdo->query("
+            SELECT DISTINCT cs.user_id
+            FROM class_students cs
+            JOIN classes c ON c.id = cs.class_id
+            LEFT JOIN terms t ON c.term_id = t.id
+            WHERE IFNULL(c.is_deleted, 0) = 0 AND IFNULL(c.is_archived, 0) = 0
+              AND ($term_sql OR c.term_id IS NULL)
+        ");
+        $ids = $st ? $st->fetchAll(PDO::FETCH_COLUMN) : [];
+        $label = 'همه زبان‌آموزان فعال';
+    }
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), function ($v) { return $v > 0; })));
+    return [$ids, $label];
+}
+
+function msg_user_pending_broadcasts(PDO $pdo, $user_id) {
+    msg_broadcast_ensure_schema($pdo);
+    $st = $pdo->prepare("
+        SELECT b.id, b.title, b.body, b.require_ack, b.created_at, u.full_name AS sender_name
+        FROM messenger_broadcast_recipients r
+        JOIN messenger_broadcasts b ON b.id = r.broadcast_id
+        LEFT JOIN users u ON u.id = b.sender_id
+        WHERE r.user_id = ? AND r.acked_at IS NULL
+        ORDER BY b.id DESC
+        LIMIT 10
+    ");
+    $st->execute([(int)$user_id]);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $out[] = [
+            'id' => (int)$row['id'],
+            'title' => (string)$row['title'],
+            'body' => (string)$row['body'],
+            'require_ack' => (int)$row['require_ack'] === 1,
+            'sender_name' => (string)($row['sender_name'] ?: 'سوپروایزر'),
+            'created_at' => (string)$row['created_at'],
+        ];
+    }
+    return $out;
+}
+
+function msg_list_broadcasts_supervisor(PDO $pdo) {
+    msg_broadcast_ensure_schema($pdo);
+    $st = $pdo->query("
+        SELECT b.id, b.title, b.body, b.target_type, b.target_label, b.require_ack, b.created_at,
+               u.full_name AS sender_name,
+               COUNT(r.id) AS total_cnt,
+               SUM(CASE WHEN r.acked_at IS NOT NULL THEN 1 ELSE 0 END) AS acked_cnt
+        FROM messenger_broadcasts b
+        LEFT JOIN users u ON u.id = b.sender_id
+        LEFT JOIN messenger_broadcast_recipients r ON r.broadcast_id = b.id
+        GROUP BY b.id
+        ORDER BY b.id DESC
+        LIMIT 40
+    ");
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $tot = (int)$row['total_cnt'];
+        $ack = (int)$row['acked_cnt'];
+        $out[] = [
+            'id' => (int)$row['id'],
+            'title' => (string)$row['title'],
+            'body' => (string)$row['body'],
+            'target_label' => (string)($row['target_label'] ?: $row['target_type']),
+            'require_ack' => (int)$row['require_ack'] === 1,
+            'sender_name' => (string)($row['sender_name'] ?: 'سوپروایزر'),
+            'total_count' => $tot,
+            'acked_count' => $ack,
+            'unacked_count' => max(0, $tot - $ack),
+            'created_at' => (string)$row['created_at'],
+        ];
+    }
+    return $out;
+}
