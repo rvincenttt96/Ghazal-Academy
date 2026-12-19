@@ -13,6 +13,7 @@ require_once '../../includes/bookstore-internal.php';
 require_once '../../includes/zibal.php';
 
 zibal_bookstore_ensure_schema($pdo);
+bs_ensure_schema($pdo);
 
 $track_id = isset($_GET['trackId']) ? (int)preg_replace('/\D/', '', (string)$_GET['trackId']) : 0;
 $success = (string)($_GET['success'] ?? '0');
@@ -118,7 +119,9 @@ if ($track_id > 0) {
                     !empty($sub['ok']) ? null : mb_substr((string)($sub['error'] ?? ''), 0, 250, 'UTF-8'),
                     (int)$tx['id'],
                 ]);
-                $pdo->commit();
+                if ($pdo->inTransaction()) {
+                    $pdo->commit();
+                }
 
                 $books_cnt = count($books);
                 zibal_notify_mattermost([

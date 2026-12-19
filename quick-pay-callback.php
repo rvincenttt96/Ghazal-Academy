@@ -8,6 +8,9 @@ date_default_timezone_set('Asia/Tehran');
 require_once __DIR__ . '/includes/quick-pay-lib.php';
 
 qp_ensure_schema($pdo);
+if (function_exists('bs_ensure_schema')) {
+    bs_ensure_schema($pdo);
+}
 
 $token = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_GET['t'] ?? ''));
 $track_id = isset($_GET['trackId']) ? (int)preg_replace('/\D/', '', (string)$_GET['trackId']) : 0;
@@ -158,7 +161,9 @@ if ($token !== '' && $track_id > 0) {
                     $pickup_code !== '' ? $pickup_code : null,
                     (int)$sess['id'],
                 ]);
-                $pdo->commit();
+                if ($pdo->inTransaction()) {
+                    $pdo->commit();
+                }
 
                 $ok = true;
                 $title = 'پرداخت با موفقیت انجام شد';
