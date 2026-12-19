@@ -138,6 +138,20 @@
         }
     }
 
+    function subtitleHtml(c) {
+        if (c.type === 'class_group') {
+            const parts = [];
+            if (c.teacher_name) {
+                parts.push('استاد <bdi dir="ltr">' + esc(c.teacher_name) + '</bdi>');
+            }
+            if (c.subtitle) {
+                parts.push('<bdi>' + esc(c.subtitle) + '</bdi>');
+            }
+            return parts.join(' · ');
+        }
+        return esc(c.subtitle || '');
+    }
+
     function renderConversations() {
         const q = normFa(state.search);
         const list = state.conversations.filter(c => {
@@ -145,7 +159,7 @@
             if (state.filter === 'groups' && c.type === 'private') return false;
             if (state.filter === 'private' && c.type !== 'private') return false;
             if (q) {
-                const hay = normFa(c.title + ' ' + c.subtitle + ' ' + c.last_message);
+                const hay = normFa(c.title + ' ' + (c.teacher_name || '') + ' ' + c.subtitle + ' ' + c.last_message);
                 if (hay.indexOf(q) === -1) return false;
             }
             return true;
@@ -162,16 +176,17 @@
             const muteMark = c.is_muted ? '<span class="gzm-tag-mini" style="opacity:.65;">بی‌صدا</span>' : '';
             const grpTag = c.type === 'class_group' ? '<span class="gzm-tag-mini">کلاس</span>' : '';
             const unreadHtml = c.unread > 0 ? '<span class="gzm-unread-pill">' + c.unread + '</span>' : '';
+            const previewHtml = c.last_message ? esc(c.last_message) : (subtitleHtml(c) || 'شروع گفت‌وگو…');
             return `
                 <button type="button" class="gzm-conv-item${active}" data-conv-id="${c.id}">
                     ${avatarHtml(c)}
                     <div class="gzm-conv-body">
                         <div class="gzm-conv-top">
-                            <div class="gzm-conv-name"><bdi>${esc(c.title)}</bdi>${grpTag}${pinMark}${muteMark}</div>
+                            <div class="gzm-conv-name"><bdi dir="auto">${esc(c.title)}</bdi>${grpTag}${pinMark}${muteMark}</div>
                             <span class="gzm-conv-time"><bdi dir="ltr">${esc(shortTime(c.last_time))}</bdi></span>
                         </div>
                         <div class="gzm-conv-bottom">
-                            <div class="gzm-conv-preview">${esc(c.last_message || c.subtitle || 'شروع گفت‌وگو…')}</div>
+                            <div class="gzm-conv-preview">${previewHtml}</div>
                             ${unreadHtml}
                         </div>
                     </div>
@@ -188,7 +203,7 @@
         const meta = state.conversations.find(c => c.id === state.activeId);
         if (!meta) return;
         $('gzmChatTitle').textContent = meta.title;
-        $('gzmChatSub').textContent = meta.subtitle || '';
+        $('gzmChatSub').innerHTML = subtitleHtml(meta);
         const av = $('gzmChatAvatar');
         if (meta.type !== 'private') {
             av.className = 'gzm-avatar is-group';
@@ -760,18 +775,54 @@
                 renderConversations();
             }
             updateTotalUnread(d.total_unread || 0);
-            if (state.activeId && Array.isArray(d.messages) && d.messages.length) {
+            if (state.activeId) {
                 const nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 120;
-                const existingIds = new Set(state.messages.map(m => m.id));
+                let changed = false;
+
+                // Live read-receipt sync (✓ -> ✓✓)
+                const otherRead = Number(d.other_max_read || 0);
+                if (otherRead > 0) {
+                    state.messages.forEach(m => {
+                        if (m.is_mine && !m.is_seen && m.id <= otherRead) {
+                            m.is_seen = true;
+                            changed = true;
+                        }
+                    });
+                }
+
+                // Live edit/delete sync
+                if (Array.isArray(d.mutated) && d.mutated.length) {
+                    d.mutated.forEach(mut => {
+                        const target = state.messages.find(x => x.id === mut.id);
+                        if (!target) return;
+                        if (mut.is_deleted && !target.is_deleted) {
+                            target.is_deleted = true;
+                            target.message = '';
+                            target.attachment_path = '';
+                            changed = true;
+                        } else if (!mut.is_deleted && (target.message !== mut.message || (!target.is_edited && mut.is_edited))) {
+                            target.message = mut.message;
+                            target.is_edited = !!mut.is_edited;
+                            changed = true;
+                        }
+                    });
+                }
+
+                // Append new messages
                 let added = false;
-                d.messages.forEach(m => {
-                    if (!existingIds.has(m.id)) {
-                        state.messages.push(m);
-                        if (m.id > state.lastMsgId) state.lastMsgId = m.id;
-                        added = true;
-                    }
-                });
-                if (added) renderMessages(nearBottom);
+                if (Array.isArray(d.messages) && d.messages.length) {
+                    const existingIds = new Set(state.messages.map(m => m.id));
+                    d.messages.forEach(m => {
+                        if (!existingIds.has(m.id)) {
+                            state.messages.push(m);
+                            if (m.id > state.lastMsgId) state.lastMsgId = m.id;
+                            added = true;
+                            changed = true;
+                        }
+                    });
+                }
+
+                if (changed) renderMessages(added && nearBottom);
             }
         } catch (e) {}
     }

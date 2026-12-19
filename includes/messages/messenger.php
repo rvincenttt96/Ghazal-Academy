@@ -611,6 +611,7 @@ function msg_list_conversations(PDO $pdo, array $me) {
 
         $display_title = trim((string)($c['title'] ?? ''));
         $subtitle = '';
+        $teacher_name = '';
         $avatar = '';
         $peer_id = 0;
         $peer_role = '';
@@ -632,8 +633,8 @@ function msg_list_conversations(PDO $pdo, array $me) {
         } elseif ($type === 'class_group') {
             $cm = $class_meta[(int)($c['class_id'] ?? 0)] ?? null;
             if ($display_title === '' && $cm) $display_title = (string)$cm['title'];
-            $tname = $cm ? trim((string)($cm['teacher_name'] ?? '')) : '';
-            $subtitle = ($tname !== '' ? ('استاد ' . $tname . ' · ') : '') . count($parts) . ' عضو';
+            $teacher_name = $cm ? trim((string)($cm['teacher_name'] ?? '')) : '';
+            $subtitle = count($parts) . ' عضو';
         } else {
             if ($display_title === '') $display_title = 'گروه #' . $cid;
             $subtitle = count($parts) . ' عضو';
@@ -670,6 +671,7 @@ function msg_list_conversations(PDO $pdo, array $me) {
             'type' => $type,
             'title' => $display_title,
             'subtitle' => $subtitle,
+            'teacher_name' => $teacher_name,
             'avatar' => $avatar,
             'peer_id' => $peer_id,
             'peer_role' => $peer_role,

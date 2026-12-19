@@ -285,7 +285,7 @@ require_role('supervisor');
 
     <div class="card-header">
         <h3>Last Conversations</h3>
-        <a href="../messages/index.php">See All</a>
+        <a href="messages.php">See All</a>
     </div>
 
     <div class="card-body">
@@ -313,7 +313,7 @@ require_role('supervisor');
                             <?php echo date("H:i", strtotime($conv['last_message_time'])); ?>
                         </span>
 
-                        <a href="../messages/chat.php?conversation_id=<?php echo $conv['id']; ?>">
+                        <a href="messages.php?conv_id=<?php echo (int)$conv['id']; ?>">
                             باز کردن
                         </a>
                     </div>

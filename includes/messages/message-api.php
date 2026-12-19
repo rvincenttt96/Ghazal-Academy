@@ -54,8 +54,30 @@ try {
         $conv_id = (int)($_GET['conversation_id'] ?? 0);
         $after_id = (int)($_GET['after_id'] ?? 0);
         $new_msgs = [];
+        $other_max_read = 0;
+        $mutated = [];
         if ($conv_id > 0 && msg_can_access_conversation($pdo, $me, $conv_id)) {
             $new_msgs = msg_fetch_messages($pdo, $me, $conv_id, $after_id, 60, false);
+            $st_seen = $pdo->prepare("SELECT COALESCE(MAX(last_read_message_id), 0) FROM conversation_participants WHERE conversation_id = ? AND user_id != ?");
+            $st_seen->execute([$conv_id, $me['id']]);
+            $other_max_read = (int)$st_seen->fetchColumn();
+            if ($after_id > 0) {
+                $st_mut = $pdo->prepare("
+                    SELECT id, message, edited_at, deleted_at
+                    FROM messages
+                    WHERE conversation_id = ? AND id <= ?
+                      AND (edited_at >= DATE_SUB(NOW(), INTERVAL 30 SECOND) OR deleted_at >= DATE_SUB(NOW(), INTERVAL 30 SECOND))
+                ");
+                $st_mut->execute([$conv_id, $after_id]);
+                foreach ($st_mut->fetchAll(PDO::FETCH_ASSOC) as $mr) {
+                    $mutated[] = [
+                        'id' => (int)$mr['id'],
+                        'message' => !empty($mr['deleted_at']) ? '' : (string)($mr['message'] ?? ''),
+                        'is_edited' => empty($mr['deleted_at']) && !empty($mr['edited_at']),
+                        'is_deleted' => !empty($mr['deleted_at']),
+                    ];
+                }
+            }
         }
         $convs = msg_list_conversations($pdo, $me);
         $total_unread = 0;
@@ -67,6 +89,8 @@ try {
             'success' => true,
             'conversations' => $convs,
             'messages' => $new_msgs,
+            'other_max_read' => $other_max_read,
+            'mutated' => $mutated,
             'total_unread' => $total_unread,
         ]);
     }
