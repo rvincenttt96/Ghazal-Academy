@@ -3,10 +3,7 @@
     </div> <!-- .dashboard-layout -->
 
 <link href="/assets/css/liquid-glass.css?v=lg25" rel="stylesheet">
-<link href="/assets/css/supervisor/supervisor-landscape.css?v=s3" rel="stylesheet">
-<?php if (!empty($wall) && !empty($wall['css'])): ?>
-<link href="<?= htmlspecialchars($wall['css']) ?>" rel="stylesheet">
-<?php endif; ?>
+<link href="/assets/css/supervisor/supervisor-landscape.css?v=s4" rel="stylesheet">
 <link href="/assets/css/supervisor/supervisor-ai.css?v=a6" rel="stylesheet">
 <script src="/assets/js/liquid-glass.js?v=lg21"></script>
 <?php if (($current_page ?? '') !== 'ai-assistance.php'): ?>
@@ -16,6 +13,7 @@ require __DIR__ . '/supervisor-ai-chat.php';
 ?>
 <?php endif; ?>
 <script src="/assets/js/supervisor-ai.js?v=a6"></script>
+<script src="/assets/js/messenger-global.js?v=mg1"></script>
 <script>
 // منوی موبایل
 document.addEventListener('DOMContentLoaded', function() {

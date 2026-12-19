@@ -23,10 +23,43 @@ $action = trim((string)($_GET['action'] ?? $_POST['action'] ?? ''));
 
 try {
     if ($action === 'unread_count') {
+        $unread = msg_total_unread($pdo, $me['id']);
+        $pending_b = count(msg_user_pending_broadcasts($pdo, $me['id']));
+        $latest = null;
+        if ($unread > 0) {
+            try {
+                $st_l = $pdo->prepare("
+                    SELECT m.id, m.conversation_id, m.message, m.attachment_type, u.full_name AS sender_name
+                    FROM messages m
+                    JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
+                    LEFT JOIN users u ON u.id = m.sender_id
+                    WHERE m.sender_id != ? AND m.deleted_at IS NULL AND m.id > COALESCE(cp.last_read_message_id, 0)
+                    ORDER BY m.id DESC
+                    LIMIT 1
+                ");
+                $st_l->execute([$me['id'], $me['id']]);
+                $lr = $st_l->fetch(PDO::FETCH_ASSOC);
+                if ($lr) {
+                    $prev = trim((string)($lr['message'] ?? ''));
+                    if ($prev === '' && !empty($lr['attachment_type'])) {
+                        $prev = $lr['attachment_type'] === 'image' ? 'تصویر ارسال کرد' : 'فایل پیوست ارسال کرد';
+                    }
+                    $latest = [
+                        'id' => (int)$lr['id'],
+                        'conv_id' => (int)$lr['conversation_id'],
+                        'sender_name' => (string)($lr['sender_name'] ?: 'کاربر'),
+                        'preview' => mb_substr($prev, 0, 80),
+                    ];
+                }
+            } catch (Throwable $e) {}
+        }
         msg_json([
             'status' => 'success',
             'success' => true,
-            'unread' => msg_total_unread($pdo, $me['id']),
+            'unread' => $unread,
+            'pending_broadcasts' => $pending_b,
+            'total' => $unread + $pending_b,
+            'latest' => $latest,
         ]);
     }
 
