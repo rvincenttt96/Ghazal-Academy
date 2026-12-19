@@ -3,8 +3,6 @@
     window.__gzmGlobalInit = true;
 
     const isMessagesPage = /\/messages\.php(?:$|\?)/.test(window.location.pathname + window.location.search);
-    const STORAGE_MSG_KEY = 'gzm_alerted_msg_id_v2';
-    const STORAGE_BCAST_KEY = 'gzm_alerted_bcast_cnt_v2';
     const DEVICE_KEY_NAME = 'gzm_device_key_v1';
 
     function getDeviceKey() {
@@ -15,6 +13,7 @@
                 dk = 'dev_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
                 localStorage.setItem(DEVICE_KEY_NAME, dk);
             }
+            document.cookie = 'gzm_device_key=' + encodeURIComponent(dk) + '; path=/; max-age=31536000; SameSite=Lax';
         } catch (e) {}
         return dk;
     }
@@ -99,7 +98,7 @@
 
     function playChime() {
         const nowMs = Date.now();
-        if (nowMs - lastChimeAt < 900) return;
+        if (nowMs - lastChimeAt < 1800) return;
         lastChimeAt = nowMs;
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -131,7 +130,7 @@
             if (ev.data && ev.data.type === 'gzm_push_received') {
                 lastPushReceivedAt = Date.now();
                 playChime();
-                checkUnread();
+                if (!isMessagesPage) checkUnread();
             }
         });
     }
@@ -155,6 +154,7 @@
             document.title = total > 0 ? ('(' + total + ') ' + base) : base;
         }
     }
+    window.__gzmUpdateNavBadges = updateNavBadges;
 
     function showGlobalToast(title, body, url) {
         const old = document.querySelector('.gzm-global-toast');
@@ -203,9 +203,18 @@
     }
 
     async function checkUnread() {
-        if (document.visibilityState === 'hidden') return;
+        if (isMessagesPage || document.visibilityState === 'hidden') return;
         try {
             const r = await fetch('ajax-messages.php?action=unread_count&device_key=' + encodeURIComponent(window.__gzmDeviceKey || ''), { credentials: 'same-origin' });
+            if (r.status === 401) {
+                try {
+                    const ed = await r.json();
+                    if (ed && ed.revoked) {
+                        window.location.href = '../../index.php';
+                    }
+                } catch (e) {}
+                return;
+            }
             if (!r.ok) return;
             const ct = r.headers.get('content-type') || '';
             if (ct.indexOf('json') === -1) return;
@@ -215,27 +224,50 @@
             const total = Number(d.total ?? d.unread ?? 0);
             updateNavBadges(total);
 
-            if (!isMessagesPage) {
-                const lastMsgId = d.latest ? Number(d.latest.id || 0) : 0;
-                const prevAlertedId = Number(localStorage.getItem(STORAGE_MSG_KEY) || '0');
-                const pendingB = Number(d.pending_broadcasts || 0);
-                const prevB = Number(localStorage.getItem(STORAGE_BCAST_KEY) || '0');
+            const uidKey = String(d.user_id || '0');
+            const msgStorageKey = 'gzm_alerted_msg_u' + uidKey + '_v3';
+            const bcastStorageKey = 'gzm_alerted_bcast_u' + uidKey + '_v3';
 
-                if (lastMsgId > 0 && lastMsgId > prevAlertedId) {
-                    localStorage.setItem(STORAGE_MSG_KEY, String(lastMsgId));
-                    const title = 'پیام جدید از ' + d.latest.sender_name;
-                    const body = d.latest.preview || 'یک پیام جدید دارید';
-                    const url = 'messages.php?conv_id=' + d.latest.conv_id;
-                    playChime();
-                    showGlobalToast(title, body, url);
-                    fireBrowserNotification(title, body, url, 'gzm-conv-' + d.latest.conv_id);
-                } else if (pendingB > 0 && pendingB > prevB) {
-                    localStorage.setItem(STORAGE_BCAST_KEY, String(pendingB));
-                    playChime();
-                    showGlobalToast('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php');
-                    fireBrowserNotification('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php', 'gzm-broadcast-global');
+            const lastMsgId = d.latest ? Number(d.latest.id || 0) : 0;
+            const prevAlertedId = Number(localStorage.getItem(msgStorageKey) || '0');
+            const pendingB = Number(d.pending_broadcasts || 0);
+            const prevB = Number(localStorage.getItem(bcastStorageKey) || '0');
+
+            if (lastMsgId > 0 && lastMsgId > prevAlertedId) {
+                localStorage.setItem(msgStorageKey, String(lastMsgId));
+                const title = 'پیام جدید از ' + d.latest.sender_name;
+                const body = d.latest.preview || 'یک پیام جدید دارید';
+                const url = 'messages.php?conv_id=' + d.latest.conv_id;
+                playChime();
+                showGlobalToast(title, body, url);
+                fireBrowserNotification(title, body, url, 'gzm-conv-' + d.latest.conv_id);
+            } else if (pendingB > 0 && pendingB > prevB) {
+                localStorage.setItem(bcastStorageKey, String(pendingB));
+                playChime();
+                showGlobalToast('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php');
+                fireBrowserNotification('اطلاعیه جدید از سوپروایزر', 'برای مشاهده و تأیید کلیک کنید', 'messages.php', 'gzm-broadcast-global');
+            }
+            if (pendingB === 0) localStorage.setItem(bcastStorageKey, '0');
+        } catch (e) {}
+    }
+
+    async function cleanupOtherRolePushSubs() {
+        try {
+            if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistrations) return;
+            const curDir = window.location.pathname.replace(/[^/]*$/, '');
+            const regs = await navigator.serviceWorker.getRegistrations();
+            for (const reg of regs) {
+                const scopePath = new URL(reg.scope).pathname;
+                if (scopePath.indexOf('/dashboard/') === 0 && scopePath !== curDir && reg.pushManager) {
+                    const oldSub = await reg.pushManager.getSubscription();
+                    if (oldSub) {
+                        const ep = oldSub.endpoint;
+                        await oldSub.unsubscribe().catch(() => {});
+                        const fd = new FormData();
+                        fd.append('endpoint', ep);
+                        fetch('ajax-messages.php?action=push_unsubscribe', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(() => {});
+                    }
                 }
-                if (pendingB === 0) localStorage.setItem(STORAGE_BCAST_KEY, '0');
             }
         } catch (e) {}
     }
@@ -243,6 +275,11 @@
     async function syncPushOwner() {
         try {
             if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+            await cleanupOtherRolePushSubs();
+            if (localStorage.getItem('gzm_push_manual_off') === '1') {
+                hasActivePushSub = false;
+                return;
+            }
             if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
             const reg = await navigator.serviceWorker.getRegistration('./');
             if (!reg || !reg.pushManager) return;
@@ -261,13 +298,15 @@
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => { checkUnread(); syncPushOwner(); });
+        document.addEventListener('DOMContentLoaded', () => { if (!isMessagesPage) checkUnread(); syncPushOwner(); });
     } else {
-        checkUnread();
+        if (!isMessagesPage) checkUnread();
         syncPushOwner();
     }
-    setInterval(checkUnread, 12000);
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') checkUnread();
-    });
+    if (!isMessagesPage) {
+        setInterval(checkUnread, 12000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') checkUnread();
+        });
+    }
 })();

@@ -78,7 +78,7 @@ $teachers_info_active = in_array($current_page, [
 <html lang="fa" dir="rtl" class="<?= htmlspecialchars($wall_class) ?>">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/png" href="../../assets/icons/favicon-32x32.png">
     <link rel="apple-touch-icon" href="../../assets/icons/favicon-32x32.png">

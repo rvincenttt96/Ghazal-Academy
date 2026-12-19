@@ -1,12 +1,18 @@
 <?php
 session_start();
 
-// Disconnect this browser session's Web Push subscription on logout so it stops receiving alerts
+// Disconnect this browser session & device's Web Push subscriptions on logout so it stops receiving alerts
 try {
     $cur_sid = session_id();
-    if ($cur_sid !== '' && is_file(__DIR__ . '/includes/db.php')) {
+    $cur_dk = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_COOKIE['gzm_device_key'] ?? ''));
+    if (($cur_sid !== '' || $cur_dk !== '') && is_file(__DIR__ . '/includes/db.php')) {
         require_once __DIR__ . '/includes/db.php';
-        $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE session_id = ?")->execute([$cur_sid]);
+        if ($cur_sid !== '') {
+            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE session_id = ?")->execute([$cur_sid]);
+        }
+        if ($cur_dk !== '') {
+            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE device_key = ?")->execute([$cur_dk]);
+        }
     }
 } catch (Throwable $e) {
     // Non-blocking: always complete logout cleanly

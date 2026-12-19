@@ -1,4 +1,4 @@
-const CACHE_NAME = 'educational-panel-stu-v5';
+const CACHE_NAME = 'educational-panel-stu-v6';
 const BASE_PATH = '/dashboard/student/';
 const urlsToCache = [
     BASE_PATH,
@@ -31,7 +31,7 @@ self.addEventListener('fetch', event => {
             if (!navigator.onLine) {
                 return caches.match(BASE_PATH) || new Response('آفلاین هستید.', { status: 503 });
             }
-            return fetch(event.request);
+            return fetch(event.request).catch(() => new Response('', { status: 503 }));
         })
     );
 });

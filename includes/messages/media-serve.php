@@ -113,6 +113,12 @@ header('Accept-Ranges: bytes');
 header('Content-Length: ' . $length);
 header('Cache-Control: private, max-age=604800');
 header('X-Content-Type-Options: nosniff');
+$disp_name = trim((string)($row['attachment_name'] ?? '')) ?: $basename;
+$disp_name = str_replace(["\r", "\n", '"', '\\'], '', $disp_name);
+$ascii_fallback = preg_replace('/[^a-zA-Z0-9._-]/', '_', $disp_name) ?: ('file.' . $ext);
+$inline_exts = ['mp3', 'm4a', 'mp4', 'aac', 'ogg', 'wav', 'webm', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf'];
+$disp_type = in_array($ext, $inline_exts, true) ? 'inline' : 'attachment';
+header('Content-Disposition: ' . $disp_type . '; filename="' . $ascii_fallback . '"; filename*=UTF-8\'\'' . rawurlencode($disp_name));
 
 if ($_SERVER['REQUEST_METHOD'] === 'HEAD' || $length === 0) {
     exit;

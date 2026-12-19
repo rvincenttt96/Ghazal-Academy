@@ -34,12 +34,71 @@
     font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
 }
 
-.gzm-root {
-    direction: rtl;
+.gzm-root,
+html[dir="ltr"] body.lg-app .gzm-root,
+html[dir="ltr"] body.lg-app .gzm-modal,
+html[dir="ltr"] body.lg-app .gzm-sheet,
+html[dir="ltr"] body.lg-app .gzm-toast-wrap {
+    direction: rtl !important;
+    text-align: right !important;
     color: var(--gzm-text);
     max-width: 100%;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+}
+
+/* Higher-specificity isolation so liquid-glass.css (reloaded in layout-end.php) never overrides Messenger fields */
+body.lg-app .gzm-root input.gzm-search-input,
+body.lg-app .gzm-modal input.gzm-search-input,
+body.lg-app .gzm-root input[type="text"].gzm-search-input,
+body.lg-app .gzm-modal input[type="text"].gzm-search-input {
+    border-radius: 11px !important;
+    background: var(--gzm-input) !important;
+    border: 1px solid var(--gzm-border-strong) !important;
+    color: #f8fafc !important;
+    box-shadow: none !important;
+    font-size: 16px !important;
+}
+
+body.lg-app .gzm-root select.gzm-select,
+body.lg-app .gzm-modal select.gzm-select,
+body.lg-app .gzm-root input.gzm-select,
+body.lg-app .gzm-modal input.gzm-select {
+    border-radius: 11px !important;
+    background: var(--gzm-input) !important;
+    border: 1px solid var(--gzm-border-strong) !important;
+    color: #f8fafc !important;
+    box-shadow: none !important;
+}
+
+body.lg-app .gzm-root textarea.gzm-input,
+body.lg-app .gzm-modal textarea.gzm-input {
+    border-radius: 14px !important;
+    background: var(--gzm-input) !important;
+    border: 1px solid var(--gzm-border-strong) !important;
+    color: #f8fafc !important;
+    box-shadow: none !important;
+    font-size: 16px !important;
+}
+
+body.lg-app .gzm-root input.gzm-search-input:focus,
+body.lg-app .gzm-modal input.gzm-search-input:focus,
+body.lg-app .gzm-root textarea.gzm-input:focus,
+body.lg-app .gzm-modal textarea.gzm-input:focus,
+body.lg-app .gzm-root .gzm-select:focus,
+body.lg-app .gzm-modal .gzm-select:focus {
+    border-color: var(--gzm-teal) !important;
+    box-shadow: 0 0 0 3px rgba(81, 181, 178, 0.2) !important;
+}
+
+.gzm-icon-btn.is-spinning svg {
+    animation: gzmVpSpin 0.75s linear infinite;
+}
+
+.gzm-older-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0 10px;
 }
 
 /* Hide floating AI Assistant dock on the Messenger page so it never overlaps the Send button */
@@ -949,17 +1008,19 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
 }
 
 @media (pointer: coarse) {
-    .gzm-select { font-size: 16px; }
-    .gzm-icon-btn { width: 42px; height: 42px; }
+    body.lg-app .gzm-root .gzm-select,
+    body.lg-app .gzm-modal .gzm-select { font-size: 16px !important; min-height: 44px; }
+    .gzm-icon-btn { width: 44px; height: 44px; }
     .gzm-send-btn { width: 44px; height: 44px; }
-    .gzm-root button.gzm-pill { min-height: 36px; padding: 7px 14px !important; }
-    .gzm-act-link { min-height: 32px; padding: 5px 10px; font-size: 0.76rem; }
+    .gzm-root button.gzm-pill { min-height: 38px; padding: 7px 14px !important; }
+    .gzm-act-link { min-height: 36px; padding: 6px 10px; font-size: 0.78rem; }
 }
 
 @media (max-width: 900px) {
+    /* Allow native browser Pull-to-Refresh on the conversation list; only lock overscroll when full-screen chat is open */
     html:has(body.gzm-page-active),
     body.gzm-page-active {
-        overscroll-behavior: none;
+        overscroll-behavior-y: auto;
         -webkit-tap-highlight-color: transparent;
     }
     body.gzm-page-active .dashboard-layout {
@@ -972,10 +1033,14 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     }
     body.gzm-page-active .main-content {
         min-height: 0 !important;
-        padding: 8px 8px 0 !important;
+        padding: 8px 8px 16px !important;
+        overflow: visible !important;
     }
     body.gzm-page-active .main-content > .d-flex.mb-4 {
         display: none !important;
+    }
+    .gzm-conv-list {
+        overscroll-behavior-y: auto;
     }
     .gzm-top-tabs {
         margin-bottom: 8px;
@@ -987,23 +1052,24 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
         padding: 9px 10px;
         font-size: 0.78rem;
         white-space: nowrap;
+        min-height: 42px;
     }
     .gzm-shell {
         grid-template-columns: 1fr;
-        height: calc(100dvh - 82px);
-        min-height: 0;
+        height: auto;
+        min-height: calc(100dvh - 108px);
         max-height: none;
         border-radius: 16px;
     }
     .gzm-root[data-role="supervisor"] .gzm-shell {
-        height: calc(100dvh - 134px);
+        min-height: calc(100dvh - 158px);
     }
     .gzm-main { display: none; }
     .gzm-shell.is-chat-open .gzm-side { display: none; }
     .gzm-shell.is-chat-open .gzm-main { display: flex; }
     .gzm-back-btn { display: inline-flex; }
     .gzm-chat-head { padding: 10px 12px; gap: 8px; }
-    .gzm-messages { padding: 12px 10px; }
+    .gzm-messages { padding: 12px 10px; scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
     .gzm-msg-row { max-width: 88%; }
     .gzm-composer-wrap { padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }
     .gzm-monitor { padding: 12px; border-radius: 16px; }
@@ -1602,13 +1668,13 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
         border-radius: 0 !important;
         background: var(--gzm-bg) !important;
         display: flex !important;
+        overscroll-behavior: contain;
     }
 
+    html:has(body.gzm-chat-fullscreen),
     body.gzm-chat-fullscreen {
         overflow: hidden !important;
-        position: fixed !important;
-        width: 100% !important;
-        height: 100% !important;
+        overscroll-behavior: none !important;
     }
 
     .gzm-chat-head {
@@ -1630,31 +1696,48 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
         border-top: 1px solid var(--gzm-border);
     }
 
-    .gzm-root textarea.gzm-input {
+    body.lg-app .gzm-root textarea.gzm-input {
         border-radius: 20px !important;
         padding: 9px 14px !important;
-        min-height: 42px;
+        min-height: 44px;
         font-size: 16px !important;
     }
 
     .gzm-send-btn,
     .gzm-mic-morph,
     .gzm-plus-btn {
-        width: 42px !important;
-        height: 42px !important;
+        width: 44px !important;
+        height: 44px !important;
         border-radius: 50% !important;
     }
 
+    /* Keep conversation list naturally scrollable with document so native mobile Pull-to-Refresh works smoothly */
     .gzm-shell {
-        height: calc(100dvh - 146px) !important;
+        height: auto !important;
+        min-height: calc(100dvh - 108px) !important;
+        overflow: visible !important;
     }
     .gzm-root[data-role="supervisor"] .gzm-shell {
-        height: calc(100dvh - 196px) !important;
+        min-height: calc(100dvh - 158px) !important;
+    }
+    .gzm-side {
+        min-height: calc(100dvh - 110px);
+        border-radius: 16px;
+        border-inline-end: none;
+    }
+    .gzm-root[data-role="supervisor"] .gzm-side {
+        min-height: calc(100dvh - 160px);
+    }
+    .gzm-conv-list {
+        overflow-y: visible;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .gzm-attach-popover, .gzm-plus-btn svg, .gzm-sheet, .gzm-sheet-btn {
         transition: none !important;
+    }
+    .gzm-icon-btn.is-spinning svg, .gzm-vp-spin {
+        animation: none !important;
     }
 }

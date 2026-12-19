@@ -13,6 +13,32 @@ function msg_json($payload, $code = 200) {
     exit;
 }
 
+/**
+ * Sends the HTTP JSON response immediately and closes the client connection so
+ * background Web Push delivery never blocks send_message latency on hosts without curl_multi.
+ */
+function msg_json_and_continue($payload, $code = 200) {
+    $body = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    if ($body === false) $body = '{"status":"success","success":true}';
+    ignore_user_abort(true);
+    @set_time_limit(45);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        @session_write_close();
+    }
+    while (ob_get_level() > 0) {
+        @ob_end_clean();
+    }
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Content-Length: ' . strlen($body));
+    header('Connection: close');
+    echo $body;
+    @flush();
+    if (function_exists('fastcgi_finish_request')) {
+        @fastcgi_finish_request();
+    }
+}
+
 $me = msg_current_user($pdo);
 if (!$me) {
     msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی غیرمجاز. لطفاً دوباره وارد شوید.'], 401);
@@ -22,7 +48,7 @@ if (!$me) {
 if (function_exists('push_is_session_revoked') && push_is_session_revoked($pdo, session_id())) {
     $_SESSION = [];
     @session_destroy();
-    msg_json(['status' => 'error', 'success' => false, 'message' => 'این نشست از دستگاه دیگری پایان داده شده است. لطفاً دوباره وارد شوید.'], 401);
+    msg_json(['status' => 'error', 'success' => false, 'revoked' => true, 'message' => 'این نشست از دستگاه دیگری پایان داده شده است. لطفاً دوباره وارد شوید.'], 401);
 }
 
 msg_ensure_schema($pdo);
@@ -79,6 +105,7 @@ try {
         msg_json([
             'status' => 'success',
             'success' => true,
+            'user_id' => $me['id'],
             'unread' => $unread,
             'pending_broadcasts' => $pending_b,
             'total' => $unread + $pending_b,
@@ -96,6 +123,7 @@ try {
         msg_json([
             'status' => 'success',
             'success' => true,
+            'server_now' => date('Y-m-d H:i:s'),
             'me' => [
                 'id' => $me['id'],
                 'full_name' => $me['full_name'],
@@ -111,11 +139,21 @@ try {
     if ($action === 'poll') {
         $conv_id = (int)($_GET['conversation_id'] ?? 0);
         $after_id = (int)($_GET['after_id'] ?? 0);
+        $mark_read = ((string)($_GET['mark_read'] ?? '1') !== '0');
+        $since_raw = trim((string)($_GET['since_ts'] ?? ''));
+        $server_now = date('Y-m-d H:i:s');
+        $since_ts = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $since_raw)
+            ? $since_raw
+            : date('Y-m-d H:i:s', time() - 60);
+        // Clamp since_ts to max 24h back to keep mutation queries lightweight
+        $min_ts = date('Y-m-d H:i:s', time() - 86400);
+        if ($since_ts < $min_ts) $since_ts = $min_ts;
+
         $new_msgs = [];
         $other_max_read = 0;
         $mutated = [];
         if ($conv_id > 0 && msg_can_access_conversation($pdo, $me, $conv_id)) {
-            $new_msgs = msg_fetch_messages($pdo, $me, $conv_id, $after_id, 60, false);
+            $new_msgs = msg_fetch_messages($pdo, $me, $conv_id, $after_id, 60, !$mark_read);
             $st_seen = $pdo->prepare("SELECT COALESCE(MAX(last_read_message_id), 0) FROM conversation_participants WHERE conversation_id = ? AND user_id != ?");
             $st_seen->execute([$conv_id, $me['id']]);
             $other_max_read = (int)$st_seen->fetchColumn();
@@ -124,9 +162,10 @@ try {
                     SELECT id, message, edited_at, deleted_at
                     FROM messages
                     WHERE conversation_id = ? AND id <= ?
-                      AND (edited_at >= DATE_SUB(NOW(), INTERVAL 30 SECOND) OR deleted_at >= DATE_SUB(NOW(), INTERVAL 30 SECOND))
+                      AND (edited_at >= ? OR deleted_at >= ?)
+                    LIMIT 100
                 ");
-                $st_mut->execute([$conv_id, $after_id]);
+                $st_mut->execute([$conv_id, $after_id, $since_ts, $since_ts]);
                 foreach ($st_mut->fetchAll(PDO::FETCH_ASSOC) as $mr) {
                     $mutated[] = [
                         'id' => (int)$mr['id'],
@@ -145,6 +184,7 @@ try {
         msg_json([
             'status' => 'success',
             'success' => true,
+            'server_now' => $server_now,
             'conversations' => $convs,
             'messages' => $new_msgs,
             'other_max_read' => $other_max_read,
@@ -165,11 +205,19 @@ try {
 
     if ($action === 'get_messages') {
         $conv_id = (int)($_GET['conversation_id'] ?? 0);
+        $before_id = (int)($_GET['before_id'] ?? 0);
         $conv = msg_can_access_conversation($pdo, $me, $conv_id);
         if (!$conv) {
             msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی به این گفت‌وگو مجاز نیست.'], 403);
         }
-        $messages = msg_fetch_messages($pdo, $me, $conv_id, 0, 100, false);
+        $page_limit = $before_id > 0 ? 50 : 80;
+        $fetched = msg_fetch_messages($pdo, $me, $conv_id, 0, $page_limit + 1, $before_id > 0, $before_id);
+        $has_more = count($fetched) > $page_limit;
+        if ($has_more) {
+            $messages = array_slice($fetched, count($fetched) - $page_limit);
+        } else {
+            $messages = $fetched;
+        }
 
         // Members list for group info drawer
         $st_m = $pdo->prepare("
@@ -193,6 +241,8 @@ try {
         msg_json([
             'status' => 'success',
             'success' => true,
+            'server_now' => date('Y-m-d H:i:s'),
+            'has_more' => $has_more,
             'conversation' => [
                 'id' => (int)$conv['id'],
                 'type' => (string)$conv['type'],
@@ -323,9 +373,11 @@ try {
             msg_json(['status' => 'error', 'success' => false, 'message' => 'متن پیام خیلی طولانی است (حداکثر ۴۰۰۰ کاراکتر).'], 400);
         }
 
+        $duration_sec = max(0, min(600, (int)($_POST['duration_sec'] ?? 0)));
+
         $st_ins = $pdo->prepare("
-            INSERT INTO messages (conversation_id, sender_id, message, reply_to_id, attachment_path, attachment_name, attachment_type, attachment_size, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            INSERT INTO messages (conversation_id, sender_id, message, reply_to_id, attachment_path, attachment_name, attachment_type, attachment_size, duration_sec, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ");
         $st_ins->execute([
             $conv_id,
@@ -336,6 +388,7 @@ try {
             $att_name,
             $att_type,
             $att_size,
+            $duration_sec,
         ]);
         $new_id = (int)$pdo->lastInsertId();
 
@@ -347,8 +400,24 @@ try {
         ")->execute([$new_id, $conv_id, $me['id']]);
 
         $sent = msg_fetch_messages($pdo, $me, $conv_id, $new_id - 1, 5, false);
+        $sent_item = null;
+        foreach ($sent as $sm) {
+            if ((int)$sm['id'] === $new_id) { $sent_item = $sm; break; }
+        }
+        if (!$sent_item && !empty($sent[0])) $sent_item = $sent[0];
 
-        // Fire Web Push to unmuted participants (excluding sender)
+        $convs_after = msg_list_conversations($pdo, $me);
+
+        // Flush JSON response immediately so group push delivery never stalls the sender UI
+        msg_json_and_continue([
+            'status' => 'success',
+            'success' => true,
+            'conversation_id' => $conv_id,
+            'message' => $sent_item,
+            'conversations' => $convs_after,
+        ]);
+
+        // Fire Web Push to unmuted participants (excluding sender) after response is sent
         try {
             $st_rec = $pdo->prepare("
                 SELECT user_id FROM conversation_participants
@@ -373,14 +442,7 @@ try {
         } catch (Throwable $e) {
             error_log('msg push send_message: ' . $e->getMessage());
         }
-
-        msg_json([
-            'status' => 'success',
-            'success' => true,
-            'conversation_id' => $conv_id,
-            'message' => $sent[0] ?? null,
-            'conversations' => msg_list_conversations($pdo, $me),
-        ]);
+        exit;
     }
 
     if ($action === 'edit_message' && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -490,10 +552,11 @@ try {
         $sid = session_id();
         $dlabel = push_device_label($ua);
 
-        // Deduplicate old subscriptions from the exact same browser device_key
+        // Deduplicate old subscriptions from the exact same browser device_key across ALL users
+        // (prevents account-switch notification leaks on shared browsers)
         if ($dkey !== '') {
-            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE user_id = ? AND device_key = ? AND endpoint != ?")
-                ->execute([$me['id'], $dkey, $endpoint]);
+            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE device_key = ? AND endpoint != ?")
+                ->execute([$dkey, $endpoint]);
         }
 
         $st = $pdo->prepare("
@@ -552,26 +615,38 @@ try {
         if ($dev_id < 1) {
             msg_json(['status' => 'error', 'success' => false, 'message' => 'شناسه دستگاه نامعتبر است.'], 400);
         }
-        $st = $pdo->prepare("SELECT id, session_id FROM messenger_push_subscriptions WHERE id = ? AND user_id = ? LIMIT 1");
+        $st = $pdo->prepare("SELECT id, device_key, session_id FROM messenger_push_subscriptions WHERE id = ? AND user_id = ? LIMIT 1");
         $st->execute([$dev_id, $me['id']]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
             msg_json(['status' => 'error', 'success' => false, 'message' => 'دستگاه یافت نشد.'], 404);
         }
+        $cur_dk = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['device_key'] ?? ''));
+        $is_current = ($cur_dk !== '' && (string)$row['device_key'] === $cur_dk)
+            || (!empty($row['session_id']) && (string)$row['session_id'] === session_id());
         $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE id = ? AND user_id = ?")->execute([$dev_id, $me['id']]);
         if (!empty($row['session_id']) && (string)$row['session_id'] !== session_id()) {
             try {
                 $pdo->prepare("INSERT IGNORE INTO messenger_revoked_sessions (session_id) VALUES (?)")->execute([(string)$row['session_id']]);
             } catch (Throwable $e) {}
         }
-        msg_json(['status' => 'success', 'success' => true, 'message' => 'نشست دستگاه با موفقیت پایان یافت و اعلانش قطع شد.']);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'is_current' => $is_current,
+            'message' => $is_current ? 'اعلان روی این دستگاه قطع شد.' : 'نشست دستگاه با موفقیت پایان یافت و اعلانش قطع شد.',
+        ]);
     }
 
     if ($action === 'push_unsubscribe' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         push_ensure_schema($pdo);
         $endpoint = trim((string)($_POST['endpoint'] ?? ''));
+        $dkey = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['device_key'] ?? ''));
         if ($endpoint !== '') {
-            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE user_id = ? AND endpoint = ?")->execute([$me['id'], $endpoint]);
+            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE endpoint = ?")->execute([$endpoint]);
+        }
+        if ($dkey !== '') {
+            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE user_id = ? AND device_key = ?")->execute([$me['id'], $dkey]);
         }
         msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان روی این دستگاه غیرفعال شد.']);
     }

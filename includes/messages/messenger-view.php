@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg10">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg11">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -56,7 +56,10 @@ $is_sup = ($msg_role === 'supervisor');
                     <span class="gzm-total-badge" id="gzmTotalUnread" style="display:none;">0</span>
                 </div>
                 <div class="gzm-side-actions">
-                    <button type="button" class="gzm-icon-btn gzm-push-bell" id="gzmPushBtn" title="تنظیمات اعلان Push و ساعات سکوت">
+                    <button type="button" class="gzm-icon-btn" id="gzmRefreshBtn" title="بروزرسانی گفت‌وگوها" aria-label="بروزرسانی گفت‌وگوها">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    </button>
+                    <button type="button" class="gzm-icon-btn gzm-push-bell" id="gzmPushBtn" title="تنظیمات اعلان Push و ساعات سکوت" aria-label="تنظیمات اعلان">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                         <span class="gzm-push-dot" id="gzmPushDot"></span>
                     </button>
@@ -482,4 +485,4 @@ $is_sup = ($msg_role === 'supervisor');
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
 <script src="../../assets/js/vendor/lame.min.js?v=1.2.1"></script>
-<script src="../../assets/js/messenger.js?v=msg15"></script>
+<script src="../../assets/js/messenger.js?v=msg16"></script>

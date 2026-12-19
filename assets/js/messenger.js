@@ -3,7 +3,22 @@
     if (!root) return;
 
     document.body.classList.add('gzm-page-active');
-    const getDeviceKey = () => window.__gzmDeviceKey || '';
+    const DEVICE_KEY_NAME = 'gzm_device_key_v1';
+    const getDeviceKey = () => {
+        if (window.__gzmDeviceKey) return window.__gzmDeviceKey;
+        let dk = '';
+        try {
+            dk = localStorage.getItem(DEVICE_KEY_NAME) || '';
+            if (!dk) {
+                dk = 'dev_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
+                localStorage.setItem(DEVICE_KEY_NAME, dk);
+            }
+            document.cookie = 'gzm_device_key=' + encodeURIComponent(dk) + '; path=/; max-age=31536000; SameSite=Lax';
+        } catch (e) {}
+        window.__gzmDeviceKey = dk;
+        return dk;
+    };
+    getDeviceKey();
 
     const apiBase = root.getAttribute('data-api') || '../../includes/messages/message-api.php';
     const myRole = root.getAttribute('data-role') || 'student';
@@ -14,6 +29,12 @@
         activeConv: null,
         messages: [],
         lastMsgId: 0,
+        hasMore: false,
+        loadingOlder: false,
+        serverNow: '',
+        openSeq: 0,
+        pushedMobileHistory: false,
+        pollInFlight: false,
         filter: 'all',
         search: '',
         replyTo: null,
@@ -162,6 +183,9 @@
                 totalUnreadEl.style.display = 'none';
             }
         }
+        if (typeof window.__gzmUpdateNavBadges === 'function') {
+            window.__gzmUpdateNavBadges(n);
+        }
         const baseTitle = document.title.replace(/^\(\d+\)\s*/, '');
         document.title = n > 0 ? ('(' + n + ') ' + baseTitle) : baseTitle;
     }
@@ -240,6 +264,9 @@
             const pinMark = c.is_pinned ? '<span class="gzm-tag-mini">سنجاق</span>' : '';
             const muteMark = c.is_muted ? '<span class="gzm-tag-mini" style="opacity:.65;">بی‌صدا</span>' : '';
             const grpTag = c.type === 'class_group' ? '<span class="gzm-tag-mini">کلاس</span>' : '';
+            const dupTag = (c.type === 'private' && c.has_dup_name)
+                ? ('<span class="gzm-tag-mini">' + esc(c.peer_role_label || c.subtitle) + (c.peer_username ? (' · <bdi dir="ltr">@' + esc(c.peer_username) + '</bdi>') : '') + '</span>')
+                : '';
             const unreadHtml = c.unread > 0 ? '<span class="gzm-unread-pill">' + c.unread + '</span>' : '';
             const previewHtml = c.last_message ? esc(c.last_message) : (subtitleHtml(c) || 'شروع گفت‌وگو…');
             return `
@@ -247,7 +274,7 @@
                     ${avatarHtml(c)}
                     <div class="gzm-conv-body">
                         <div class="gzm-conv-top">
-                            <div class="gzm-conv-name"><bdi dir="auto">${esc(c.title)}</bdi>${grpTag}${pinMark}${muteMark}</div>
+                            <div class="gzm-conv-name"><bdi dir="auto">${esc(c.title)}</bdi>${grpTag}${dupTag}${pinMark}${muteMark}</div>
                             <span class="gzm-conv-time"><bdi dir="ltr">${esc(shortTime(c.last_time))}</bdi></span>
                         </div>
                         <div class="gzm-conv-bottom">
@@ -324,14 +351,16 @@
                 </div>`;
         }
         const mediaSrc = m.media_url || m.attachment_path;
+        const initDur = m.duration_hint || 'پیام صوتی';
+        const spdLbl = activeVoiceSpeed + 'x';
         return `
-            <div class="gzm-vp" data-audio-src="${esc(mediaSrc)}" data-vp-id="${m.id}">
+            <div class="gzm-vp" data-audio-src="${esc(mediaSrc)}" data-audio-ext="${esc(m.attachment_ext || '')}" data-vp-id="${m.id}">
                 <button type="button" class="gzm-vp-play js-vp-play" aria-label="پخش ویس">${VP_PLAY_SVG}</button>
                 <div class="gzm-vp-body">
                     <div class="gzm-vp-wave js-vp-wave">${bars}</div>
                     <div class="gzm-vp-meta">
-                        <span class="js-vp-time">${esc(m.duration_hint || '0:00')}</span>
-                        <button type="button" class="gzm-vp-speed js-vp-speed" title="سرعت پخش">1x</button>
+                        <span class="js-vp-time">${esc(initDur)}</span>
+                        <button type="button" class="gzm-vp-speed js-vp-speed" title="سرعت پخش">${spdLbl}</button>
                     </div>
                 </div>
             </div>`;
@@ -342,9 +371,11 @@
     sharedVoiceAudio.preload = 'metadata';
     let activeVoiceId = 0;
     let activeVoiceSpeed = 1;
+    let activeVoiceScope = messagesEl;
 
     function getActiveVoiceEl() {
-        return activeVoiceId ? messagesEl.querySelector('.gzm-vp[data-vp-id="' + activeVoiceId + '"]') : null;
+        const scope = activeVoiceScope || messagesEl;
+        return (activeVoiceId && scope) ? scope.querySelector('.gzm-vp[data-vp-id="' + activeVoiceId + '"]') : null;
     }
 
     function resetActiveVoice() {
@@ -399,48 +430,57 @@
         bars.forEach((b, idx) => b.classList.toggle('is-played', idx < filled));
     }
 
-    function bindVoicePlayers() {
+    function bindVoicePlayers(scopeEl) {
+        const target = scopeEl || messagesEl;
+        if (!target) return;
         const speeds = [1, 1.5, 2];
-        messagesEl.querySelectorAll('.gzm-vp[data-audio-src]').forEach(vpEl => {
+        target.querySelectorAll('.gzm-vp[data-audio-src]').forEach(vpEl => {
             if (vpEl.__vpBound) return;
             vpEl.__vpBound = true;
             const src = vpEl.getAttribute('data-audio-src');
+            const ext = (vpEl.getAttribute('data-audio-ext') || '').toLowerCase();
             const vpId = Number(vpEl.getAttribute('data-vp-id') || 0);
             const playBtn = vpEl.querySelector('.js-vp-play');
             const waveEl = vpEl.querySelector('.js-vp-wave');
             const speedBtn = vpEl.querySelector('.js-vp-speed');
-            let speedIdx = speeds.indexOf(activeVoiceSpeed);
-            if (speedIdx === -1) speedIdx = 0;
+            if (speedBtn) speedBtn.textContent = activeVoiceSpeed + 'x';
 
             playBtn.addEventListener('click', ev => {
                 ev.stopPropagation();
-                if (activeVoiceId === vpId && !sharedVoiceAudio.paused) {
+                if (activeVoiceId === vpId && activeVoiceScope === target && !sharedVoiceAudio.paused) {
                     sharedVoiceAudio.pause();
                     playBtn.innerHTML = VP_PLAY_SVG;
                     return;
                 }
-                if (activeVoiceId !== vpId) {
+                if (activeVoiceId !== vpId || activeVoiceScope !== target) {
                     const prev = getActiveVoiceEl();
                     if (prev) {
                         const pb = prev.querySelector('.js-vp-play');
                         if (pb) pb.innerHTML = VP_PLAY_SVG;
                         updateVoiceBars(prev, 0);
                     }
+                    activeVoiceScope = target;
                     activeVoiceId = vpId;
                     sharedVoiceAudio.src = src;
                     sharedVoiceAudio.load();
                 }
-                sharedVoiceAudio.playbackRate = speeds[speedIdx];
+                sharedVoiceAudio.playbackRate = activeVoiceSpeed;
                 sharedVoiceAudio.play().then(() => {
                     playBtn.innerHTML = VP_PAUSE_SVG;
                 }).catch(() => {
-                    toast('پخش فایل صوتی ممکن نشد.', 'err');
+                    activeVoiceId = 0;
+                    playBtn.innerHTML = VP_PLAY_SVG;
+                    if (ext === 'webm') {
+                        toast('این ویس قدیمی با فرمت WebM ذخیره شده و مرورگر گوشی آن را پشتیبانی نمی‌کند (ویس‌های جدید MP3 هستند).', 'err');
+                    } else {
+                        toast('پخش فایل صوتی ممکن نشد. یک‌بار دیگر تلاش کنید.', 'err');
+                    }
                 });
             });
 
             waveEl.addEventListener('click', ev => {
                 ev.stopPropagation();
-                if (activeVoiceId !== vpId) return;
+                if (activeVoiceId !== vpId || activeVoiceScope !== target) return;
                 const rect = waveEl.getBoundingClientRect();
                 const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
                 if (isFinite(sharedVoiceAudio.duration) && sharedVoiceAudio.duration > 0) {
@@ -451,15 +491,17 @@
 
             speedBtn.addEventListener('click', ev => {
                 ev.stopPropagation();
-                speedIdx = (speedIdx + 1) % speeds.length;
-                activeVoiceSpeed = speeds[speedIdx];
-                if (activeVoiceId === vpId) sharedVoiceAudio.playbackRate = activeVoiceSpeed;
-                speedBtn.textContent = activeVoiceSpeed + 'x';
+                const nextIdx = (speeds.indexOf(activeVoiceSpeed) + 1) % speeds.length;
+                activeVoiceSpeed = speeds[nextIdx];
+                if (activeVoiceId === vpId && activeVoiceScope === target) {
+                    sharedVoiceAudio.playbackRate = activeVoiceSpeed;
+                }
+                document.querySelectorAll('.js-vp-speed').forEach(b => { b.textContent = activeVoiceSpeed + 'x'; });
             });
         });
 
         // Re-sync play icon & progress bar if DOM was refreshed while playing
-        if (activeVoiceId && !sharedVoiceAudio.paused) {
+        if (activeVoiceId && activeVoiceScope === target && !sharedVoiceAudio.paused) {
             const curEl = getActiveVoiceEl();
             if (curEl) {
                 const btn = curEl.querySelector('.js-vp-play');
@@ -525,53 +567,166 @@
         return '<div class="' + rowCls.join(' ') + '" data-msg-id="' + m.id + '"><div class="gzm-bubble">' + inner + '</div>' + acts + '</div>';
     }
 
+    function renderOlderBtnHtml() {
+        if (!state.hasMore) return '';
+        return '<div class="gzm-older-wrap"><button type="button" class="gzm-btn gzm-btn-ghost gzm-btn-xs" id="gzmLoadOlderBtn">' +
+            (state.loadingOlder ? 'در حال بارگذاری…' : 'بارگذاری پیام‌های قدیمی‌تر') +
+            '</button></div>';
+    }
+
+    async function loadOlderMessages() {
+        if (!state.activeId || !state.hasMore || state.loadingOlder || !state.messages.length) return;
+        const oldestId = state.messages.reduce((min, m) => (m.id > 0 && (min === 0 || m.id < min)) ? m.id : min, 0);
+        if (!oldestId) return;
+        const targetConv = state.activeId;
+        state.loadingOlder = true;
+        const btn = $('gzmLoadOlderBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'در حال بارگذاری…'; }
+        try {
+            const prevHeight = messagesEl.scrollHeight;
+            const prevTop = messagesEl.scrollTop;
+            const d = await apiGet({ action: 'get_messages', conversation_id: targetConv, before_id: oldestId });
+            if (state.activeId !== targetConv) return;
+            const older = Array.isArray(d.messages) ? d.messages : [];
+            state.hasMore = !!d.has_more;
+            if (older.length) {
+                const existingIds = new Set(state.messages.map(m => m.id));
+                const fresh = older.filter(m => !existingIds.has(m.id));
+                state.messages = fresh.concat(state.messages);
+                const wrap = messagesEl.querySelector('.gzm-older-wrap');
+                if (fresh.length) {
+                    const html = fresh.map(renderMessageItem).join('');
+                    if (wrap) {
+                        wrap.insertAdjacentHTML('afterend', html);
+                    } else {
+                        messagesEl.insertAdjacentHTML('afterbegin', html);
+                    }
+                    bindVoicePlayers(messagesEl);
+                }
+                if (!state.hasMore && wrap) wrap.remove();
+                const delta = messagesEl.scrollHeight - prevHeight;
+                messagesEl.scrollTop = prevTop + delta;
+            } else {
+                state.hasMore = false;
+                const wrap = messagesEl.querySelector('.gzm-older-wrap');
+                if (wrap) wrap.remove();
+            }
+        } catch (err) {
+            toast(err.message || 'خطا در بارگذاری پیام‌های قبلی', 'err');
+        } finally {
+            state.loadingOlder = false;
+            const b = $('gzmLoadOlderBtn');
+            if (b) { b.disabled = false; b.textContent = 'بارگذاری پیام‌های قدیمی‌تر'; }
+        }
+    }
+
     function renderMessages(scrollBottom) {
         if (!state.messages.length) {
             messagesEl.innerHTML = '<div class="gzm-empty-side">هنوز پیامی ثبت نشده است. اولین پیام را بفرستید!</div>';
             return;
         }
-        // Keep playing audio uninterrupted across poll/tick updates
-        messagesEl.innerHTML = state.messages.map(renderMessageItem).join('');
-        bindVoicePlayers();
+        messagesEl.innerHTML = renderOlderBtnHtml() + state.messages.map(renderMessageItem).join('');
+        bindVoicePlayers(messagesEl);
+        const olderBtn = $('gzmLoadOlderBtn');
+        if (olderBtn) olderBtn.addEventListener('click', loadOlderMessages);
         if (scrollBottom) {
             messagesEl.scrollTop = messagesEl.scrollHeight;
         }
     }
 
-    function closeMobileChat() {
+    function appendMessageNodes(items, scrollBottom) {
+        if (!items || !items.length) return;
+        const emptyEl = messagesEl.querySelector('.gzm-empty-side');
+        if (emptyEl) emptyEl.remove();
+        messagesEl.insertAdjacentHTML('beforeend', items.map(renderMessageItem).join(''));
+        bindVoicePlayers(messagesEl);
+        if (scrollBottom) {
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+    }
+
+    function patchMessageNode(msg) {
+        if (!msg) return;
+        const oldNode = messagesEl.querySelector('.gzm-msg-row[data-msg-id="' + msg.id + '"]');
+        if (!oldNode) return;
+        const tmp = document.createElement('div');
+        tmp.innerHTML = renderMessageItem(msg);
+        if (tmp.firstElementChild) {
+            oldNode.replaceWith(tmp.firstElementChild);
+            bindVoicePlayers(messagesEl);
+        }
+    }
+
+    function isChatVisibleOnScreen() {
+        if (!state.activeId || document.visibilityState === 'hidden') return false;
+        if (window.innerWidth <= 900 && !shell.classList.contains('is-chat-open')) return false;
+        return true;
+    }
+
+    function closeMobileChat(fromPopstate) {
+        if (!fromPopstate && state.pushedMobileHistory && window.innerWidth <= 900) {
+            state.pushedMobileHistory = false;
+            try { history.back(); } catch (e) {}
+            return;
+        }
+        state.pushedMobileHistory = false;
         shell.classList.remove('is-chat-open');
         document.body.classList.remove('gzm-chat-fullscreen');
         resetActiveVoice();
+        if (window.innerWidth <= 900) {
+            state.activeId = 0;
+            state.activeConv = null;
+            state.lastMsgId = 0;
+            state.hasMore = false;
+            clearReplyOrEdit();
+            clearAttachment();
+            chatViewEl.style.display = 'none';
+            placeholderEl.style.display = '';
+            renderConversations();
+        }
     }
 
     window.addEventListener('popstate', () => {
         if (window.innerWidth <= 900 && shell.classList.contains('is-chat-open')) {
-            closeMobileChat();
+            closeMobileChat(true);
         }
     });
 
     async function openConversation(convId) {
         if (!convId) return;
         resetActiveVoice();
+        const reqSeq = ++state.openSeq;
+        const wasOpenMobile = shell.classList.contains('is-chat-open');
         state.activeId = convId;
         state.lastMsgId = 0;
+        state.hasMore = false;
         clearReplyOrEdit();
+        clearAttachment();
         placeholderEl.style.display = 'none';
         chatViewEl.style.display = 'flex';
         shell.classList.add('is-chat-open');
         if (window.innerWidth <= 900) {
             document.body.classList.add('gzm-chat-fullscreen');
             syncVisualViewport();
-            try { history.pushState({ gzmChat: convId }, '', window.location.href); } catch (e) {}
+            if (!wasOpenMobile) {
+                try {
+                    history.pushState({ gzmChat: convId }, '', window.location.href);
+                    state.pushedMobileHistory = true;
+                } catch (e) {}
+            }
         }
         messagesEl.innerHTML = '<div class="gzm-empty-side">در حال بارگذاری پیام‌ها…</div>';
         renderConversations();
         updateChatHeader();
+        syncComposerMorph();
 
         try {
             const d = await apiGet({ action: 'get_messages', conversation_id: convId });
+            if (reqSeq !== state.openSeq || state.activeId !== convId) return;
             state.activeConv = d.conversation;
             state.messages = d.messages || [];
+            state.hasMore = !!d.has_more;
+            if (d.server_now) state.serverNow = d.server_now;
             state.lastMsgId = state.messages.length ? state.messages[state.messages.length - 1].id : 0;
             const c = state.conversations.find(x => x.id === convId);
             if (c) c.unread = 0;
@@ -581,7 +736,7 @@
             if (window.innerWidth > 900) inputEl.focus();
             syncComposerMorph();
         } catch (err) {
-            toast(err.message, 'err');
+            if (reqSeq === state.openSeq) toast(err.message, 'err');
         }
     }
 
@@ -589,12 +744,14 @@
         state.replyTo = null;
         state.editingId = 0;
         $('gzmReplyBar').style.display = 'none';
+        syncComposerMorph();
     }
 
     function clearAttachment() {
         state.pendingFile = null;
         fileInput.value = '';
         $('gzmAttachBar').style.display = 'none';
+        syncComposerMorph();
     }
 
     function syncComposerMorph() {
@@ -708,6 +865,7 @@
         state.pendingFile = f;
         $('gzmAttachName').textContent = f.name;
         $('gzmAttachBar').style.display = 'flex';
+        syncComposerMorph();
     });
 
     async function handleSubmit(e) {
@@ -718,31 +876,38 @@
         if (state.editingId) {
             if (!text) return;
             state.sending = true;
+            const editId = state.editingId;
             try {
                 const fd = new FormData();
-                fd.append('message_id', String(state.editingId));
+                fd.append('message_id', String(editId));
                 fd.append('message', text);
                 await apiPost('edit_message', fd);
-                const m = state.messages.find(x => x.id === state.editingId);
-                if (m) { m.message = text; m.is_edited = true; }
+                const m = state.messages.find(x => x.id === editId);
+                if (m) {
+                    m.message = text;
+                    m.is_edited = true;
+                    patchMessageNode(m);
+                }
                 inputEl.value = '';
+                inputEl.style.height = 'auto';
                 clearReplyOrEdit();
-                renderMessages(false);
                 toast('پیام ویرایش شد.', 'ok');
             } catch (err) {
                 toast(err.message, 'err');
             } finally {
                 state.sending = false;
+                syncComposerMorph();
             }
             return;
         }
 
         if (!text && !state.pendingFile) return;
+        const targetConvId = state.activeId;
         state.sending = true;
         $('gzmSendBtn').disabled = true;
         try {
             const fd = new FormData();
-            fd.append('conversation_id', String(state.activeId));
+            fd.append('conversation_id', String(targetConvId));
             fd.append('message', text);
             if (state.replyTo) fd.append('reply_to_id', String(state.replyTo.id));
             if (state.pendingFile) fd.append('attachment', state.pendingFile);
@@ -752,25 +917,31 @@
             inputEl.style.height = 'auto';
             clearReplyOrEdit();
             clearAttachment();
-            if (d.message) {
-                state.messages.push(d.message);
-                state.lastMsgId = d.message.id;
+            if (d.message && state.activeId === targetConvId) {
+                if (!state.messages.some(x => x.id === d.message.id)) {
+                    state.messages.push(d.message);
+                    appendMessageNodes([d.message], true);
+                }
+                if (d.message.id > state.lastMsgId) state.lastMsgId = d.message.id;
             }
-            if (d.conversations) state.conversations = d.conversations;
-            renderMessages(true);
-            renderConversations();
+            if (d.conversations) {
+                state.conversations = d.conversations;
+                renderConversations();
+            }
         } catch (err) {
             toast(err.message, 'err');
         } finally {
             state.sending = false;
             $('gzmSendBtn').disabled = false;
-            inputEl.focus();
+            syncComposerMorph();
+            if (window.innerWidth > 900) inputEl.focus();
         }
     }
 
     $('gzmComposerForm').addEventListener('submit', handleSubmit);
     inputEl.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey) {
+        const isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        if (e.key === 'Enter' && !e.shiftKey && !isCoarse) {
             e.preventDefault();
             handleSubmit();
         }
@@ -788,9 +959,14 @@
             fd.append('message_id', String(mid));
             await apiPost('delete_message', fd);
             const m = state.messages.find(x => x.id === mid);
-            if (m) { m.is_deleted = true; m.message = ''; m.attachment_path = ''; }
+            if (m) {
+                m.is_deleted = true;
+                m.message = '';
+                m.attachment_path = '';
+                m.media_url = '';
+                patchMessageNode(m);
+            }
             closeModal('gzmDeleteModal');
-            renderMessages(false);
             toast('پیام حذف شد.', 'ok');
         } catch (err) {
             toast(err.message, 'err');
@@ -798,8 +974,24 @@
     });
 
     $('gzmBackBtn').addEventListener('click', () => {
-        closeMobileChat();
+        closeMobileChat(false);
     });
+
+    const refreshBtn = $('gzmRefreshBtn');
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', async () => {
+            refreshBtn.disabled = true;
+            refreshBtn.classList.add('is-spinning');
+            try {
+                await bootstrap(true);
+                toast('گفت‌وگوها بروزرسانی شد.', 'ok');
+            } catch (e) {}
+            finally {
+                refreshBtn.disabled = false;
+                refreshBtn.classList.remove('is-spinning');
+            }
+        });
+    }
 
     async function togglePref(field) {
         if (!state.activeId) return;
@@ -915,16 +1107,25 @@
             return;
         }
         $('gzmContactList').innerHTML = list.map(c => `
-            <button type="button" class="gzm-contact-item" data-dm-id="${c.id}">
+            <button type="button" class="gzm-contact-item" data-dm-id="${c.id}" data-existing-conv="${c.existing_conv_id || 0}">
                 <div>
                     <strong style="display:block;font-size:.88rem;">${esc(c.full_name)}</strong>
-                    ${c.username ? '<small style="color:#94a3b8;font-size:.74rem;"><bdi dir="ltr">' + esc(c.username) + '</bdi></small>' : ''}
+                    ${c.username ? '<small style="color:#94a3b8;font-size:.74rem;"><bdi dir="ltr">@' + esc(c.username) + '</bdi></small>' : ''}
                 </div>
-                <span class="gzm-tag-mini">${esc(c.role_label)}</span>
+                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                    ${c.existing_conv_id ? '<span class="gzm-tag-mini" style="background:rgba(16,185,129,0.18);color:#6ee7b7;">چت باز</span>' : ''}
+                    <span class="gzm-tag-mini">${esc(c.role_label)}</span>
+                </div>
             </button>
         `).join('');
         $('gzmContactList').querySelectorAll('[data-dm-id]').forEach(btn => {
             btn.addEventListener('click', async () => {
+                const existingCid = Number(btn.getAttribute('data-existing-conv') || 0);
+                if (existingCid > 0) {
+                    closeModal('gzmNewChatModal');
+                    openConversation(existingCid);
+                    return;
+                }
                 const tid = Number(btn.getAttribute('data-dm-id'));
                 try {
                     const fd = new FormData();
@@ -1372,13 +1573,43 @@
                                     $('gzmMonMsgs').innerHTML = '<div class="gzm-empty-side">پیامی در این گفت‌وگو نیست.</div>';
                                     return;
                                 }
-                                $('gzmMonMsgs').innerHTML = msgs.map(m => `
-                                    <div class="gzm-bubble" style="border-radius:12px;">
-                                        <div class="gzm-sender-line"><span>${esc(m.sender_name)}</span><span class="gzm-sender-role">${esc(m.sender_role_label)}</span></div>
-                                        <div>${m.is_deleted ? '<em>پیام حذف شده</em>' : esc(m.message || m.attachment_name || '')}</div>
-                                        <div class="gzm-msg-foot"><bdi dir="ltr">${esc(m.created_at)}</bdi></div>
-                                    </div>
-                                `).join('');
+                                $('gzmMonMsgs').innerHTML = msgs.map(m => {
+                                    let bodyHtml = '';
+                                    if (m.is_deleted) {
+                                        bodyHtml = '<em>پیام حذف شده</em>';
+                                    } else {
+                                        if (m.attachment_type === 'audio' && (m.media_url || m.attachment_path)) {
+                                            bodyHtml += renderVoicePlayerHtml(m);
+                                        } else if (m.attachment_type === 'image' && (m.media_url || m.attachment_path)) {
+                                            const src = m.media_url || m.attachment_path;
+                                            bodyHtml += '<img class="gzm-att-img" src="' + esc(src) + '" data-lightbox="' + esc(src) + '" alt="' + esc(m.attachment_name) + '">';
+                                        } else if (m.media_url || m.attachment_path) {
+                                            const src = m.media_url || m.attachment_path;
+                                            bodyHtml += '<a class="gzm-att-file" href="' + esc(src) + '" download="' + esc(m.attachment_name) + '" target="_blank" rel="noopener">📎 <bdi dir="ltr">' + esc(m.attachment_name || 'فایل پیوست') + '</bdi></a>';
+                                        }
+                                        if (m.message) {
+                                            bodyHtml += '<div>' + esc(m.message).replace(/\n/g, '<br>') + '</div>';
+                                        }
+                                    }
+                                    return `
+                                        <div class="gzm-bubble" style="border-radius:12px;">
+                                            <div class="gzm-sender-line"><span>${esc(m.sender_name)}</span><span class="gzm-sender-role">${esc(m.sender_role_label)}</span></div>
+                                            ${bodyHtml}
+                                            <div class="gzm-msg-foot"><bdi dir="ltr">${esc(m.created_at)}</bdi></div>
+                                        </div>
+                                    `;
+                                }).join('');
+                                bindVoicePlayers($('gzmMonMsgs'));
+                                if (!$('gzmMonMsgs').__lbBound) {
+                                    $('gzmMonMsgs').__lbBound = true;
+                                    $('gzmMonMsgs').addEventListener('click', ev => {
+                                        const img = ev.target.closest('[data-lightbox]');
+                                        if (img) {
+                                            $('gzmLightboxImg').src = img.getAttribute('data-lightbox');
+                                            openModal('gzmLightbox');
+                                        }
+                                    });
+                                }
                             } catch (err) { toast(err.message, 'err'); }
                         });
                     });
@@ -1507,8 +1738,8 @@
                 } catch (e) {}
             }
 
-            // Always sync browser subscription to current logged-in account (handles account switches & multi-device)
-            if (currentSubscription) {
+            // Always sync browser subscription to current logged-in account (only if not manually disabled)
+            if (currentSubscription && !manualOff) {
                 try {
                     const fd = new FormData();
                     fd.append('endpoint', currentSubscription.endpoint);
@@ -1517,6 +1748,9 @@
                     await apiPost('push_subscribe', fd);
                     if (Number(pushConfig.device_count || 0) === 0) pushConfig.device_count = 1;
                 } catch (e) {}
+            } else if (currentSubscription && manualOff) {
+                try { await currentSubscription.unsubscribe(); } catch (e) {}
+                currentSubscription = null;
             }
             if (currentSubscription) {
                 if (dot) dot.classList.add('is-on');
@@ -1630,19 +1864,34 @@
                         </div>
                         <div class="gzm-device-time">آخرین فعالیت: <bdi dir="ltr">${esc(it.last_active)}</bdi></div>
                     </div>
-                    <button type="button" class="gzm-btn gzm-btn-danger gzm-btn-xs js-dev-revoke" data-id="${it.id}">${it.is_current ? 'قطع اعلان' : 'پایان نشست'}</button>
+                    <button type="button" class="gzm-btn gzm-btn-danger gzm-btn-xs js-dev-revoke" data-id="${it.id}" data-is-cur="${it.is_current ? '1' : '0'}">${it.is_current ? 'قطع اعلان' : 'پایان نشست'}</button>
                 </div>
             `).join('');
             box.querySelectorAll('.js-dev-revoke').forEach(btn => {
                 btn.addEventListener('click', async () => {
                     btn.disabled = true;
+                    const isCur = btn.getAttribute('data-is-cur') === '1';
                     try {
+                        if (isCur) {
+                            localStorage.setItem('gzm_push_manual_off', '1');
+                            if (currentSubscription) {
+                                await currentSubscription.unsubscribe().catch(() => {});
+                                currentSubscription = null;
+                            }
+                        }
                         const fd = new FormData();
                         fd.append('device_id', btn.getAttribute('data-id'));
                         const res = await apiPost('device_revoke', fd);
+                        if (res.is_current) {
+                            localStorage.setItem('gzm_push_manual_off', '1');
+                            if (currentSubscription) {
+                                await currentSubscription.unsubscribe().catch(() => {});
+                                currentSubscription = null;
+                            }
+                        }
                         toast(res.message || 'نشست پایان یافت.', 'ok');
                         await loadDevicesList();
-                        refreshPushState();
+                        await refreshPushState();
                     } catch (err) {
                         toast(err.message, 'err');
                         btn.disabled = false;
@@ -1809,25 +2058,36 @@
                     const elapsedSec = Math.max(1, Math.round((Date.now() - recStartTs) / 1000));
                     const durHint = fmtAudioTime(elapsedSec);
                     const captionText = inputEl.value.trim();
+                    // Snapshot target conversation and reply BEFORE clearing UI state!
+                    const targetConvId = state.activeId;
+                    const targetReplyId = state.replyTo ? state.replyTo.id : 0;
+                    if (!targetConvId) return;
 
                     // Instant optimistic "Sending voice..." bubble
                     const tempId = -Date.now();
                     const nowD = new Date();
                     const hm = String(nowD.getHours()).padStart(2, '0') + ':' + String(nowD.getMinutes()).padStart(2, '0');
-                    state.messages.push({
+                    const tempMsg = {
                         id: tempId,
                         is_mine: true,
                         is_sending: true,
                         attachment_type: 'audio',
                         attachment_path: '',
+                        duration_sec: elapsedSec,
                         duration_hint: durHint,
+                        reply: state.replyTo ? {
+                            id: state.replyTo.id,
+                            sender_name: state.replyTo.sender_name,
+                            text: state.replyTo.message || state.replyTo.attachment_name || 'فایل پیوست',
+                        } : null,
                         message: captionText,
                         time_hm: hm,
-                    });
+                    };
+                    state.messages.push(tempMsg);
                     inputEl.value = '';
+                    inputEl.style.height = 'auto';
                     clearReplyOrEdit();
-                    syncComposerMorph();
-                    renderMessages(true);
+                    appendMessageNodes([tempMsg], true);
 
                     // Encode to universal mono 48kbps MP3 via local lamejs (plays natively on iPhone/Safari/Android/Desktop with exact duration)
                     let uploadFile = null;
@@ -1869,30 +2129,55 @@
                     }
 
                     const fd = new FormData();
-                    fd.append('conversation_id', String(state.activeId));
+                    fd.append('conversation_id', String(targetConvId));
                     fd.append('message', captionText);
-                    if (state.replyTo) fd.append('reply_to_id', String(state.replyTo.id));
+                    fd.append('duration_sec', String(elapsedSec));
+                    if (targetReplyId > 0) fd.append('reply_to_id', String(targetReplyId));
                     fd.append('attachment', uploadFile);
 
                     try {
                         const d = await apiPost('send_message', fd);
                         const saved = d.message || d.message_item || null;
+                        if (d.conversations) { state.conversations = d.conversations; renderConversations(); }
+                        if (state.activeId !== targetConvId) return;
                         const idx = state.messages.findIndex(x => x.id === tempId);
                         if (saved) {
-                            saved.duration_hint = durHint;
-                            if (idx !== -1) state.messages[idx] = saved; else state.messages.push(saved);
+                            if (!saved.duration_hint) saved.duration_hint = durHint;
+                            // Avoid duplicate if poll already inserted saved.id
+                            const dupIdx = state.messages.findIndex(x => x.id === saved.id);
+                            if (dupIdx !== -1 && idx !== -1) {
+                                state.messages.splice(idx, 1);
+                                const tempEl = messagesEl.querySelector('.gzm-msg-row[data-msg-id="' + tempId + '"]');
+                                if (tempEl) tempEl.remove();
+                            } else if (idx !== -1) {
+                                state.messages[idx] = saved;
+                                const tempEl = messagesEl.querySelector('.gzm-msg-row[data-msg-id="' + tempId + '"]');
+                                if (tempEl) {
+                                    const tmp = document.createElement('div');
+                                    tmp.innerHTML = renderMessageItem(saved);
+                                    if (tmp.firstElementChild) {
+                                        tempEl.replaceWith(tmp.firstElementChild);
+                                        bindVoicePlayers(messagesEl);
+                                    }
+                                }
+                            } else if (dupIdx === -1) {
+                                state.messages.push(saved);
+                                appendMessageNodes([saved], true);
+                            }
                             state.lastMsgId = Math.max(state.lastMsgId, saved.id);
-                            if (d.conversations) { state.conversations = d.conversations; renderConversations(); }
-                            renderMessages(true);
                         } else if (idx !== -1) {
                             state.messages.splice(idx, 1);
-                            renderMessages(true);
+                            const tempEl = messagesEl.querySelector('.gzm-msg-row[data-msg-id="' + tempId + '"]');
+                            if (tempEl) tempEl.remove();
                             poll();
                         }
                     } catch (err) {
-                        const idx = state.messages.findIndex(x => x.id === tempId);
-                        if (idx !== -1) state.messages.splice(idx, 1);
-                        renderMessages(false);
+                        if (state.activeId === targetConvId) {
+                            const idx = state.messages.findIndex(x => x.id === tempId);
+                            if (idx !== -1) state.messages.splice(idx, 1);
+                            const tempEl = messagesEl.querySelector('.gzm-msg-row[data-msg-id="' + tempId + '"]');
+                            if (tempEl) tempEl.remove();
+                        }
                         toast(err.message || 'خطا در ارسال ویس', 'err');
                     }
                 };
@@ -1922,14 +2207,20 @@
     }
 
     // Bootstrap + Smart Polling (4s, pauses when tab hidden)
-    async function bootstrap() {
+    async function bootstrap(isRefresh) {
         try {
             const d = await apiGet({ action: 'bootstrap' });
             state.conversations = d.conversations || [];
+            if (d.server_now) state.serverNow = d.server_now;
             updateTotalUnread(d.total_unread || 0);
             renderPendingBroadcasts(d.pending_broadcasts || []);
             renderConversations();
-            refreshPushState();
+            if (!isRefresh) refreshPushState();
+
+            if (isRefresh) {
+                if (state.activeId) poll();
+                return;
+            }
 
             // Support ?conv=X, ?conv_id=X, ?user_id=X, or ?class_id=X deep links
             const urlParams = new URLSearchParams(window.location.search);
@@ -1955,13 +2246,19 @@
     }
 
     async function poll() {
-        if (document.visibilityState === 'hidden') return;
+        if (document.visibilityState === 'hidden' || state.pollInFlight) return;
+        state.pollInFlight = true;
+        const pollConvId = isChatVisibleOnScreen() ? state.activeId : 0;
+        const pollAfterId = pollConvId ? (state.lastMsgId || 0) : 0;
         try {
             const d = await apiGet({
                 action: 'poll',
-                conversation_id: state.activeId || 0,
-                after_id: state.lastMsgId || 0,
+                conversation_id: pollConvId,
+                after_id: pollAfterId,
+                mark_read: pollConvId ? '1' : '0',
+                since_ts: state.serverNow || '',
             });
+            if (d.server_now) state.serverNow = d.server_now;
             const prevTotal = Number(totalUnreadEl && totalUnreadEl.style.display !== 'none' ? totalUnreadEl.textContent : 0) || 0;
             if (d.conversations) {
                 state.conversations = d.conversations;
@@ -1976,22 +2273,27 @@
                 toast('پیام جدید دریافت شد!', 'ok');
             }
             updateTotalUnread(nextTotal);
-            if (state.activeId) {
-                const nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 120;
-                let changed = false;
 
-                // Live read-receipt sync (✓ -> ✓✓)
+            // Only apply message stream updates if user is STILL viewing the exact same conversation
+            if (pollConvId > 0 && state.activeId === pollConvId && isChatVisibleOnScreen()) {
+                const nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 120;
+
+                // 1. Live read-receipt sync (✓ -> ✓✓) surgically in-place (never touches voice player DOM)
                 const otherRead = Number(d.other_max_read || 0);
                 if (otherRead > 0) {
                     state.messages.forEach(m => {
-                        if (m.is_mine && !m.is_seen && m.id <= otherRead) {
+                        if (m.is_mine && !m.is_seen && m.id > 0 && m.id <= otherRead) {
                             m.is_seen = true;
-                            changed = true;
+                            const seenEl = messagesEl.querySelector('.gzm-msg-row[data-msg-id="' + m.id + '"] .gzm-seen');
+                            if (seenEl) {
+                                seenEl.classList.add('is-seen');
+                                seenEl.textContent = '✓✓';
+                            }
                         }
                     });
                 }
 
-                // Live edit/delete sync
+                // 2. Live edit/delete sync surgically in-place
                 if (Array.isArray(d.mutated) && d.mutated.length) {
                     d.mutated.forEach(mut => {
                         const target = state.messages.find(x => x.id === mut.id);
@@ -2000,32 +2302,39 @@
                             target.is_deleted = true;
                             target.message = '';
                             target.attachment_path = '';
-                            changed = true;
+                            target.media_url = '';
+                            patchMessageNode(target);
                         } else if (!mut.is_deleted && (target.message !== mut.message || (!target.is_edited && mut.is_edited))) {
                             target.message = mut.message;
                             target.is_edited = !!mut.is_edited;
-                            changed = true;
+                            patchMessageNode(target);
                         }
                     });
                 }
 
-                // Append new messages
-                let added = false;
+                // 3. Append ONLY brand new messages (preserves playing voice bubbles untouched!)
                 if (Array.isArray(d.messages) && d.messages.length) {
                     const existingIds = new Set(state.messages.map(m => m.id));
+                    const fresh = [];
+                    let hasIncomingFromOther = false;
                     d.messages.forEach(m => {
                         if (!existingIds.has(m.id)) {
                             state.messages.push(m);
+                            fresh.push(m);
+                            if (!m.is_mine) hasIncomingFromOther = true;
                             if (m.id > state.lastMsgId) state.lastMsgId = m.id;
-                            added = true;
-                            changed = true;
                         }
                     });
+                    if (fresh.length) {
+                        appendMessageNodes(fresh, nearBottom);
+                        if (hasIncomingFromOther) playNotifyChime();
+                    }
                 }
-
-                if (changed) renderMessages(added && nearBottom);
             }
         } catch (e) {}
+        finally {
+            state.pollInFlight = false;
+        }
     }
 
     bootstrap();

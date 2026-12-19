@@ -25,9 +25,14 @@ function msg_norm_search($s) {
 
 function msg_has_column(PDO $pdo, $table, $column) {
     try {
-        $st = $pdo->prepare("SHOW COLUMNS FROM `$table` LIKE ?");
-        $st->execute([$column]);
-        return (bool)$st->fetch();
+        $st = $pdo->prepare("
+            SELECT 1
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+            LIMIT 1
+        ");
+        $st->execute([$table, $column]);
+        return (bool)$st->fetchColumn();
     } catch (Throwable $e) {
         return false;
     }
@@ -96,6 +101,7 @@ function msg_ensure_schema(PDO $pdo) {
             'title' => "ALTER TABLE conversations ADD COLUMN title VARCHAR(191) NULL DEFAULT NULL",
             'class_id' => "ALTER TABLE conversations ADD COLUMN class_id INT NULL DEFAULT NULL",
             'created_by' => "ALTER TABLE conversations ADD COLUMN created_by INT NULL DEFAULT NULL",
+            'dm_key' => "ALTER TABLE conversations ADD COLUMN dm_key VARCHAR(64) NULL DEFAULT NULL",
             'updated_at' => "ALTER TABLE conversations ADD COLUMN updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
         ];
         foreach ($conv_alters as $col => $sql) {
@@ -129,6 +135,7 @@ function msg_ensure_schema(PDO $pdo) {
             'attachment_name' => "ALTER TABLE messages ADD COLUMN attachment_name VARCHAR(255) NULL DEFAULT NULL",
             'attachment_type' => "ALTER TABLE messages ADD COLUMN attachment_type VARCHAR(32) NULL DEFAULT NULL",
             'attachment_size' => "ALTER TABLE messages ADD COLUMN attachment_size INT NOT NULL DEFAULT 0",
+            'duration_sec' => "ALTER TABLE messages ADD COLUMN duration_sec INT NOT NULL DEFAULT 0",
             'is_read' => "ALTER TABLE messages ADD COLUMN is_read TINYINT(1) NOT NULL DEFAULT 0",
             'edited_at' => "ALTER TABLE messages ADD COLUMN edited_at DATETIME NULL DEFAULT NULL",
             'deleted_at' => "ALTER TABLE messages ADD COLUMN deleted_at DATETIME NULL DEFAULT NULL",
@@ -139,8 +146,87 @@ function msg_ensure_schema(PDO $pdo) {
                 try { $pdo->exec($sql); } catch (Throwable $e) {}
             }
         }
+
+        // Ensure unique (conversation_id, user_id) on conversation_participants so unread counts never double
+        try {
+            $has_uq_cp = (bool)$pdo->query("SHOW INDEX FROM conversation_participants WHERE Key_name = 'uq_cp_conv_user'")->fetch();
+            if (!$has_uq_cp) {
+                $pdo->exec("
+                    DELETE cp1 FROM conversation_participants cp1
+                    INNER JOIN conversation_participants cp2
+                      ON cp1.conversation_id = cp2.conversation_id
+                     AND cp1.user_id = cp2.user_id
+                     AND cp1.id > cp2.id
+                ");
+                $pdo->exec("ALTER TABLE conversation_participants ADD UNIQUE KEY uq_cp_conv_user (conversation_id, user_id)");
+            }
+        } catch (Throwable $e) {}
+
+        // Ensure unique dm_key on conversations so two users can NEVER have duplicate private DMs
+        try {
+            $has_uq_dm = (bool)$pdo->query("SHOW INDEX FROM conversations WHERE Key_name = 'uq_conv_dm_key'")->fetch();
+            if (!$has_uq_dm) {
+                msg_deduplicate_private_dms($pdo);
+                $pdo->exec("ALTER TABLE conversations ADD UNIQUE KEY uq_conv_dm_key (dm_key)");
+            }
+        } catch (Throwable $e) {}
     } catch (Throwable $e) {
         error_log('msg_ensure_schema: ' . $e->getMessage());
+    }
+}
+
+function msg_make_dm_key($u1, $u2) {
+    $a = (int)$u1;
+    $b = (int)$u2;
+    if ($a < 1 || $b < 1 || $a === $b) return null;
+    return 'dm:' . min($a, $b) . ':' . max($a, $b);
+}
+
+/**
+ * Cleans up orphan 1-member DMs (with 0 messages), merges any duplicate private DMs for the same user pair,
+ * and backfills conversations.dm_key.
+ */
+function msg_deduplicate_private_dms(PDO $pdo) {
+    try {
+        $rows = $pdo->query("
+            SELECT c.id,
+                   GROUP_CONCAT(DISTINCT cp.user_id ORDER BY cp.user_id SEPARATOR ',') AS uids,
+                   (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS msg_cnt
+            FROM conversations c
+            LEFT JOIN conversation_participants cp ON cp.conversation_id = c.id
+            WHERE c.type = 'private'
+            GROUP BY c.id
+            ORDER BY c.id ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+
+        $seen_keys = [];
+        foreach ($rows as $r) {
+            $cid = (int)$r['id'];
+            $uids = array_values(array_filter(array_map('intval', explode(',', (string)($r['uids'] ?? '')))));
+            $msg_cnt = (int)$r['msg_cnt'];
+            if (count($uids) < 2) {
+                if ($msg_cnt === 0) {
+                    $pdo->prepare("DELETE FROM conversation_participants WHERE conversation_id = ?")->execute([$cid]);
+                    $pdo->prepare("DELETE FROM conversations WHERE id = ?")->execute([$cid]);
+                }
+                continue;
+            }
+            if (count($uids) > 2) continue;
+            $key = msg_make_dm_key($uids[0], $uids[1]);
+            if (!$key) continue;
+            if (!isset($seen_keys[$key])) {
+                $seen_keys[$key] = $cid;
+                $pdo->prepare("UPDATE conversations SET dm_key = ? WHERE id = ?")->execute([$key, $cid]);
+            } else {
+                // Merge duplicate private conversation into primary
+                $primary = $seen_keys[$key];
+                $pdo->prepare("UPDATE messages SET conversation_id = ? WHERE conversation_id = ?")->execute([$primary, $cid]);
+                $pdo->prepare("DELETE FROM conversation_participants WHERE conversation_id = ?")->execute([$cid]);
+                $pdo->prepare("DELETE FROM conversations WHERE id = ?")->execute([$cid]);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('msg_deduplicate_private_dms: ' . $e->getMessage());
     }
 }
 
@@ -292,6 +378,22 @@ function msg_allowed_contacts(PDO $pdo, array $me, $q = '') {
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    // Map existing private DMs so UI can show "چت باز" badge and prevent confusion across multi-role accounts
+    $existing_dm_map = [];
+    try {
+        $st_dm = $pdo->prepare("
+            SELECT cp2.user_id AS peer_id, c.id AS conv_id
+            FROM conversations c
+            JOIN conversation_participants cp1 ON cp1.conversation_id = c.id AND cp1.user_id = ?
+            JOIN conversation_participants cp2 ON cp2.conversation_id = c.id AND cp2.user_id != ?
+            WHERE c.type = 'private'
+        ");
+        $st_dm->execute([$my_id, $my_id]);
+        foreach ($st_dm->fetchAll(PDO::FETCH_ASSOC) as $dmr) {
+            $existing_dm_map[(int)$dmr['peer_id']] = (int)$dmr['conv_id'];
+        }
+    } catch (Throwable $e) {}
+
     $q_norm = msg_norm_search($q);
     $out = [];
     foreach ($rows as $r) {
@@ -301,13 +403,15 @@ function msg_allowed_contacts(PDO $pdo, array $me, $q = '') {
                 continue;
             }
         }
+        $uid = (int)$r['id'];
         $out[] = [
-            'id' => (int)$r['id'],
+            'id' => $uid,
             'full_name' => (string)$r['full_name'],
             'username' => (string)($r['username'] ?? ''),
             'role' => (string)$r['role'],
             'role_label' => msg_role_label($r['role'] ?? ''),
             'avatar' => (string)($r['avatar'] ?? ''),
+            'existing_conv_id' => (int)($existing_dm_map[$uid] ?? 0),
         ];
     }
     return $out;
@@ -389,7 +493,7 @@ function msg_sync_class_groups(PDO $pdo, array $me) {
     $ins_conv = $pdo->prepare("INSERT INTO conversations (type, title, class_id, created_at) VALUES ('class_group', ?, ?, NOW())");
     $upd_title = $pdo->prepare("UPDATE conversations SET title = ? WHERE id = ?");
     $get_parts = $pdo->prepare("SELECT user_id, role FROM conversation_participants WHERE conversation_id = ?");
-    $ins_part = $pdo->prepare("INSERT INTO conversation_participants (conversation_id, user_id, role) VALUES (?, ?, ?)");
+    $ins_part = $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role) VALUES (?, ?, ?)");
     $del_part = $pdo->prepare("DELETE FROM conversation_participants WHERE conversation_id = ? AND user_id = ?");
 
     foreach ($classes as $c) {
@@ -458,23 +562,58 @@ function msg_get_or_create_dm(PDO $pdo, array $me, $target_id) {
     }
 
     $my_id = (int)$me['id'];
+    $dm_key = msg_make_dm_key($my_id, $target_id);
+
+    // 1. Fast deterministic lookup by dm_key
+    if ($dm_key) {
+        $st_k = $pdo->prepare("SELECT id FROM conversations WHERE dm_key = ? LIMIT 1");
+        $st_k->execute([$dm_key]);
+        $existing = $st_k->fetchColumn();
+        if ($existing) {
+            $conv_id = (int)$existing;
+            $ins_p = $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role) VALUES (?, ?, ?)");
+            $ins_p->execute([$conv_id, $my_id, $me['role']]);
+            $ins_p->execute([$conv_id, $target_id, strtolower((string)$target['role'])]);
+            return $conv_id;
+        }
+    }
+
+    // 2. Fallback join lookup for any legacy private DM missing dm_key
     $st = $pdo->prepare("
         SELECT c.id
         FROM conversations c
         JOIN conversation_participants cp1 ON cp1.conversation_id = c.id AND cp1.user_id = ?
         JOIN conversation_participants cp2 ON cp2.conversation_id = c.id AND cp2.user_id = ?
         WHERE c.type = 'private'
+        ORDER BY c.id ASC
         LIMIT 1
     ");
     $st->execute([$my_id, $target_id]);
     $existing = $st->fetchColumn();
     if ($existing) {
-        return (int)$existing;
+        $conv_id = (int)$existing;
+        if ($dm_key) {
+            try { $pdo->prepare("UPDATE conversations SET dm_key = ? WHERE id = ? AND dm_key IS NULL")->execute([$dm_key, $conv_id]); } catch (Throwable $e) {}
+        }
+        return $conv_id;
     }
 
-    $pdo->prepare("INSERT INTO conversations (type, created_by, created_at) VALUES ('private', ?, NOW())")->execute([$my_id]);
-    $conv_id = (int)$pdo->lastInsertId();
-    $ins = $pdo->prepare("INSERT INTO conversation_participants (conversation_id, user_id, role) VALUES (?, ?, ?)");
+    // 3. Atomic race-safe create with UNIQUE dm_key
+    try {
+        $pdo->prepare("INSERT INTO conversations (type, dm_key, created_by, created_at) VALUES ('private', ?, ?, NOW())")
+            ->execute([$dm_key, $my_id]);
+        $conv_id = (int)$pdo->lastInsertId();
+    } catch (Throwable $e) {
+        if ($dm_key) {
+            $st_k = $pdo->prepare("SELECT id FROM conversations WHERE dm_key = ? LIMIT 1");
+            $st_k->execute([$dm_key]);
+            $conv_id = (int)$st_k->fetchColumn();
+            if ($conv_id > 0) return $conv_id;
+        }
+        throw $e;
+    }
+
+    $ins = $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role) VALUES (?, ?, ?)");
     $ins->execute([$conv_id, $my_id, $me['role']]);
     $ins->execute([$conv_id, $target_id, strtolower((string)$target['role'])]);
     return $conv_id;
@@ -505,7 +644,7 @@ function msg_can_access_conversation(PDO $pdo, array $me, $conv_id) {
     // Supervisor can always access class_group conversations
     if ($me['role'] === 'supervisor' && $conv['type'] === 'class_group') {
         try {
-            $pdo->prepare("INSERT INTO conversation_participants (conversation_id, user_id, role) VALUES (?, ?, 'supervisor')")->execute([$conv_id, $my_id]);
+            $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role) VALUES (?, ?, 'supervisor')")->execute([$conv_id, $my_id]);
         } catch (Throwable $e) {}
         $conv['participant'] = ['last_read_message_id' => 0, 'is_muted' => 0, 'is_pinned' => 0];
         return $conv;
@@ -516,12 +655,17 @@ function msg_can_access_conversation(PDO $pdo, array $me, $conv_id) {
 
 function msg_list_conversations(PDO $pdo, array $me) {
     $my_id = (int)$me['id'];
+    $term_sql = term_sql_teaching('t');
 
     $st = $pdo->prepare("
         SELECT c.id, c.type, c.title, c.class_id, c.created_at, c.updated_at,
                cp.last_read_message_id, cp.is_muted, cp.is_pinned
         FROM conversations c
         JOIN conversation_participants cp ON cp.conversation_id = c.id AND cp.user_id = ?
+        LEFT JOIN classes cl ON c.type = 'class_group' AND cl.id = c.class_id
+        LEFT JOIN terms t ON cl.term_id = t.id
+        WHERE c.type != 'class_group'
+           OR (cl.id IS NOT NULL AND IFNULL(cl.is_deleted, 0) = 0 AND IFNULL(cl.is_archived, 0) = 0 AND ($term_sql OR cl.term_id IS NULL))
         ORDER BY cp.is_pinned DESC, COALESCE(c.updated_at, c.created_at) DESC, c.id DESC
     ");
     $st->execute([$my_id]);
@@ -615,12 +759,14 @@ function msg_list_conversations(PDO $pdo, array $me) {
         $avatar = '';
         $peer_id = 0;
         $peer_role = '';
+        $peer_username = '';
 
         if ($type === 'private') {
             foreach ($parts as $p) {
                 if ((int)$p['user_id'] !== $my_id) {
                     $peer_id = (int)$p['user_id'];
                     $peer_role = (string)$p['role'];
+                    $peer_username = (string)($p['username'] ?? '');
                     $display_title = (string)$p['full_name'];
                     $subtitle = msg_role_label($peer_role);
                     $avatar = (string)($p['avatar'] ?? '');
@@ -675,6 +821,8 @@ function msg_list_conversations(PDO $pdo, array $me) {
             'avatar' => $avatar,
             'peer_id' => $peer_id,
             'peer_role' => $peer_role,
+            'peer_role_label' => $peer_role ? msg_role_label($peer_role) : '',
+            'peer_username' => $peer_username,
             'class_id' => (int)($c['class_id'] ?? 0),
             'member_count' => count($parts),
             'unread' => (int)($unread_by_conv[$cid] ?? 0),
@@ -685,6 +833,24 @@ function msg_list_conversations(PDO $pdo, array $me) {
             'last_ts' => $last_ts,
         ];
     }
+
+    // Detect duplicate peer names (e.g. a staff member with separate teacher & supervisor accounts)
+    $name_counts = [];
+    foreach ($out as $row) {
+        if ($row['type'] === 'private') {
+            $nk = msg_norm_search($row['title']);
+            $name_counts[$nk] = ($name_counts[$nk] ?? 0) + 1;
+        }
+    }
+    foreach ($out as &$row) {
+        if ($row['type'] === 'private') {
+            $nk = msg_norm_search($row['title']);
+            $row['has_dup_name'] = (($name_counts[$nk] ?? 0) > 1);
+        } else {
+            $row['has_dup_name'] = false;
+        }
+    }
+    unset($row);
 
     usort($out, function ($a, $b) {
         if ($a['is_pinned'] !== $b['is_pinned']) {
@@ -699,10 +865,11 @@ function msg_list_conversations(PDO $pdo, array $me) {
     return $out;
 }
 
-function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit = 80, $readonly = false) {
+function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit = 80, $readonly = false, $before_id = 0) {
     $conv_id = (int)$conv_id;
     $my_id = (int)$me['id'];
     $after_id = (int)$after_id;
+    $before_id = (int)$before_id;
     $limit = max(1, min(150, (int)$limit));
 
     if ($after_id > 0) {
@@ -719,6 +886,24 @@ function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit
             LIMIT $limit
         ");
         $st->execute([$conv_id, $after_id]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    } elseif ($before_id > 0) {
+        $st = $pdo->prepare("
+            SELECT * FROM (
+                SELECT m.*, u.full_name AS sender_name, u.role AS sender_role, u.avatar AS sender_avatar,
+                       r.message AS reply_message, r.attachment_type AS reply_attachment_type, r.deleted_at AS reply_deleted_at,
+                       ru.full_name AS reply_sender_name
+                FROM messages m
+                LEFT JOIN users u ON u.id = m.sender_id
+                LEFT JOIN messages r ON r.id = m.reply_to_id
+                LEFT JOIN users ru ON ru.id = r.sender_id
+                WHERE m.conversation_id = ? AND m.id < ?
+                ORDER BY m.id DESC
+                LIMIT $limit
+            ) sub
+            ORDER BY sub.id ASC
+        ");
+        $st->execute([$conv_id, $before_id]);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
     } else {
         $st = $pdo->prepare("
@@ -784,6 +969,14 @@ function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit
                 'text' => $rtxt,
             ];
         }
+        $dur_sec = $is_deleted ? 0 : (int)($r['duration_sec'] ?? 0);
+        $dur_hint = '';
+        if ($dur_sec > 0) {
+            $dur_hint = floor($dur_sec / 60) . ':' . str_pad((string)($dur_sec % 60), 2, '0', STR_PAD_LEFT);
+        }
+        $att_ext = (!$is_deleted && !empty($r['attachment_path']))
+            ? strtolower((string)pathinfo((string)$r['attachment_path'], PATHINFO_EXTENSION))
+            : '';
         $out[] = [
             'id' => $mid,
             'conversation_id' => $conv_id,
@@ -798,7 +991,10 @@ function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit
             'media_url' => (!$is_deleted && !empty($r['attachment_path'])) ? ('message-media.php?id=' . $mid) : '',
             'attachment_name' => $is_deleted ? '' : (string)($r['attachment_name'] ?? ''),
             'attachment_type' => $is_deleted ? '' : (string)($r['attachment_type'] ?? ''),
+            'attachment_ext' => $att_ext,
             'attachment_size' => $is_deleted ? 0 : (int)($r['attachment_size'] ?? 0),
+            'duration_sec' => $dur_sec,
+            'duration_hint' => $dur_hint,
             'reply' => $reply,
             'is_edited' => !$is_deleted && !empty($r['edited_at']),
             'is_deleted' => $is_deleted,
@@ -816,14 +1012,19 @@ function msg_total_unread(PDO $pdo, $user_id) {
     $user_id = (int)$user_id;
     if ($user_id < 1) return 0;
     try {
+        $term_sql = term_sql_teaching('t');
         $st = $pdo->prepare("
             SELECT COUNT(*)
             FROM messages m
             JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
+            JOIN conversations c ON c.id = m.conversation_id
+            LEFT JOIN classes cl ON c.type = 'class_group' AND cl.id = c.class_id
+            LEFT JOIN terms t ON cl.term_id = t.id
             WHERE m.sender_id != ?
               AND m.deleted_at IS NULL
               AND IFNULL(cp.is_muted, 0) = 0
               AND m.id > COALESCE(cp.last_read_message_id, 0)
+              AND (c.type != 'class_group' OR (cl.id IS NOT NULL AND IFNULL(cl.is_deleted, 0) = 0 AND IFNULL(cl.is_archived, 0) = 0 AND ($term_sql OR cl.term_id IS NULL)))
         ");
         $st->execute([$user_id, $user_id]);
         return (int)$st->fetchColumn();
@@ -1120,13 +1321,17 @@ function msg_process_due_scheduled(PDO $pdo) {
                         ");
                         $ins->execute([$conv_id, $sender_id, $body]);
                         $msg_id = (int)$pdo->lastInsertId();
+                        $pdo->prepare("UPDATE conversations SET updated_at = NOW() WHERE id = ?")->execute([$conv_id]);
                         $pdo->prepare("
                             UPDATE conversation_participants
                             SET last_read_message_id = GREATEST(COALESCE(last_read_message_id, 0), ?)
                             WHERE conversation_id = ? AND user_id = ?
                         ")->execute([$msg_id, $conv_id, $sender_id]);
 
-                        $st_rec = $pdo->prepare("SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?");
+                        $st_rec = $pdo->prepare("
+                            SELECT user_id FROM conversation_participants
+                            WHERE conversation_id = ? AND user_id != ? AND IFNULL(is_muted, 0) = 0
+                        ");
                         $st_rec->execute([$conv_id, $sender_id]);
                         $rec_ids = $st_rec->fetchAll(PDO::FETCH_COLUMN);
                         if ($rec_ids && function_exists('push_notify_users')) {
@@ -1136,7 +1341,7 @@ function msg_process_due_scheduled(PDO $pdo) {
                             @push_notify_users($pdo, $rec_ids, [
                                 'title' => 'پیام جدید از ' . $sname,
                                 'body' => mb_substr($body, 0, 140),
-                                'url_suffix' => 'messages.php?conv=' . $conv_id,
+                                'url_suffix' => 'messages.php?conv_id=' . $conv_id,
                                 'tag' => 'gzm-conv-' . $conv_id,
                             ], false);
                         }
@@ -1183,23 +1388,45 @@ function msg_send_system_notice(PDO $pdo, array $opts) {
         } elseif (!empty($opts['target_user_id'])) {
             $tid = (int)$opts['target_user_id'];
             if ($tid > 0 && $tid !== $sender_id) {
-                $st = $pdo->prepare("
-                    SELECT c.id
-                    FROM conversations c
-                    JOIN conversation_participants p1 ON p1.conversation_id = c.id AND p1.user_id = ?
-                    JOIN conversation_participants p2 ON p2.conversation_id = c.id AND p2.user_id = ?
-                    WHERE c.type = 'private'
-                    LIMIT 1
-                ");
-                $st->execute([$sender_id, $tid]);
-                $conv_id = (int)$st->fetchColumn();
+                $dm_key = msg_make_dm_key($sender_id, $tid);
+                if ($dm_key) {
+                    $st_k = $pdo->prepare("SELECT id FROM conversations WHERE dm_key = ? LIMIT 1");
+                    $st_k->execute([$dm_key]);
+                    $conv_id = (int)$st_k->fetchColumn();
+                }
                 if ($conv_id < 1) {
-                    $pdo->prepare("INSERT INTO conversations (type, title, created_by, created_at) VALUES ('private', NULL, ?, NOW())")
-                        ->execute([$sender_id]);
-                    $conv_id = (int)$pdo->lastInsertId();
-                    $ins_p = $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role_in_conv, joined_at) VALUES (?, ?, 'member', NOW())");
-                    $ins_p->execute([$conv_id, $sender_id]);
-                    $ins_p->execute([$conv_id, $tid]);
+                    $st = $pdo->prepare("
+                        SELECT c.id
+                        FROM conversations c
+                        JOIN conversation_participants p1 ON p1.conversation_id = c.id AND p1.user_id = ?
+                        JOIN conversation_participants p2 ON p2.conversation_id = c.id AND p2.user_id = ?
+                        WHERE c.type = 'private'
+                        ORDER BY c.id ASC
+                        LIMIT 1
+                    ");
+                    $st->execute([$sender_id, $tid]);
+                    $conv_id = (int)$st->fetchColumn();
+                }
+                if ($conv_id < 1) {
+                    $st_tr = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+                    $st_tr->execute([$tid]);
+                    $trole = strtolower(trim((string)($st_tr->fetchColumn() ?: 'student')));
+                    try {
+                        $pdo->prepare("INSERT INTO conversations (type, dm_key, title, created_by, created_at) VALUES ('private', ?, NULL, ?, NOW())")
+                            ->execute([$dm_key, $sender_id]);
+                        $conv_id = (int)$pdo->lastInsertId();
+                    } catch (Throwable $ce) {
+                        if ($dm_key) {
+                            $st_k = $pdo->prepare("SELECT id FROM conversations WHERE dm_key = ? LIMIT 1");
+                            $st_k->execute([$dm_key]);
+                            $conv_id = (int)$st_k->fetchColumn();
+                        }
+                    }
+                    if ($conv_id > 0) {
+                        $ins_p = $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role, joined_at) VALUES (?, ?, ?, NOW())");
+                        $ins_p->execute([$conv_id, $sender_id, $sender_role]);
+                        $ins_p->execute([$conv_id, $tid, $trole]);
+                    }
                 }
             }
         }
@@ -1210,6 +1437,7 @@ function msg_send_system_notice(PDO $pdo, array $opts) {
             ->execute([$conv_id, $sender_id, $body]);
         $msg_id = (int)$pdo->lastInsertId();
 
+        $pdo->prepare("UPDATE conversations SET updated_at = NOW() WHERE id = ?")->execute([$conv_id]);
         $pdo->prepare("
             UPDATE conversation_participants
             SET last_read_message_id = GREATEST(COALESCE(last_read_message_id, 0), ?)
@@ -1220,7 +1448,10 @@ function msg_send_system_notice(PDO $pdo, array $opts) {
             @require_once __DIR__ . '/web-push.php';
         }
         if (function_exists('push_notify_users')) {
-            $st_rec = $pdo->prepare("SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?");
+            $st_rec = $pdo->prepare("
+                SELECT user_id FROM conversation_participants
+                WHERE conversation_id = ? AND user_id != ? AND IFNULL(is_muted, 0) = 0
+            ");
             $st_rec->execute([$conv_id, $sender_id]);
             $rec_ids = $st_rec->fetchAll(PDO::FETCH_COLUMN);
             if ($rec_ids) {
@@ -1228,7 +1459,7 @@ function msg_send_system_notice(PDO $pdo, array $opts) {
                 @push_notify_users($pdo, $rec_ids, [
                     'title' => mb_substr($ptitle, 0, 90),
                     'body' => mb_substr($body, 0, 140),
-                    'url_suffix' => 'messages.php?conv=' . $conv_id,
+                    'url_suffix' => 'messages.php?conv_id=' . $conv_id,
                     'tag' => 'gzm-conv-' . $conv_id,
                 ], false);
             }
