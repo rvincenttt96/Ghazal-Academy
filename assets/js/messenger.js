@@ -1161,16 +1161,11 @@
             reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
         }
         if (reg.active) return reg;
-        const sw = reg.installing || reg.waiting;
-        if (sw) {
-            await new Promise((resolve, reject) => {
-                const timer = setTimeout(() => resolve(), 5000);
-                sw.addEventListener('statechange', () => {
-                    if (sw.state === 'activated') { clearTimeout(timer); resolve(); }
-                });
-            });
-        }
-        return reg;
+        await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise(resolve => setTimeout(resolve, 4000)),
+        ]);
+        return (await navigator.serviceWorker.getRegistration('./')) || reg;
     }
 
     async function refreshPushState() {
@@ -1207,15 +1202,27 @@
         try {
             const reg = await ensureServiceWorkerReady();
             currentSubscription = await reg.pushManager.getSubscription();
-            // Auto-sync browser subscription to current logged-in account if user switched accounts on same browser
-            if (currentSubscription && Number(pushConfig.device_count || 0) === 0) {
+            const manualOff = localStorage.getItem('gzm_push_manual_off') === '1';
+
+            // Auto-resubscribe silently if browser permission is already granted & user didn't manually turn it off
+            if (!currentSubscription && Notification.permission === 'granted' && !manualOff && pushConfig.vapid_public) {
+                try {
+                    currentSubscription = await reg.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlB64ToUint8Array(pushConfig.vapid_public),
+                    });
+                } catch (e) {}
+            }
+
+            // Always sync browser subscription to current logged-in account (handles account switches & multi-device)
+            if (currentSubscription) {
                 try {
                     const fd = new FormData();
                     fd.append('endpoint', currentSubscription.endpoint);
                     fd.append('p256dh', arrayBufToB64Url(currentSubscription.getKey('p256dh')));
                     fd.append('auth', arrayBufToB64Url(currentSubscription.getKey('auth')));
                     await apiPost('push_subscribe', fd);
-                    pushConfig.device_count = 1;
+                    if (Number(pushConfig.device_count || 0) === 0) pushConfig.device_count = 1;
                 } catch (e) {}
             }
             if (currentSubscription) {
@@ -1280,8 +1287,10 @@
                 fd.append('endpoint', ep);
                 await apiPost('push_unsubscribe', fd);
                 currentSubscription = null;
+                localStorage.setItem('gzm_push_manual_off', '1');
                 toast('اعلان روی این دستگاه غیرفعال شد.', 'ok');
             } else if (!currentSubscription) {
+                localStorage.removeItem('gzm_push_manual_off');
                 if (!pushConfig.vapid_public) {
                     pushConfig = await apiGet({ action: 'push_config' });
                 }
