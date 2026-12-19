@@ -1144,6 +1144,21 @@ function assignments_save(PDO $pdo, $teacher_id, $class_id, array $input, $file 
             $new_id,
         ]);
     }
+    try {
+        require_once __DIR__ . '/messages/messenger.php';
+        $st_tn = $pdo->prepare("SELECT full_name FROM users WHERE id = ? LIMIT 1");
+        $st_tn->execute([(int)$teacher_id]);
+        $tname = (string)($st_tn->fetchColumn() ?: 'استاد');
+        $due_txt = $due ? ("\nمهلت تحویل: " . $due) : '';
+        msg_send_system_notice($pdo, [
+            'sender_id' => (int)$teacher_id,
+            'sender_role' => 'teacher',
+            'sender_name' => $tname,
+            'class_id' => (int)$class_id,
+            'push_title' => 'تکلیف جدید: ' . mb_substr((string)$title, 0, 70),
+            'body' => "تکلیف جدید ثبت شد (جلسه " . (int)$session . "):\n" . (string)$title . $due_txt,
+        ]);
+    } catch (Throwable $e) {}
     return assignments_find_teacher($pdo, $new_id, $teacher_id);
 }
 

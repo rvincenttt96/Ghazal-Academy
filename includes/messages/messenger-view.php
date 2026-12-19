@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg7">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg8">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -144,11 +144,31 @@ $is_sup = ($msg_role === 'supervisor');
                         <button type="button" class="gzm-icon-btn" id="gzmCancelAttachBtn" aria-label="حذف پیوست">×</button>
                     </div>
 
+                    <div class="gzm-rec-bar" id="gzmRecBar" style="display:none;">
+                        <div class="gzm-rec-info">
+                            <span class="gzm-rec-dot" aria-hidden="true"></span>
+                            <span class="gzm-rec-label">در حال ضبط ویس…</span>
+                            <span class="gzm-rec-timer" id="gzmRecTimer" dir="ltr">00:00</span>
+                        </div>
+                        <div class="gzm-rec-actions">
+                            <button type="button" class="gzm-btn gzm-btn-ghost gzm-btn-xs" id="gzmRecCancelBtn">لغو</button>
+                            <button type="button" class="gzm-btn gzm-btn-primary gzm-btn-xs" id="gzmRecSendBtn">ارسال ویس</button>
+                        </div>
+                    </div>
+
                     <form class="gzm-composer" id="gzmComposerForm">
                         <label class="gzm-icon-btn" title="پیوست تصویر یا فایل (حداکثر ۱۵ مگابایت)" style="margin:0;">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                             <input type="file" id="gzmFileInput" style="display:none;" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,audio/*">
                         </label>
+                        <button type="button" class="gzm-icon-btn" id="gzmMicBtn" title="ضبط و ارسال پیام صوتی (ویس)" aria-label="ضبط ویس">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                        </button>
+                        <?php if ($is_sup): ?>
+                        <button type="button" class="gzm-icon-btn" id="gzmSchedChatBtn" title="ارسال زمان‌بندی‌شده در این گفت‌وگو" aria-label="زمان‌بندی پیام">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        </button>
+                        <?php endif; ?>
                         <textarea id="gzmInput" class="gzm-input" rows="1" enterkeyhint="send" placeholder="پیام خود را بنویسید..."></textarea>
                         <button type="submit" class="gzm-send-btn" id="gzmSendBtn" aria-label="ارسال">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -191,6 +211,10 @@ $is_sup = ($msg_role === 'supervisor');
                     <label class="gzm-mon-label">متن اطلاعیه / بخشنامه</label>
                     <textarea id="gzmBcastBody" class="gzm-input" rows="4" placeholder="متن کامل اعلان را بنویسید..."></textarea>
                 </div>
+                <div class="gzm-field">
+                    <label class="gzm-mon-label">زمان ارسال (اختیاری — خالی بماند یعنی ارسال فوری)</label>
+                    <input type="datetime-local" id="gzmBcastSendAt" class="gzm-select" dir="ltr" style="width:100%;">
+                </div>
                 <label class="gzm-check-row">
                     <input type="checkbox" id="gzmBcastReqAck" checked>
                     <span>الزام به تأیید «خوانده شد» (نمایش لیست نخوانده‌ها)</span>
@@ -201,6 +225,10 @@ $is_sup = ($msg_role === 'supervisor');
                 <h3 class="gzm-bcast-sec-title">اطلاعیه‌های ارسال‌شده و وضعیت تأیید</h3>
                 <div class="gzm-bcast-list" id="gzmBcastList">
                     <div class="gzm-empty-side">در حال بارگذاری…</div>
+                </div>
+                <h3 class="gzm-bcast-sec-title" style="margin-top:14px;">صف پیام‌ها و اطلاعیه‌های زمان‌بندی‌شده</h3>
+                <div class="gzm-bcast-list" id="gzmSchedList" style="max-height:240px;">
+                    <div class="gzm-empty-side">موردی در صف زمان‌بندی نیست.</div>
                 </div>
             </div>
         </div>
@@ -399,7 +427,30 @@ $is_sup = ($msg_role === 'supervisor');
         </div>
     </div>
 </div>
+<!-- Modal: Schedule Message in Active Chat (Supervisor Only) -->
+<div class="gzm-modal-bg" id="gzmSchedChatModal" aria-hidden="true">
+    <div class="gzm-modal" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3>زمان‌بندی پیام در این گفت‌وگو</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmSchedChatModal">×</button>
+        </div>
+        <div class="gzm-modal-body" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="gzm-field">
+                <label class="gzm-mon-label">تاریخ و ساعت ارسال (به وقت ایران)</label>
+                <input type="datetime-local" id="gzmSchedChatAt" class="gzm-select" dir="ltr" style="width:100%;">
+            </div>
+            <div class="gzm-field">
+                <label class="gzm-mon-label">متن پیام</label>
+                <textarea id="gzmSchedChatBody" class="gzm-input" rows="4" placeholder="پیامی که در زمان مشخص‌شده ارسال شود..."></textarea>
+            </div>
+        </div>
+        <div class="gzm-modal-foot">
+            <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmSchedChatModal">انصراف</button>
+            <button type="button" class="gzm-btn gzm-btn-primary" id="gzmSchedChatSubmit">ثبت در صف زمان‌بندی</button>
+        </div>
+    </div>
+</div>
 <?php endif; ?>
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
-<script src="../../assets/js/messenger.js?v=msg9"></script>
+<script src="../../assets/js/messenger.js?v=msg10"></script>

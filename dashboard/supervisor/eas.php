@@ -1117,9 +1117,21 @@ require_once 'layout.php';
                          ondblclick="openTeacherProfile(<?= $teacher_id ?>)"
                          <?php endif; ?>
                     >👨‍🏫 <?= htmlspecialchars($teacherName) ?></div>
-                    <?php if ($online_link !== ''): ?>
-                        <a class="eas-join-btn" href="<?= htmlspecialchars($online_link, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"><?= $classTypeKey === 'offline' ? 'ورود به رویداد آنلاین' : 'ورود به کلاس' ?></a>
-                    <?php endif; ?>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                        <?php if ($teacher_id > 0): ?>
+                            <a href="messages.php?user_id=<?= $teacher_id ?>" title="پیام خصوصی به استاد" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;background:rgba(81,181,178,0.14);border:1px solid rgba(81,181,178,0.35);color:#99f6e4;font-size:.74rem;font-weight:700;text-decoration:none;">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                <span>پیام به استاد</span>
+                            </a>
+                        <?php endif; ?>
+                        <a href="messages.php?class_id=<?= (int)$class['main_class_id'] ?>" title="ورود به گروه این کلاس" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;font-size:.74rem;font-weight:700;text-decoration:none;">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            <span>گروه کلاس</span>
+                        </a>
+                        <?php if ($online_link !== ''): ?>
+                            <a class="eas-join-btn" href="<?= htmlspecialchars($online_link, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"><?= $classTypeKey === 'offline' ? 'ورود به رویداد آنلاین' : 'ورود به کلاس' ?></a>
+                        <?php endif; ?>
+                    </div>
                 </div>
                 <div class="meta-info">
                     <div class="badges-wrapper">

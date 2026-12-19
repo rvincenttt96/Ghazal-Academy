@@ -1005,3 +1005,235 @@ function msg_list_broadcasts_supervisor(PDO $pdo) {
     }
     return $out;
 }
+
+/* ==========================================================================
+ * Phase 2-B: Scheduled Messages & Automatic System Notices (Not Replacing SMS)
+ * ========================================================================== */
+
+function msg_tehran_now() {
+    try {
+        $dt = new DateTime('now', new DateTimeZone('Asia/Tehran'));
+        return $dt->format('Y-m-d H:i:s');
+    } catch (Throwable $e) {
+        return date('Y-m-d H:i:s');
+    }
+}
+
+function msg_scheduled_ensure_schema(PDO $pdo) {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS messenger_scheduled_messages (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                sender_id INT NOT NULL,
+                mode VARCHAR(20) NOT NULL DEFAULT 'conversation',
+                conversation_id INT NULL DEFAULT NULL,
+                bcast_target_type VARCHAR(40) NULL DEFAULT NULL,
+                bcast_target_value VARCHAR(191) NULL DEFAULT NULL,
+                target_label VARCHAR(191) NULL DEFAULT NULL,
+                title VARCHAR(191) NULL DEFAULT NULL,
+                body TEXT NOT NULL,
+                require_ack TINYINT(1) NOT NULL DEFAULT 1,
+                send_at DATETIME NOT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                sent_at DATETIME NULL DEFAULT NULL,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_sched_due (status, send_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    } catch (Throwable $e) {
+        error_log('msg_scheduled_ensure_schema: ' . $e->getMessage());
+    }
+}
+
+function msg_process_due_scheduled(PDO $pdo) {
+    static $ran = false;
+    if ($ran) return 0;
+    $ran = true;
+    msg_scheduled_ensure_schema($pdo);
+    $now = msg_tehran_now();
+    $dispatched = 0;
+
+    try {
+        $st = $pdo->prepare("
+            SELECT * FROM messenger_scheduled_messages
+            WHERE status = 'pending' AND send_at <= ?
+            ORDER BY send_at ASC
+            LIMIT 10
+        ");
+        $st->execute([$now]);
+        $due = $st->fetchAll(PDO::FETCH_ASSOC);
+        if (!$due) return 0;
+
+        if (!function_exists('push_notify_users')) {
+            @require_once __DIR__ . '/web-push.php';
+        }
+
+        foreach ($due as $row) {
+            $sid = (int)$row['id'];
+            // Atomic claim to prevent duplicate delivery on concurrent requests
+            $claim = $pdo->prepare("UPDATE messenger_scheduled_messages SET status = 'sending' WHERE id = ? AND status = 'pending'");
+            $claim->execute([$sid]);
+            if ($claim->rowCount() === 0) continue;
+
+            $sender_id = (int)$row['sender_id'];
+            $body = trim((string)$row['body']);
+            $mode = (string)$row['mode'];
+
+            try {
+                if ($mode === 'broadcast') {
+                    msg_broadcast_ensure_schema($pdo);
+                    $title = trim((string)$row['title']) ?: 'اطلاعیه زمان‌بندی‌شده';
+                    $btype = (string)($row['bcast_target_type'] ?: 'all_teachers');
+                    $bval = (string)($row['bcast_target_value'] ?? '');
+                    $req_ack = (int)$row['require_ack'] === 1 ? 1 : 0;
+                    list($rec_ids, $tlabel) = msg_broadcast_resolve_recipients($pdo, $btype, $bval);
+                    if ($rec_ids) {
+                        $ins = $pdo->prepare("
+                            INSERT INTO messenger_broadcasts (sender_id, title, body, target_type, target_value, target_label, require_ack, created_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+                        ");
+                        $ins->execute([$sender_id, mb_substr($title, 0, 190), $body, $btype, $bval, $tlabel, $req_ack]);
+                        $bid = (int)$pdo->lastInsertId();
+                        $ins_r = $pdo->prepare("INSERT IGNORE INTO messenger_broadcast_recipients (broadcast_id, user_id) VALUES (?, ?)");
+                        foreach ($rec_ids as $uid) $ins_r->execute([$bid, $uid]);
+                        if (function_exists('push_notify_users')) {
+                            @push_notify_users($pdo, $rec_ids, [
+                                'title' => 'اطلاعیه مهم: ' . mb_substr($title, 0, 80),
+                                'body' => mb_substr($body, 0, 140),
+                                'url_suffix' => 'messages.php',
+                                'tag' => 'gzm-broadcast-' . $bid,
+                                'requireInteraction' => (bool)$req_ack,
+                            ], true);
+                        }
+                    }
+                } else {
+                    $conv_id = (int)$row['conversation_id'];
+                    if ($conv_id > 0 && $body !== '') {
+                        $ins = $pdo->prepare("
+                            INSERT INTO messages (conversation_id, sender_id, message, created_at)
+                            VALUES (?, ?, ?, NOW())
+                        ");
+                        $ins->execute([$conv_id, $sender_id, $body]);
+                        $msg_id = (int)$pdo->lastInsertId();
+                        $pdo->prepare("
+                            UPDATE conversation_participants
+                            SET last_read_message_id = GREATEST(COALESCE(last_read_message_id, 0), ?)
+                            WHERE conversation_id = ? AND user_id = ?
+                        ")->execute([$msg_id, $conv_id, $sender_id]);
+
+                        $st_rec = $pdo->prepare("SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?");
+                        $st_rec->execute([$conv_id, $sender_id]);
+                        $rec_ids = $st_rec->fetchAll(PDO::FETCH_COLUMN);
+                        if ($rec_ids && function_exists('push_notify_users')) {
+                            $st_s = $pdo->prepare("SELECT full_name FROM users WHERE id = ? LIMIT 1");
+                            $st_s->execute([$sender_id]);
+                            $sname = (string)($st_s->fetchColumn() ?: 'سوپروایزر');
+                            @push_notify_users($pdo, $rec_ids, [
+                                'title' => 'پیام جدید از ' . $sname,
+                                'body' => mb_substr($body, 0, 140),
+                                'url_suffix' => 'messages.php?conv=' . $conv_id,
+                                'tag' => 'gzm-conv-' . $conv_id,
+                            ], false);
+                        }
+                    }
+                }
+                $pdo->prepare("UPDATE messenger_scheduled_messages SET status = 'sent', sent_at = ? WHERE id = ?")->execute([$now, $sid]);
+                $dispatched++;
+            } catch (Throwable $inner) {
+                error_log('msg_process_due_scheduled item #' . $sid . ': ' . $inner->getMessage());
+                $pdo->prepare("UPDATE messenger_scheduled_messages SET status = 'failed' WHERE id = ?")->execute([$sid]);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('msg_process_due_scheduled: ' . $e->getMessage());
+    }
+    return $dispatched;
+}
+
+/**
+ * Send an automatic system notice into a private DM or a class group (never throws, never replaces SMS).
+ * Options:
+ *   sender_id (int), sender_role (string), sender_name (string)
+ *   target_user_id (int, for private DM) OR class_id (int, for class group)
+ *   body (string), push_title (string, optional)
+ */
+function msg_send_system_notice(PDO $pdo, array $opts) {
+    try {
+        msg_ensure_schema($pdo);
+        $sender_id = (int)($opts['sender_id'] ?? 0);
+        $sender_role = strtolower(trim((string)($opts['sender_role'] ?? 'supervisor')));
+        $sender_name = trim((string)($opts['sender_name'] ?? 'پنل آموزشی غزال'));
+        $body = trim((string)($opts['body'] ?? ''));
+        if ($sender_id < 1 || $body === '') return false;
+
+        $me = ['id' => $sender_id, 'role' => $sender_role, 'name' => $sender_name];
+        $conv_id = 0;
+
+        if (!empty($opts['class_id'])) {
+            $cid = (int)$opts['class_id'];
+            msg_sync_class_groups($pdo, $me);
+            $st = $pdo->prepare("SELECT id FROM conversations WHERE type = 'class_group' AND class_id = ? LIMIT 1");
+            $st->execute([$cid]);
+            $conv_id = (int)$st->fetchColumn();
+        } elseif (!empty($opts['target_user_id'])) {
+            $tid = (int)$opts['target_user_id'];
+            if ($tid > 0 && $tid !== $sender_id) {
+                $st = $pdo->prepare("
+                    SELECT c.id
+                    FROM conversations c
+                    JOIN conversation_participants p1 ON p1.conversation_id = c.id AND p1.user_id = ?
+                    JOIN conversation_participants p2 ON p2.conversation_id = c.id AND p2.user_id = ?
+                    WHERE c.type = 'private'
+                    LIMIT 1
+                ");
+                $st->execute([$sender_id, $tid]);
+                $conv_id = (int)$st->fetchColumn();
+                if ($conv_id < 1) {
+                    $pdo->prepare("INSERT INTO conversations (type, title, created_by, created_at) VALUES ('private', NULL, ?, NOW())")
+                        ->execute([$sender_id]);
+                    $conv_id = (int)$pdo->lastInsertId();
+                    $ins_p = $pdo->prepare("INSERT IGNORE INTO conversation_participants (conversation_id, user_id, role_in_conv, joined_at) VALUES (?, ?, 'member', NOW())");
+                    $ins_p->execute([$conv_id, $sender_id]);
+                    $ins_p->execute([$conv_id, $tid]);
+                }
+            }
+        }
+
+        if ($conv_id < 1) return false;
+
+        $pdo->prepare("INSERT INTO messages (conversation_id, sender_id, message, created_at) VALUES (?, ?, ?, NOW())")
+            ->execute([$conv_id, $sender_id, $body]);
+        $msg_id = (int)$pdo->lastInsertId();
+
+        $pdo->prepare("
+            UPDATE conversation_participants
+            SET last_read_message_id = GREATEST(COALESCE(last_read_message_id, 0), ?)
+            WHERE conversation_id = ? AND user_id = ?
+        ")->execute([$msg_id, $conv_id, $sender_id]);
+
+        if (!function_exists('push_notify_users')) {
+            @require_once __DIR__ . '/web-push.php';
+        }
+        if (function_exists('push_notify_users')) {
+            $st_rec = $pdo->prepare("SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?");
+            $st_rec->execute([$conv_id, $sender_id]);
+            $rec_ids = $st_rec->fetchAll(PDO::FETCH_COLUMN);
+            if ($rec_ids) {
+                $ptitle = trim((string)($opts['push_title'] ?? ('پیام جدید از ' . $sender_name)));
+                @push_notify_users($pdo, $rec_ids, [
+                    'title' => mb_substr($ptitle, 0, 90),
+                    'body' => mb_substr($body, 0, 140),
+                    'url_suffix' => 'messages.php?conv=' . $conv_id,
+                    'tag' => 'gzm-conv-' . $conv_id,
+                ], false);
+            }
+        }
+        return true;
+    } catch (Throwable $e) {
+        error_log('msg_send_system_notice: ' . $e->getMessage());
+        return false;
+    }
+}

@@ -19,7 +19,7 @@ $initial_filter = isset($_GET['tab']) && in_array($_GET['tab'], ['today', 'all',
     : 'today';
 
 $stmt = $pdo->query("
-    SELECT c.id, c.title, c.schedule, c.schedule_type, c.class_type,
+    SELECT c.id, c.title, c.teacher_id, c.schedule, c.schedule_type, c.class_type,
            c.is_off_calendar, c.week_days, c.custom_start_date, c.sessions_per_week, c.created_at,
            u.full_name AS teacher_name,
            t.title AS term_title
@@ -211,6 +211,11 @@ function sup_rc_is_today_class(array $class, $today_eng_w, $today_slot, $today_y
                                     <span><?= htmlspecialchars($class['teacher_name'], ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php if ($day_lbl !== ''): ?>
                                         <span class="rc-tag<?= $is_offcal ? ' is-offcal' : '' ?>"><?= htmlspecialchars($day_lbl, ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($class['teacher_id'])): ?>
+                                        <a href="messages.php?user_id=<?= (int)$class['teacher_id'] ?>" title="پیام به استاد" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:rgba(81,181,178,0.16);border:1px solid rgba(81,181,178,0.35);color:#99f6e4;text-decoration:none;flex-shrink:0;" aria-label="پیام به استاد">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                        </a>
                                     <?php endif; ?>
                                 </div>
                             </td>

@@ -68,6 +68,16 @@ $cur_session_no = max(1, min((int)$progress['total'], (int)$progress['elapsed'])
                 <?= term_plan_type_badge_html($class) ?>
                 <span class="day-badge <?= $badge[0] ?>"><?= term_plan_h($badge[1]) ?></span>
                 <span class="time-badge"><bdi dir="ltr"><?= term_plan_h($time) ?></bdi></span>
+                <?php if (!empty($class['teacher_id'])): ?>
+                    <a href="messages.php?user_id=<?= (int)$class['teacher_id'] ?>" style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:9px;background:rgba(81,181,178,0.16);border:1px solid rgba(81,181,178,0.38);color:#99f6e4;font-size:.76rem;font-weight:800;text-decoration:none;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        <span>پیام به استاد</span>
+                    </a>
+                <?php endif; ?>
+                <a href="messages.php?class_id=<?= (int)$class['id'] ?>" style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:9px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.16);color:#e2e8f0;font-size:.76rem;font-weight:800;text-decoration:none;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                    <span>گروه کلاس</span>
+                </a>
             </div>
         </div>
     </div>

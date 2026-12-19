@@ -104,6 +104,22 @@ if (isset($_GET['ajax']) ||
             ");
             $stmt->execute([$student_id, $class_id]);
 
+            try {
+                require_once __DIR__ . '/../../includes/messages/messenger.php';
+                $ctitle = '';
+                $st_ct = $pdo->prepare("SELECT title FROM classes WHERE id = ? LIMIT 1");
+                $st_ct->execute([$class_id]);
+                $ctitle = (string)($st_ct->fetchColumn() ?: '');
+                msg_send_system_notice($pdo, [
+                    'sender_id' => (int)($_SESSION['user_id'] ?? 0),
+                    'sender_role' => 'supervisor',
+                    'sender_name' => (string)($_SESSION['full_name'] ?? 'سوپروایزر'),
+                    'target_user_id' => $student_id,
+                    'push_title' => 'کارنامه شما تأیید شد' . ($ctitle !== '' ? (' — ' . $ctitle) : ''),
+                    'body' => 'کارنامه پایان ترم شما' . ($ctitle !== '' ? (' برای کلاس ' . $ctitle) : '') . ' توسط سوپروایزر تأیید شد و هم‌اکنون در بخش کارنامه (Report Card) قابل مشاهده است.',
+                ]);
+            } catch (Throwable $e) {}
+
             echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
             exit;
 

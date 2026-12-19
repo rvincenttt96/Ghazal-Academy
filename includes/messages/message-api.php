@@ -21,6 +21,11 @@ if (!$me) {
 msg_ensure_schema($pdo);
 $action = trim((string)($_GET['action'] ?? $_POST['action'] ?? ''));
 
+// Process any due scheduled messages cleanly
+if (in_array($action, ['bootstrap', 'poll', 'unread_count', 'schedule_list'], true)) {
+    msg_process_due_scheduled($pdo);
+}
+
 try {
     if ($action === 'unread_count') {
         $unread = msg_total_unread($pdo, $me['id']);
@@ -272,7 +277,7 @@ try {
             $orig = (string)($file['name'] ?? 'file');
             $ext = strtolower((string)pathinfo($orig, PATHINFO_EXTENSION));
             $img_exts = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
-            $aud_exts = ['mp3', 'm4a', 'ogg', 'wav', 'webm'];
+            $aud_exts = ['mp3', 'm4a', 'mp4', 'ogg', 'wav', 'webm', 'aac'];
             $doc_exts = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'zip'];
             $allowed = array_merge($img_exts, $aud_exts, $doc_exts);
             if (!in_array($ext, $allowed, true)) {
@@ -735,6 +740,109 @@ try {
             'success' => true,
             'pending_broadcasts' => msg_user_pending_broadcasts($pdo, $me['id']),
         ]);
+    }
+
+    if ($action === 'open_class_group') {
+        $cid = (int)($_GET['class_id'] ?? 0);
+        if ($cid < 1) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'کلاس نامعتبر است.'], 400);
+        }
+        msg_sync_class_groups($pdo, $me);
+        $st = $pdo->prepare("SELECT id FROM conversations WHERE type = 'class_group' AND class_id = ? LIMIT 1");
+        $st->execute([$cid]);
+        $conv_id = (int)$st->fetchColumn();
+        if ($conv_id < 1 || !msg_can_access_conversation($pdo, $me, $conv_id)) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'گروه این کلاس یافت نشد یا دسترسی ندارید.'], 404);
+        }
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'conversation_id' => $conv_id,
+            'conversations' => msg_list_conversations($pdo, $me),
+        ]);
+    }
+
+    // --- Phase 2-B: Scheduled Messages (Supervisor Only) ---
+    if ($action === 'schedule_list') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        msg_scheduled_ensure_schema($pdo);
+        $st = $pdo->query("
+            SELECT id, mode, conversation_id, target_label, title, body, send_at, status, sent_at
+            FROM messenger_scheduled_messages
+            WHERE status IN ('pending', 'sent')
+            ORDER BY (status = 'pending') DESC, send_at ASC
+            LIMIT 40
+        ");
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'now_tehran' => msg_tehran_now(),
+            'items' => $st->fetchAll(PDO::FETCH_ASSOC),
+        ]);
+    }
+
+    if ($action === 'schedule_create' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        msg_scheduled_ensure_schema($pdo);
+        $mode = trim((string)($_POST['mode'] ?? 'conversation'));
+        $body = trim((string)($_POST['body'] ?? ''));
+        $send_at_raw = str_replace('T', ' ', trim((string)($_POST['send_at'] ?? '')));
+        if (strlen($send_at_raw) === 16) $send_at_raw .= ':00';
+        if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $send_at_raw)) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'تاریخ و ساعت ارسال را به‌درستی انتخاب کنید.'], 400);
+        }
+        if ($body === '') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'متن پیام نمی‌تواند خالی باشد.'], 400);
+        }
+
+        if ($mode === 'broadcast') {
+            $title = trim((string)($_POST['title'] ?? ''));
+            $btype = trim((string)($_POST['target_type'] ?? 'all_teachers'));
+            $bval = trim((string)($_POST['target_value'] ?? ''));
+            $req_ack = !empty($_POST['require_ack']) ? 1 : 0;
+            if ($title === '') {
+                msg_json(['status' => 'error', 'success' => false, 'message' => 'عنوان اطلاعیه را وارد کنید.'], 400);
+            }
+            list($rec_ids, $tlabel) = msg_broadcast_resolve_recipients($pdo, $btype, $bval);
+            if (!$rec_ids) {
+                msg_json(['status' => 'error', 'success' => false, 'message' => 'هیچ مخاطبی برای این شرط پیدا نشد.'], 400);
+            }
+            $pdo->prepare("
+                INSERT INTO messenger_scheduled_messages (sender_id, mode, bcast_target_type, bcast_target_value, target_label, title, body, require_ack, send_at, status)
+                VALUES (?, 'broadcast', ?, ?, ?, ?, ?, ?, ?, 'pending')
+            ")->execute([$me['id'], $btype, $bval, $tlabel, mb_substr($title, 0, 190), $body, $req_ack, $send_at_raw]);
+        } else {
+            $conv_id = (int)($_POST['conversation_id'] ?? 0);
+            $conv = msg_can_access_conversation($pdo, $me, $conv_id);
+            if (!$conv) {
+                msg_json(['status' => 'error', 'success' => false, 'message' => 'گفت‌وگو یافت نشد.'], 404);
+            }
+            $tlabel = trim((string)($_POST['target_label'] ?? '')) ?: ($conv['title'] ?: ('گفت‌وگو #' . $conv_id));
+            $pdo->prepare("
+                INSERT INTO messenger_scheduled_messages (sender_id, mode, conversation_id, target_label, title, body, require_ack, send_at, status)
+                VALUES (?, 'conversation', ?, ?, '', ?, 0, ?, 'pending')
+            ")->execute([$me['id'], $conv_id, mb_substr($tlabel, 0, 190), $body, $send_at_raw]);
+        }
+
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'message' => 'پیام برای تاریخ ' . $send_at_raw . ' زمان‌بندی شد.',
+        ]);
+    }
+
+    if ($action === 'schedule_cancel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $sid = (int)($_POST['schedule_id'] ?? 0);
+        msg_scheduled_ensure_schema($pdo);
+        $pdo->prepare("UPDATE messenger_scheduled_messages SET status = 'cancelled' WHERE id = ? AND status = 'pending'")->execute([$sid]);
+        msg_json(['status' => 'success', 'success' => true, 'message' => 'ارسال زمان‌بندی‌شده لغو شد.']);
     }
 
     // --- Supervisor-Only Teacher Monitoring ---

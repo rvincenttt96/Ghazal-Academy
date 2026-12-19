@@ -51,6 +51,7 @@ $stmt = $pdo->prepare("
     SELECT
         c.id,
         c.title,
+        c.teacher_id,
         c.schedule,
         c.schedule_type,
         c.class_type,
@@ -228,6 +229,11 @@ if ($class_ids) {
                                 <circle cx="12" cy="7" r="4"></circle>
                             </svg>
                             مدرس: <strong><?= htmlspecialchars($class['teacher_name'], ENT_QUOTES, 'UTF-8') ?></strong>
+                            <?php if (!empty($class['teacher_id'])): ?>
+                                <a href="messages.php?user_id=<?= (int)$class['teacher_id'] ?>" title="پیام به استاد" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;background:rgba(81,181,178,0.15);border:1px solid rgba(81,181,178,0.35);color:#99f6e4;text-decoration:none;margin-inline-start:6px;" aria-label="پیام به استاد">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                </a>
+                            <?php endif; ?>
                         </span>
                         <span class="rc-status-pill <?= $all_done ? 'is-done' : '' ?>">
                             <?= $conf_n ?> از <?= $stu_n ?> تأیید شده

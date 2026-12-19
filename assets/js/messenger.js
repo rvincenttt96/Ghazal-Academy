@@ -735,7 +735,67 @@
                 }
                 const d = await apiGet({ action: 'broadcast_list' });
                 renderBroadcastList(d.broadcasts || []);
+                loadScheduledList();
             } catch (err) { toast(err.message, 'err'); }
+        }
+
+        async function loadScheduledList() {
+            const box = $('gzmSchedList');
+            if (!box) return;
+            try {
+                const d = await apiGet({ action: 'schedule_list' });
+                renderScheduledList(d.items || []);
+            } catch (e) {}
+        }
+
+        function renderScheduledList(items) {
+            const box = $('gzmSchedList');
+            if (!box) return;
+            if (!items.length) {
+                box.innerHTML = '<div class="gzm-empty-side">موردی در صف زمان‌بندی نیست.</div>';
+                return;
+            }
+            box.innerHTML = items.map(it => {
+                const isPending = it.status === 'pending';
+                const badge = isPending
+                    ? '<span class="gzm-sched-status is-pending">در صف ارسال</span>'
+                    : '<span class="gzm-sched-status is-sent">ارسال شد ✓</span>';
+                const kind = it.mode === 'broadcast' ? 'اعلان همگانی' : 'پیام چت';
+                const heading = it.mode === 'broadcast' ? (it.title || 'اعلان همگانی') : (it.target_label || 'گفت‌وگو');
+                return `
+                    <div class="gzm-bcast-card">
+                        <div class="gzm-bcast-card-head">
+                            <h4>${esc(heading)}</h4>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <span class="gzm-tag-mini">${kind}</span>
+                                ${badge}
+                            </div>
+                        </div>
+                        <div style="font-size:.81rem;color:#cbd5e1;line-height:1.6;white-space:pre-wrap;">${esc(it.body)}</div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;font-size:.75rem;color:#94a3b8;font-variant-numeric:tabular-nums;flex-wrap:wrap;gap:6px;">
+                            <span>مقصد: ${esc(it.target_label || '—')}</span>
+                            <span>زمان ارسال: <bdi dir="ltr">${esc(it.send_at)}</bdi></span>
+                        </div>
+                        ${isPending ? '<div class="gzm-bcast-actions"><button type="button" class="gzm-btn gzm-btn-danger gzm-btn-xs js-sched-cancel" data-id="' + it.id + '">لغو ارسال</button></div>' : ''}
+                    </div>
+                `;
+            }).join('');
+
+            box.querySelectorAll('.js-sched-cancel').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    btn.disabled = true;
+                    try {
+                        const fd = new FormData();
+                        fd.append('schedule_id', btn.getAttribute('data-id'));
+                        const d = await apiPost('schedule_cancel', fd);
+                        toast(d.message || 'لغو شد.', 'ok');
+                        loadScheduledList();
+                    } catch (err) {
+                        toast(err.message, 'err');
+                        btn.disabled = false;
+                    }
+                });
+            });
         }
 
         let activeEditBcastId = 0;
@@ -897,6 +957,7 @@
                 if (!title || !body) { toast('عنوان و متن اطلاعیه را وارد کنید.', 'err'); return; }
                 const targetType = bcastTargetSel.value;
                 const targetVal = targetType === 'class' ? $('gzmBcastClass').value : (targetType === 'level' ? $('gzmBcastLevel').value : '');
+                const sendAt = $('gzmBcastSendAt') ? $('gzmBcastSendAt').value.trim() : '';
                 bcastSendBtn.disabled = true;
                 try {
                     const fd = new FormData();
@@ -905,15 +966,66 @@
                     fd.append('target_type', targetType);
                     fd.append('target_value', targetVal);
                     fd.append('require_ack', $('gzmBcastReqAck').checked ? '1' : '0');
-                    const d = await apiPost('broadcast_create', fd);
-                    $('gzmBcastTitle').value = '';
-                    $('gzmBcastBody').value = '';
-                    renderBroadcastList(d.broadcasts || []);
-                    toast(d.message || 'اطلاعیه ارسال شد.', 'ok');
+                    if (sendAt) {
+                        fd.append('mode', 'broadcast');
+                        fd.append('send_at', sendAt);
+                        const d = await apiPost('schedule_create', fd);
+                        $('gzmBcastTitle').value = '';
+                        $('gzmBcastBody').value = '';
+                        $('gzmBcastSendAt').value = '';
+                        toast(d.message || 'اطلاعیه زمان‌بندی شد.', 'ok');
+                        loadScheduledList();
+                    } else {
+                        const d = await apiPost('broadcast_create', fd);
+                        $('gzmBcastTitle').value = '';
+                        $('gzmBcastBody').value = '';
+                        renderBroadcastList(d.broadcasts || []);
+                        toast(d.message || 'اطلاعیه ارسال شد.', 'ok');
+                    }
                 } catch (err) {
                     toast(err.message, 'err');
                 } finally {
                     bcastSendBtn.disabled = false;
+                }
+            });
+        }
+
+        // Schedule message in active chat
+        const schedChatBtn = $('gzmSchedChatBtn');
+        const schedChatSubmit = $('gzmSchedChatSubmit');
+        if (schedChatBtn && schedChatSubmit) {
+            schedChatBtn.addEventListener('click', () => {
+                if (!state.activeId) { toast('ابتدا یک گفت‌وگو را باز کنید.', 'err'); return; }
+                const draft = inputEl.value.trim();
+                $('gzmSchedChatBody').value = draft;
+                if (!$('gzmSchedChatAt').value) {
+                    const dt = new Date(Date.now() + 15 * 60000);
+                    const pad = n => String(n).padStart(2, '0');
+                    $('gzmSchedChatAt').value = dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()) + 'T' + pad(dt.getHours()) + ':' + pad(dt.getMinutes());
+                }
+                openModal('gzmSchedChatModal');
+            });
+            schedChatSubmit.addEventListener('click', async () => {
+                const body = $('gzmSchedChatBody').value.trim();
+                const sendAt = $('gzmSchedChatAt').value.trim();
+                if (!body || !sendAt) { toast('تاریخ/ساعت و متن پیام را کامل وارد کنید.', 'err'); return; }
+                schedChatSubmit.disabled = true;
+                try {
+                    const meta = state.conversations.find(c => c.id === state.activeId);
+                    const fd = new FormData();
+                    fd.append('mode', 'conversation');
+                    fd.append('conversation_id', String(state.activeId));
+                    fd.append('target_label', meta ? meta.title : '');
+                    fd.append('body', body);
+                    fd.append('send_at', sendAt);
+                    const d = await apiPost('schedule_create', fd);
+                    closeModal('gzmSchedChatModal');
+                    if (inputEl.value.trim() === body) inputEl.value = '';
+                    toast(d.message || 'پیام زمان‌بندی شد.', 'ok');
+                } catch (err) {
+                    toast(err.message, 'err');
+                } finally {
+                    schedChatSubmit.disabled = false;
                 }
             });
         }
@@ -1265,6 +1377,133 @@
         });
     }
 
+    // Phase 2-B: Voice Message Recorder (All 3 Roles, Safari mp4 + Chrome/Firefox webm)
+    const micBtn = $('gzmMicBtn');
+    const recBar = $('gzmRecBar');
+    const recTimerEl = $('gzmRecTimer');
+    const recCancelBtn = $('gzmRecCancelBtn');
+    const recSendBtn = $('gzmRecSendBtn');
+    let mediaRec = null;
+    let recStream = null;
+    let recChunks = [];
+    let recInterval = null;
+    let recStartTs = 0;
+    let recCancelled = false;
+
+    function stopRecTracks() {
+        if (recInterval) { clearInterval(recInterval); recInterval = null; }
+        if (recStream) {
+            recStream.getTracks().forEach(t => t.stop());
+            recStream = null;
+        }
+        mediaRec = null;
+        if (recBar) recBar.style.display = 'none';
+        if (micBtn) micBtn.classList.remove('is-recording');
+    }
+
+    function pickAudioMime() {
+        if (typeof MediaRecorder === 'undefined') return '';
+        const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+        for (let i = 0; i < candidates.length; i++) {
+            if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+        }
+        return '';
+    }
+
+    if (micBtn && recBar) {
+        micBtn.addEventListener('click', async () => {
+            if (!state.activeId) { toast('ابتدا یک گفت‌وگو را باز کنید.', 'err'); return; }
+            if (mediaRec && mediaRec.state === 'recording') {
+                recCancelled = false;
+                mediaRec.stop();
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+                toast('مرورگر شما از ضبط ویس پشتیبانی نمی‌کند.', 'err');
+                return;
+            }
+            try {
+                recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const mime = pickAudioMime();
+                mediaRec = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream);
+                recChunks = [];
+                recCancelled = false;
+                recStartTs = Date.now();
+                recTimerEl.textContent = '00:00';
+                recBar.style.display = 'flex';
+                micBtn.classList.add('is-recording');
+
+                recInterval = setInterval(() => {
+                    const sec = Math.floor((Date.now() - recStartTs) / 1000);
+                    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+                    const ss = String(sec % 60).padStart(2, '0');
+                    recTimerEl.textContent = mm + ':' + ss;
+                    if (sec >= 180 && mediaRec && mediaRec.state === 'recording') {
+                        mediaRec.stop();
+                    }
+                }, 400);
+
+                mediaRec.ondataavailable = e => {
+                    if (e.data && e.data.size > 0) recChunks.push(e.data);
+                };
+
+                mediaRec.onstop = async () => {
+                    const wasCancelled = recCancelled;
+                    const actualMime = (mediaRec && mediaRec.mimeType) || mime || 'audio/webm';
+                    stopRecTracks();
+                    if (wasCancelled || !recChunks.length) return;
+
+                    const blob = new Blob(recChunks, { type: actualMime });
+                    if (blob.size < 400) { toast('ویس خیلی کوتاه بود.', 'err'); return; }
+                    const ext = actualMime.indexOf('mp4') !== -1 ? 'mp4' : (actualMime.indexOf('ogg') !== -1 ? 'ogg' : 'webm');
+                    const file = new File([blob], 'voice-' + Date.now() + '.' + ext, { type: actualMime });
+
+                    const fd = new FormData();
+                    fd.append('conversation_id', String(state.activeId));
+                    fd.append('message', inputEl.value.trim());
+                    if (state.replyTo) fd.append('reply_to_id', String(state.replyTo.id));
+                    fd.append('attachment', file);
+
+                    toast('در حال ارسال ویس…', 'ok');
+                    try {
+                        const d = await apiPost('send_message', fd);
+                        inputEl.value = '';
+                        clearReply();
+                        if (d.message_item) {
+                            state.messages.push(d.message_item);
+                            state.lastMsgId = Math.max(state.lastMsgId, d.message_item.id);
+                            renderMessages(true);
+                        }
+                        poll();
+                    } catch (err) {
+                        toast(err.message || 'خطا در ارسال ویس', 'err');
+                    }
+                };
+
+                mediaRec.start(250);
+            } catch (err) {
+                stopRecTracks();
+                toast('دسترسی میکروفن داده نشد یا میکروفن در دسترس نیست.', 'err');
+            }
+        });
+
+        recCancelBtn.addEventListener('click', () => {
+            recCancelled = true;
+            if (mediaRec && mediaRec.state === 'recording') {
+                mediaRec.stop();
+            } else {
+                stopRecTracks();
+            }
+        });
+
+        recSendBtn.addEventListener('click', () => {
+            recCancelled = false;
+            if (mediaRec && mediaRec.state === 'recording') {
+                mediaRec.stop();
+            }
+        });
+    }
+
     // Bootstrap + Smart Polling (4s, pauses when tab hidden)
     async function bootstrap() {
         try {
@@ -1275,12 +1514,17 @@
             renderConversations();
             refreshPushState();
 
-            // Support ?user_id=X or ?conv_id=X deep links
+            // Support ?conv=X, ?conv_id=X, ?user_id=X, or ?class_id=X deep links
             const urlParams = new URLSearchParams(window.location.search);
-            const openConvId = Number(urlParams.get('conv_id') || 0);
+            const openConvId = Number(urlParams.get('conv_id') || urlParams.get('conv') || 0);
             const openUserId = Number(urlParams.get('user_id') || 0);
+            const openClassId = Number(urlParams.get('class_id') || 0);
             if (openConvId > 0) {
                 openConversation(openConvId);
+            } else if (openClassId > 0) {
+                const grp = await apiGet({ action: 'open_class_group', class_id: openClassId });
+                if (grp.conversations) state.conversations = grp.conversations;
+                if (grp.conversation_id) openConversation(grp.conversation_id);
             } else if (openUserId > 0) {
                 const fd = new FormData();
                 fd.append('target_id', String(openUserId));
