@@ -237,9 +237,6 @@ if (isset($lg_nav_aliases[$current_page])) {
 
 </style>
 
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="assets/icons/android-chrome-192x192.png">
-<meta name="theme-color" content="#08080C">
 <script>
     if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

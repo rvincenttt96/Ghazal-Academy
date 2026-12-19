@@ -294,9 +294,6 @@ $teachers_info_active = in_array($current_page, [
 
 </style>
 
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="assets/icons/android-chrome-192x192.png">
-<meta name="theme-color" content="#0b0f19">
 <script>
  if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
