@@ -75,3 +75,10 @@ debug.log
 *.log
 cron_alocom_log.txt
 cron_error_log.txt
+
+# Local-only secrets vault (NEVER commit or push)
+/LOCAL-SECRETS.md
+LOCAL-SECRETS.md
+*.local-secrets.*
+/_tmp_*.php
+/rollcall-config.bak-*.php

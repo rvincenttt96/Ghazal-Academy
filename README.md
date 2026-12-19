@@ -209,3 +209,12 @@ python3 panel-ops/agent.py mcp
 تمامی ۲۲ استاد پنل دارای اکانت رسمی مترموست با نام کاربری استاندارد [first_initial].[lastname] (مانند .farmani، s.akbari و ...) هستند و در تیم ghazal-institute و کانال 
 oll-call فعال می‌باشند.
 کرون‌جاب dashboard/supervisor/cron_rollcall_alert.php در رأس ۳۰ دقیقه پس از شروع کلاس، در صورت عدم ثبت رول‌کال، هشدار خودکار در مترموست ارسال می‌نماید.
+
+---
+
+## مستندات یکپارچه‌سازی‌ها، APIها و قوانین پروژه
+
+- **قوانین دائمی توسعه و طراحی UI/UX:** [`GEMINI.md`](GEMINI.md)
+- **نقشه کامل سرویس‌ها، APIها، پترن‌های پیامک، کتاب‌فروشی، پیام‌رسان v6 و راهنمای دیپلوی:** [`docs/INTEGRATIONS-AND-OPERATIONS.md`](docs/INTEGRATIONS-AND-OPERATIONS.md)
+- **مستندات رسمی و OpenAPI درگاه زیبال:** [`docs/ZIBAL-DEVELOPER-API.md`](docs/ZIBAL-DEVELOPER-API.md)
+- **رمزها و کلیدهای واقعی (فقط لوکال):** در فایل `LOCAL-SECRETS.md` در ریشه ریپوی محلی نگهداری می‌شود و به‌صورت کامل در `.gitignore` مسدود شده است (هرگز روی گیت‌هاب پوش نمی‌شود).
