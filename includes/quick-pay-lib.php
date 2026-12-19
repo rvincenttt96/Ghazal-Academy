@@ -315,6 +315,18 @@ function qp_send_confirmation_sms(array $sess, string $ref_number, string $picku
     $total = qp_format_toman((int)($sess['tuition_toman'] ?? 0) + (int)($sess['books_toman'] ?? 0));
 
     if ($pickup_code !== '') {
+        // Send dedicated Book Pickup Code via Faraz Pattern CntlvHGzwh (bypasses blacklist)
+        if (function_exists('bs_send_pickup_code_sms')) {
+            try {
+                $pkg_lbl = trim((string)($sess['book_package_code'] ?: $sess['level_name'] ?: $term));
+                $patRes = bs_send_pickup_code_sms($phone, $name, $pkg_lbl, $pickup_code);
+                if (!empty($patRes['ok']) && ($patRes['via'] ?? '') === 'pattern') {
+                    return $patRes;
+                }
+            } catch (Throwable $pe) {
+                // fallback below
+            }
+        }
         $text = "آکادمی زبان غزال\n"
             . "پرداخت شهریه {$term} و کتاب برای {$name} ({$total} تومان) با موفقیت انجام شد.\n"
             . "کد تحویل کتاب: {$pickup_code}\n"

@@ -143,6 +143,18 @@ if ($track_id > 0) {
                 $view['tracking_code'] = $books_code;
                 $view['pickup_code'] = $pickup_code;
                 $view['order_status_label'] = $ord_status !== '' ? bs_order_status_label($ord_status) : '';
+                if (!empty($sub['ok']) && $pickup_code !== '') {
+                    try {
+                        bs_send_pickup_code_sms(
+                            (string)($student['phone'] ?? ''),
+                            (string)($student['full_name'] ?? $display_name),
+                            (string)($tx['package_code'] ?? 'پکیج کتاب'),
+                            $pickup_code
+                        );
+                    } catch (Throwable $se) {
+                        // non-blocking
+                    }
+                }
                 if (!empty($sub['ok'])) {
                     $view['title'] = 'پرداخت موفق و سفارش کتاب ثبت شد';
                     $view['message'] = 'پرداخت آنلاین شما تایید شد. کد ۵ رقمی تحویل زیر را هنگام دریافت کتاب به پذیرش آموزشگاه اعلام کنید.';

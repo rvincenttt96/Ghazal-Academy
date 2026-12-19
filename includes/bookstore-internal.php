@@ -877,6 +877,41 @@ function bs_student_orders(PDO $pdo, string $student_code, int $user_id = 0): ar
     return $out;
 }
 
+function bs_send_pickup_code_sms(string $raw_phone, string $student_name, string $package_label, string $pickup_code): array
+{
+    if (!function_exists('sms_normalize_phone')) {
+        require_once __DIR__ . '/sms.php';
+    }
+    $phone = sms_normalize_phone($raw_phone);
+    $code = trim($pickup_code);
+    if ($phone === '' || $code === '') {
+        return ['ok' => false, 'reason' => 'missing_phone_or_code'];
+    }
+    $name = trim($student_name) !== '' ? trim($student_name) : 'زبان‌آموز';
+    $pkg = trim($package_label) !== '' ? trim($package_label) : 'پکیج درسی';
+
+    // Try approved Faraz Pattern first (bypasses ad-SMS blacklist)
+    $res = sendFarazSMS($phone, 'CntlvHGzwh', [
+        'name' => $name,
+        'package' => $pkg,
+        'code' => $code,
+    ]);
+    $http = (int)($res['http_code'] ?? 0);
+    $apiStatus = is_array($res['response'] ?? null) ? (string)($res['response']['status'] ?? '') : '';
+    if ($http >= 200 && $http < 300 && ($apiStatus === '' || $apiStatus === 'success')) {
+        return ['ok' => true, 'via' => 'pattern', 'response' => $res];
+    }
+
+    // Fallback to simple SMS while pattern is pending approval
+    $fallback = "زبان‌آموز گرامی {$name}\n"
+        . "سفارش کتاب شما ({$pkg}) با موفقیت ثبت شد.\n"
+        . "کد ۵ رقمی تحویل کتاب: {$code}\n"
+        . "لطفاً هنگام دریافت کتاب، این کد را به پذیرش آموزشگاه اعلام فرمایید.\n"
+        . "آموزشگاه زبان‌های خارجه غزال";
+    $fb = sms_send_once($phone, $fallback);
+    return ['ok' => !empty($fb['ok']), 'via' => 'simple_fallback', 'response' => $fb];
+}
+
 function bs_verify_and_deliver(PDO $pdo, string $pickup_code, string $actor, int $manual_order_id = 0): array
 {
     bs_ensure_schema($pdo);
