@@ -68,12 +68,25 @@
         return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     }
 
+    let sharedAudioCtx = null;
+    function unlockAudio() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
+            if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+        } catch (e) {}
+    }
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+
     function playChime() {
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx) return;
-            const ctx = new Ctx();
-            if (ctx.state === 'suspended') ctx.resume();
+            if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
+            if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+            const ctx = sharedAudioCtx;
             const now = ctx.currentTime;
             [587.33, 880.0].forEach((freq, idx) => {
                 const osc = ctx.createOscillator();
@@ -82,14 +95,23 @@
                 const t0 = now + idx * 0.11;
                 osc.frequency.setValueAtTime(freq, t0);
                 gain.gain.setValueAtTime(0.001, t0);
-                gain.gain.linearRampToValueAtTime(0.2, t0 + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+                gain.gain.linearRampToValueAtTime(0.24, t0 + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
                 osc.start(t0);
-                osc.stop(t0 + 0.24);
+                osc.stop(t0 + 0.25);
             });
         } catch (e) {}
+    }
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', ev => {
+            if (ev.data && ev.data.type === 'gzm_push_received') {
+                playChime();
+                checkUnread();
+            }
+        });
     }
 
     function updateNavBadges(total) {
