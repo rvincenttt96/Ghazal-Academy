@@ -71,6 +71,20 @@ function push_ensure_schema(PDO $pdo) {
         if (!in_array('last_active_at', $cols, true)) {
             $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN last_active_at DATETIME NULL DEFAULT NULL AFTER last_used_at");
         }
+        if (!in_array('is_mobile_or_pwa', $cols, true)) {
+            $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN is_mobile_or_pwa TINYINT(1) NOT NULL DEFAULT 0 AFTER device_label");
+            // Classify existing rows cleanly: mobile stays always-on; existing desktop tabs default to closed until a live tab pings
+            $pdo->exec("UPDATE messenger_push_subscriptions SET is_mobile_or_pwa = 1 WHERE user_agent LIKE '%iPhone%' OR user_agent LIKE '%iPad%' OR user_agent LIKE '%Android%'");
+        }
+        if (!in_array('tab_open', $cols, true)) {
+            $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN tab_open TINYINT(1) NOT NULL DEFAULT 0 AFTER is_mobile_or_pwa");
+        }
+        if (!in_array('viewing_messages', $cols, true)) {
+            $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN viewing_messages TINYINT(1) NOT NULL DEFAULT 0 AFTER tab_open");
+        }
+        if (!in_array('allow_bg', $cols, true)) {
+            $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN allow_bg TINYINT(1) NOT NULL DEFAULT 0 AFTER viewing_messages");
+        }
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS messenger_revoked_sessions (
                 session_id VARCHAR(128) PRIMARY KEY,
@@ -310,6 +324,11 @@ function push_send_single(array $sub, array $payload, array $vapid) {
     ];
 }
 
+function push_is_mobile_ua($ua) {
+    $ua = (string)$ua;
+    return (bool)preg_match('/iPhone|iPad|iPod|Android|Mobile/i', $ua);
+}
+
 function push_device_label($ua) {
     $ua = (string)$ua;
     $os = 'دستگاه';
@@ -321,24 +340,59 @@ function push_device_label($ua) {
     elseif (stripos($ua, 'Linux') !== false) $os = 'Linux';
 
     $br = 'Browser';
-    if (stripos($ua, 'Edg/') !== false) $br = 'Edge';
-    elseif (stripos($ua, 'Firefox/') !== false) $br = 'Firefox';
-    elseif (stripos($ua, 'Chrome/') !== false && stripos($ua, 'Edg/') === false) $br = 'Chrome';
-    elseif (stripos($ua, 'Safari/') !== false && stripos($ua, 'Chrome/') === false) $br = 'Safari';
+    if (stripos($ua, 'Edg/') !== false || stripos($ua, 'EdgiOS') !== false || stripos($ua, 'EdgA/') !== false) $br = 'Edge';
+    elseif (stripos($ua, 'OPR/') !== false || stripos($ua, 'OPT/') !== false) $br = 'Opera';
+    elseif (stripos($ua, 'Firefox/') !== false || stripos($ua, 'FxiOS') !== false) $br = 'Firefox';
+    elseif (stripos($ua, 'CriOS') !== false || (stripos($ua, 'Chrome/') !== false && stripos($ua, 'Edg/') === false)) $br = 'Chrome';
+    elseif (stripos($ua, 'Safari/') !== false) $br = 'Safari';
     return $br . ' · ' . $os;
 }
 
-function push_touch_device(PDO $pdo, $user_id, $device_key = '', $session_id = '') {
+function push_touch_device(PDO $pdo, $user_id, $device_key = '', $session_id = '', $tab_open = 1, $viewing_messages = 0) {
+    $user_id = (int)$user_id;
+    if ($user_id < 1) return;
+    push_ensure_schema($pdo);
+    $tab_open = $tab_open ? 1 : 0;
+    $viewing = ($tab_open && $viewing_messages) ? 1 : 0;
+    try {
+        if ($device_key !== '') {
+            $pdo->prepare("
+                UPDATE messenger_push_subscriptions
+                SET last_active_at = NOW(),
+                    tab_open = ?,
+                    viewing_messages = ?,
+                    session_id = COALESCE(NULLIF(?, ''), session_id)
+                WHERE user_id = ? AND device_key = ?
+            ")->execute([$tab_open, $viewing, $session_id, $user_id, $device_key]);
+        } elseif ($session_id !== '') {
+            $pdo->prepare("
+                UPDATE messenger_push_subscriptions
+                SET last_active_at = NOW(),
+                    tab_open = ?,
+                    viewing_messages = ?
+                WHERE user_id = ? AND session_id = ?
+            ")->execute([$tab_open, $viewing, $user_id, $session_id]);
+        }
+    } catch (Throwable $e) {}
+}
+
+function push_mark_tab_closed(PDO $pdo, $user_id, $device_key = '', $session_id = '') {
     $user_id = (int)$user_id;
     if ($user_id < 1) return;
     push_ensure_schema($pdo);
     try {
         if ($device_key !== '') {
-            $pdo->prepare("UPDATE messenger_push_subscriptions SET last_active_at = NOW(), session_id = COALESCE(NULLIF(?, ''), session_id) WHERE user_id = ? AND device_key = ?")
-                ->execute([$session_id, $user_id, $device_key]);
+            $pdo->prepare("
+                UPDATE messenger_push_subscriptions
+                SET tab_open = 0, viewing_messages = 0
+                WHERE user_id = ? AND device_key = ?
+            ")->execute([$user_id, $device_key]);
         } elseif ($session_id !== '') {
-            $pdo->prepare("UPDATE messenger_push_subscriptions SET last_active_at = NOW() WHERE user_id = ? AND session_id = ?")
-                ->execute([$user_id, $session_id]);
+            $pdo->prepare("
+                UPDATE messenger_push_subscriptions
+                SET tab_open = 0, viewing_messages = 0
+                WHERE user_id = ? AND session_id = ?
+            ")->execute([$user_id, $session_id]);
         }
     } catch (Throwable $e) {}
 }
@@ -382,15 +436,22 @@ function push_get_user_prefs(PDO $pdo, $user_id) {
 }
 
 /**
- * Send Web Push notifications to a list of user IDs (respects push_enabled & quiet hours unless $bypass_quiet = true).
+ * Send Web Push notifications to a list of user IDs.
+ * Clean presence-aware routing (SQL-based idle seconds, zero timezone drift):
+ * - Excludes revoked sessions.
+ * - Mobile / standalone PWA devices (`is_mobile_or_pwa = 1`) receive Push even when app is closed.
+ * - Desktop browser tabs (`is_mobile_or_pwa = 0`) ONLY receive Push while a panel tab is actually open
+ *   (`tab_open = 1 AND idle_sec <= 150`) unless the user explicitly opted into `allow_bg = 1`.
+ * - When !$bypass_quiet, if the user is actively focused on messages.php (`viewing_messages = 1 AND idle_sec <= 25`),
+ *   OS Push is suppressed because in-app live poll + chime already delivers the message instantly.
  */
-function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_quiet = false) {
+function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_quiet = false, $only_device_key = '') {
     $ids = array_values(array_unique(array_filter(array_map('intval', $user_ids), function ($v) { return $v > 0; })));
-    if (!$ids) return ['sent' => 0, 'failed' => 0];
+    if (!$ids) return ['sent' => 0, 'failed' => 0, 'total_subs' => 0];
 
     push_ensure_schema($pdo);
     $vapid = push_get_or_create_vapid($pdo);
-    if (!$vapid) return ['sent' => 0, 'failed' => 0];
+    if (!$vapid) return ['sent' => 0, 'failed' => 0, 'total_subs' => 0];
 
     $ph = implode(',', array_fill(0, count($ids), '?'));
 
@@ -411,43 +472,68 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
         }
         $allowed_ids[] = $uid;
     }
-    if (!$allowed_ids) return ['sent' => 0, 'failed' => 0];
+    if (!$allowed_ids) return ['sent' => 0, 'failed' => 0, 'total_subs' => 0];
 
     $aph = implode(',', array_fill(0, count($allowed_ids), '?'));
     push_cleanup_stale($pdo);
-    $st_s = $pdo->prepare("SELECT id, user_id, role, endpoint, p256dh, auth, last_active_at FROM messenger_push_subscriptions WHERE user_id IN ($aph)");
-    $st_s->execute($allowed_ids);
-    $raw_subs = $st_s->fetchAll(PDO::FETCH_ASSOC);
-    if (!$raw_subs) return ['sent' => 0, 'failed' => 0];
 
-    // Telegram-like active-device suppression: if a user was active on any device in the last 30s,
-    // skip sending duplicate OS push to their other inactive devices (unless bypass_quiet = true).
+    $sql = "
+        SELECT s.id, s.user_id, s.role, s.device_key, s.endpoint, s.p256dh, s.auth,
+               s.is_mobile_or_pwa, s.tab_open, s.viewing_messages, s.allow_bg,
+               TIMESTAMPDIFF(SECOND, COALESCE(s.last_active_at, s.updated_at, s.created_at), NOW()) AS idle_sec
+        FROM messenger_push_subscriptions s
+        LEFT JOIN messenger_revoked_sessions rs ON rs.session_id = s.session_id
+        WHERE s.user_id IN ($aph)
+          AND rs.session_id IS NULL
+    ";
+    $params = $allowed_ids;
+    if ($only_device_key !== '') {
+        $sql .= " AND s.device_key = ?";
+        $params[] = $only_device_key;
+    }
+    $st_s = $pdo->prepare($sql);
+    $st_s->execute($params);
+    $raw_subs = $st_s->fetchAll(PDO::FETCH_ASSOC);
+    if (!$raw_subs) return ['sent' => 0, 'failed' => 0, 'total_subs' => 0];
+
+    $by_user = [];
+    foreach ($raw_subs as $rs) {
+        $by_user[(int)$rs['user_id']][] = $rs;
+    }
+
     $subs = [];
-    if (!$bypass_quiet) {
-        $by_user = [];
-        foreach ($raw_subs as $rs) {
-            $by_user[(int)$rs['user_id']][] = $rs;
-        }
-        $cutoff = time() - 30;
-        foreach ($by_user as $uid => $ulist) {
-            $active_sub = null;
+    foreach ($by_user as $uid => $ulist) {
+        // 1. Suppress redundant OS push if user is actively staring at messages.php on any device right now
+        if (!$bypass_quiet) {
+            $actively_viewing = false;
             foreach ($ulist as $rs) {
-                $la = !empty($rs['last_active_at']) ? strtotime((string)$rs['last_active_at']) : 0;
-                if ($la >= $cutoff) {
-                    $active_sub = $rs;
+                $idle = (int)($rs['idle_sec'] ?? 99999);
+                if (!empty($rs['tab_open']) && !empty($rs['viewing_messages']) && $idle <= 25) {
+                    $actively_viewing = true;
                     break;
                 }
             }
-            if ($active_sub) {
-                // Only ping the active device (sw.js will suppress OS banner if viewing messages.php)
-                $subs[] = $active_sub;
-            } else {
-                foreach ($ulist as $rs) $subs[] = $rs;
+            if ($actively_viewing) {
+                continue;
             }
         }
-    } else {
-        $subs = $raw_subs;
+
+        // 2. Deliver ONLY to eligible devices:
+        //    - Mobile / Standalone PWA: always eligible
+        //    - Desktop browser tab: ONLY when tab is genuinely open (tab_open=1 & idle<=150s) OR explicit opt-in allow_bg=1
+        //    - Explicit single-device test ($only_device_key !== ''): always test that device
+        foreach ($ulist as $rs) {
+            $idle = (int)($rs['idle_sec'] ?? 99999);
+            $is_mobile = !empty($rs['is_mobile_or_pwa']);
+            $is_live_desktop = !empty($rs['tab_open']) && $idle <= 150;
+            $has_opt_in_bg = !empty($rs['allow_bg']);
+
+            if ($only_device_key !== '' || $is_mobile || $is_live_desktop || $has_opt_in_bg) {
+                $subs[] = $rs;
+            }
+        }
     }
+    if (!$subs) return ['sent' => 0, 'failed' => 0, 'total_subs' => 0];
 
     $sent = 0;
     $failed = 0;

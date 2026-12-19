@@ -1354,6 +1354,17 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     white-space: nowrap;
 }
 
+.gzm-pm-bg-opt {
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.gzm-pm-bg-title {
+    font-size: 0.81rem;
+    font-weight: 800;
+    color: #e2e8f0;
+}
+
 /* iOS 3-Step Home Screen Guide */
 .gzm-ios-guide {
     background: rgba(81, 181, 178, 0.08);
@@ -2098,6 +2109,35 @@ html[dir="ltr"] .gzm-switch-input:checked + .gzm-switch-track .gzm-switch-thumb 
     background: rgba(16, 185, 129, 0.18);
     color: #6ee7b7;
     border: 1px solid rgba(16, 185, 129, 0.38);
+}
+
+.gzm-dev-st {
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+}
+
+.gzm-dev-st.is-online,
+.gzm-dev-st.is-mobile {
+    background: rgba(81, 181, 178, 0.16);
+    border-color: rgba(81, 181, 178, 0.38);
+    color: #99f6e4;
+}
+
+.gzm-dev-st.is-bg {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(251, 191, 36, 0.36);
+    color: #fcd34d;
+}
+
+.gzm-dev-st.is-closed {
+    background: rgba(100, 116, 139, 0.16);
+    border-color: rgba(148, 163, 184, 0.24);
+    color: #94a3b8;
 }
 
 /* Bottom Sheet for Mobile Message Actions */

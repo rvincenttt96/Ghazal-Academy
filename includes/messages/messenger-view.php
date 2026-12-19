@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg14">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg15">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -385,6 +385,20 @@ $is_sup = ($msg_role === 'supervisor');
                     <button type="button" class="gzm-btn gzm-btn-ghost gzm-pm-test-btn" id="gzmPushTestBtn">ارسال تست</button>
                 </div>
 
+                <!-- Desktop-only opt-in toggle for notifications when ALL panel tabs are closed (OFF by default) -->
+                <div class="gzm-pm-bg-opt" id="gzmDesktopBgRow" style="display:none;">
+                    <label class="gzm-switch-row" for="gzmDesktopBgToggle">
+                        <div class="gzm-switch-copy">
+                            <div class="gzm-pm-bg-title">اعلان روی کامپیوتر پس از بستن تب</div>
+                            <span class="gzm-switch-sub">به‌صورت پیش‌فرض با بستن تب پنل، هیچ نوتیفی روی این مرورگر نمی‌آید.</span>
+                        </div>
+                        <span class="gzm-switch">
+                            <input type="checkbox" id="gzmDesktopBgToggle" class="gzm-switch-input">
+                            <span class="gzm-switch-track" aria-hidden="true"><span class="gzm-switch-thumb"></span></span>
+                        </span>
+                    </label>
+                </div>
+
                 <!-- Dedicated iOS Home-Screen Setup Guide (Shown only on iOS Chrome/Safari tabs) -->
                 <div class="gzm-ios-guide" id="gzmIosGuide" style="display:none;">
                     <div class="gzm-ios-guide-title">
@@ -538,4 +552,4 @@ $is_sup = ($msg_role === 'supervisor');
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
 <script src="../../assets/js/vendor/lame.min.js?v=1.2.1"></script>
-<script src="../../assets/js/messenger.js?v=msg18"></script>
+<script src="../../assets/js/messenger.js?v=msg19"></script>

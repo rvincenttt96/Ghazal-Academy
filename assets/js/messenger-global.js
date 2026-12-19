@@ -4,6 +4,9 @@
 
     const isMessagesPage = /\/messages\.php(?:$|\?)/.test(window.location.pathname + window.location.search);
     const DEVICE_KEY_NAME = 'gzm_device_key_v1';
+    const OPEN_TABS_KEY = 'gzm_open_tabs_v1';
+    const LEADER_KEY = 'gzm_unread_leader_ts_v1';
+    const TAB_ID = 't_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
 
     function getDeviceKey() {
         let dk = '';
@@ -17,7 +20,110 @@
         } catch (e) {}
         return dk;
     }
-    window.__gzmDeviceKey = getDeviceKey();
+    const DEVICE_KEY = getDeviceKey();
+    window.__gzmDeviceKey = DEVICE_KEY;
+
+    function isMobileOrPwa() {
+        const ua = navigator.userAgent || '';
+        const mobileUa = /iPad|iPhone|iPod|Android|Mobile/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+        return mobileUa || standalone;
+    }
+    window.__gzmIsMobileOrPwa = isMobileOrPwa;
+
+    function isActivelyViewingMessages() {
+        return isMessagesPage && document.visibilityState === 'visible' && document.hasFocus();
+    }
+    window.__gzmIsViewingMessages = isActivelyViewingMessages;
+
+    // Track open tabs of panel.ghazalify.com in this browser profile
+    function readOpenTabs() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(OPEN_TABS_KEY) || '{}');
+            const now = Date.now();
+            const clean = {};
+            Object.keys(raw || {}).forEach(k => {
+                if (now - Number(raw[k] || 0) < 120000) clean[k] = Number(raw[k]);
+            });
+            return clean;
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function markTabAlive() {
+        try {
+            const tabs = readOpenTabs();
+            tabs[TAB_ID] = Date.now();
+            localStorage.setItem(OPEN_TABS_KEY, JSON.stringify(tabs));
+        } catch (e) {}
+    }
+
+    let tabClosedSent = false;
+    function handleTabExit() {
+        if (tabClosedSent) return;
+        let remaining = 0;
+        try {
+            const tabs = readOpenTabs();
+            delete tabs[TAB_ID];
+            localStorage.setItem(OPEN_TABS_KEY, JSON.stringify(tabs));
+            remaining = Object.keys(tabs).length;
+        } catch (e) {}
+
+        // If this was the LAST open tab of panel.ghazalify.com in this browser, tell server immediately!
+        if (remaining === 0 && !isMobileOrPwa()) {
+            tabClosedSent = true;
+            try {
+                const fd = new FormData();
+                fd.append('action', 'tab_closed');
+                fd.append('device_key', DEVICE_KEY);
+                if (navigator.sendBeacon) {
+                    navigator.sendBeacon('ajax-messages.php?action=tab_closed', fd);
+                } else {
+                    fetch('ajax-messages.php?action=tab_closed', { method: 'POST', body: fd, credentials: 'same-origin', keepalive: true }).catch(() => {});
+                }
+            } catch (e) {}
+        }
+    }
+
+    markTabAlive();
+    window.addEventListener('pagehide', handleTabExit);
+    window.addEventListener('beforeunload', handleTabExit);
+    window.addEventListener('pageshow', () => {
+        tabClosedSent = false;
+        markTabAlive();
+        sendTabPing(true);
+    });
+
+    let lastPingAt = 0;
+    function sendTabPing(force) {
+        markTabAlive();
+        const now = Date.now();
+        if (!force && now - lastPingAt < 3000) return;
+        lastPingAt = now;
+        try {
+            const viewing = isActivelyViewingMessages() ? '1' : '0';
+            fetch('ajax-messages.php?action=tab_ping&device_key=' + encodeURIComponent(DEVICE_KEY) + '&viewing=' + viewing, {
+                credentials: 'same-origin',
+                keepalive: true,
+            }).catch(() => {});
+        } catch (e) {}
+    }
+
+    // Keep desktop background tabs marked alive (45s interval, server window 150s)
+    setInterval(() => {
+        markTabAlive();
+        sendTabPing(false);
+    }, 45000);
+
+    document.addEventListener('visibilitychange', () => {
+        sendTabPing(true);
+        if (document.visibilityState === 'visible' && !isMessagesPage) checkUnread(true);
+    });
+    window.addEventListener('focus', () => sendTabPing(false));
+    window.addEventListener('blur', () => {
+        if (isMessagesPage) sendTabPing(false);
+    });
 
     // Inject minimal scoped styles for sidebar badge & global toast
     const style = document.createElement('style');
@@ -84,6 +190,7 @@
     let lastPushReceivedAt = 0;
     let lastChimeAt = 0;
     let hasActivePushSub = false;
+    let unreadBackoffUntil = 0;
 
     function unlockAudio() {
         try {
@@ -130,7 +237,7 @@
             if (ev.data && ev.data.type === 'gzm_push_received') {
                 lastPushReceivedAt = Date.now();
                 playChime();
-                if (!isMessagesPage) checkUnread();
+                if (!isMessagesPage) checkUnread(true);
             }
         });
     }
@@ -156,6 +263,19 @@
     }
     window.__gzmUpdateNavBadges = updateNavBadges;
 
+    // Cross-tab badge sync via BroadcastChannel
+    let bc = null;
+    try {
+        if ('BroadcastChannel' in window) {
+            bc = new BroadcastChannel('gzm_sync_v1');
+            bc.onmessage = ev => {
+                if (ev.data && ev.data.type === 'unread_total') {
+                    updateNavBadges(Number(ev.data.total || 0));
+                }
+            };
+        }
+    } catch (e) {}
+
     function showGlobalToast(title, body, url) {
         const old = document.querySelector('.gzm-global-toast');
         if (old) old.remove();
@@ -177,7 +297,6 @@
 
     function fireBrowserNotification(title, body, url, tag) {
         if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-        // Avoid duplicate OS notification when Web Push is already active or just fired
         if (hasActivePushSub || (Date.now() - lastPushReceivedAt) < 15000) return;
         const notifTag = tag || 'gzm-live-msg';
         try {
@@ -202,27 +321,42 @@
         } catch (e) {}
     }
 
-    async function checkUnread() {
+    async function checkUnread(force) {
         if (isMessagesPage || document.visibilityState === 'hidden') return;
+        const now = Date.now();
+        if (!force && now < unreadBackoffUntil) return;
+        // Multi-tab polling deduplication: avoid multiple tabs hitting unread_count at once
+        if (!force) {
+            try {
+                const lastRun = Number(localStorage.getItem(LEADER_KEY) || '0');
+                if (now - lastRun < 18000) return;
+                localStorage.setItem(LEADER_KEY, String(now));
+            } catch (e) {}
+        }
         try {
-            const r = await fetch('ajax-messages.php?action=unread_count&device_key=' + encodeURIComponent(window.__gzmDeviceKey || ''), { credentials: 'same-origin' });
+            const r = await fetch('ajax-messages.php?action=unread_count&viewing=0&device_key=' + encodeURIComponent(DEVICE_KEY), { credentials: 'same-origin' });
             if (r.status === 401) {
                 try {
-                    const ed = await r.json();
-                    if (ed && ed.revoked) {
-                        window.location.href = '../../index.php';
-                    }
+                    const txt = await r.text();
+                    const ed = JSON.parse(txt);
+                    if (ed && ed.revoked) window.location.href = '../../index.php';
                 } catch (e) {}
                 return;
             }
+            if (r.status === 418 || r.status === 429 || r.status >= 500) {
+                unreadBackoffUntil = Date.now() + 45000;
+                return;
+            }
             if (!r.ok) return;
-            const ct = r.headers.get('content-type') || '';
-            if (ct.indexOf('json') === -1) return;
-            const d = await r.json();
+            const rawText = await r.text();
+            if (!rawText || rawText[0] !== '{') return;
+            const d = JSON.parse(rawText);
             if (!d || !d.success) return;
+            unreadBackoffUntil = 0;
 
             const total = Number(d.total ?? d.unread ?? 0);
             updateNavBadges(total);
+            if (bc) { try { bc.postMessage({ type: 'unread_total', total: total }); } catch (e) {} }
 
             const uidKey = String(d.user_id || '0');
             const msgStorageKey = 'gzm_alerted_msg_u' + uidKey + '_v3';
@@ -292,21 +426,27 @@
             fd.append('endpoint', json.endpoint);
             fd.append('p256dh', json.keys.p256dh);
             fd.append('auth', json.keys.auth);
-            fd.append('device_key', window.__gzmDeviceKey || '');
+            fd.append('device_key', DEVICE_KEY);
+            fd.append('is_pwa', isMobileOrPwa() ? '1' : '0');
+            fd.append('viewing', '0');
             fetch('ajax-messages.php?action=push_subscribe', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(() => {});
         } catch (e) {}
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => { if (!isMessagesPage) checkUnread(); syncPushOwner(); });
-    } else {
-        if (!isMessagesPage) checkUnread();
-        syncPushOwner();
+    function bootGlobal() {
+        if (!isMessagesPage) {
+            checkUnread(true);
+            syncPushOwner();
+            setInterval(() => checkUnread(false), 25000);
+        } else {
+            // On messages.php, messenger.js handles push sync & polling; global handles tab presence only
+            cleanupOtherRolePushSubs();
+        }
     }
-    if (!isMessagesPage) {
-        setInterval(checkUnread, 12000);
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') checkUnread();
-        });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootGlobal);
+    } else {
+        bootGlobal();
     }
 })();

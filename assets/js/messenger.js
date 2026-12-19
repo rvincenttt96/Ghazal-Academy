@@ -123,15 +123,44 @@
         });
     });
 
+    async function parseJsonSafe(r) {
+        if (r.status === 401) {
+            try {
+                const t = await r.text();
+                const ed = JSON.parse(t);
+                if (ed && ed.revoked) {
+                    window.location.href = '../../index.php';
+                    throw new Error('نشست شما پایان یافت.');
+                }
+                throw new Error((ed && ed.message) || 'دسترسی غیرمجاز. لطفاً دوباره وارد شوید.');
+            } catch (e) {
+                throw e instanceof Error ? e : new Error('لطفاً دوباره وارد شوید.');
+            }
+        }
+        const raw = await r.text();
+        let d = null;
+        if (raw && raw.trim()[0] === '{') {
+            try { d = JSON.parse(raw); } catch (e) {}
+        }
+        if (!d) {
+            const err = new Error(
+                (r.status === 418 || r.status === 429)
+                    ? 'ارتباط موقتاً محدود شد؛ چند ثانیه دیگر خودکار تلاش می‌شود.'
+                    : 'پاسخ معتبری از سرور دریافت نشد. لطفاً دوباره تلاش کنید.'
+            );
+            err.isTempWaf = (r.status === 418 || r.status === 429 || r.status >= 500 || !r.ok);
+            throw err;
+        }
+        if (!d.success) {
+            throw new Error(d.message || 'خطا در ارتباط با سرور');
+        }
+        return d;
+    }
+
     function apiGet(params) {
         params = Object.assign({ device_key: getDeviceKey() }, params);
         const qs = new URLSearchParams(params).toString();
-        return fetch(apiBase + '?' + qs, { credentials: 'same-origin' })
-            .then(r => r.json())
-            .then(d => {
-                if (!d || !d.success) throw new Error((d && d.message) || 'خطا در ارتباط با سرور');
-                return d;
-            });
+        return fetch(apiBase + '?' + qs, { credentials: 'same-origin' }).then(parseJsonSafe);
     }
 
     async function apiPost(action, formData) {
@@ -142,9 +171,7 @@
             body: formData,
             credentials: 'same-origin',
         });
-        const d = await r.json();
-        if (!d || !d.success) throw new Error((d && d.message) || 'خطا در ثبت اطلاعات');
-        return d;
+        return parseJsonSafe(r);
     }
 
     function initials(name) {
@@ -1743,6 +1770,41 @@
         if (kind) ico.classList.add(kind);
     }
 
+    function isMobileOrPwaClient() {
+        if (typeof window.__gzmIsMobileOrPwa === 'function') return window.__gzmIsMobileOrPwa();
+        const ua = navigator.userAgent || '';
+        const mobileUa = /iPad|iPhone|iPod|Android|Mobile/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+        return mobileUa || standalone;
+    }
+
+    function appendPushSubFields(fd, sub) {
+        fd.append('endpoint', sub.endpoint);
+        fd.append('p256dh', arrayBufToB64Url(sub.getKey('p256dh')));
+        fd.append('auth', arrayBufToB64Url(sub.getKey('auth')));
+        fd.append('is_pwa', isMobileOrPwaClient() ? '1' : '0');
+        fd.append('viewing', (document.visibilityState === 'visible' && document.hasFocus()) ? '1' : '0');
+    }
+
+    const desktopBgToggle = $('gzmDesktopBgToggle');
+    if (desktopBgToggle) {
+        desktopBgToggle.addEventListener('change', async () => {
+            desktopBgToggle.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append('allow_bg', desktopBgToggle.checked ? '1' : '0');
+                const d = await apiPost('device_bg_toggle', fd);
+                toast(d.message || 'تنظیمات ذخیره شد.', 'ok');
+                loadDevicesList();
+            } catch (err) {
+                desktopBgToggle.checked = !desktopBgToggle.checked;
+                toast(err.message, 'err');
+            } finally {
+                desktopBgToggle.disabled = false;
+            }
+        });
+    }
+
     async function refreshPushState() {
         const dot = $('gzmPushDot');
         const statusText = $('gzmPushStatusText');
@@ -1750,6 +1812,7 @@
         const toggleBtn = $('gzmPushToggleBtn');
         const testBtn = $('gzmPushTestBtn');
         const actionsRow = $('gzmPushActionsRow');
+        const desktopBgRow = $('gzmDesktopBgRow');
         const iosGuide = $('gzmIosGuide');
         const iosSteps = $('gzmIosSteps');
         const promptBar = $('gzmPushPromptBar');
@@ -1757,6 +1820,7 @@
         const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const isIOSChrome = isIOS && /CriOS/i.test(ua);
         const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const isDesktop = !isMobileOrPwaClient();
 
         try {
             pushConfig = await apiGet({ action: 'push_config' });
@@ -1766,11 +1830,13 @@
                 $('gzmQuietEnd').value = pushConfig.prefs.quiet_end || '07:00';
                 syncQuietHoursDim();
             }
+            if (desktopBgToggle) desktopBgToggle.checked = !!pushConfig.allow_bg;
         } catch (e) {}
 
         if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') {
             if (dot) dot.classList.remove('is-on');
             if (promptBar) promptBar.style.display = 'none';
+            if (desktopBgRow) desktopBgRow.style.display = 'none';
             if (isIOS && !isStandalone) {
                 setPushStatusBadge('is-warn');
                 if (statusText) statusText.textContent = 'برای اعلان در آیفون، پنل را به صفحه اصلی اضافه کنید';
@@ -1822,9 +1888,7 @@
             if (currentSubscription && !manualOff) {
                 try {
                     const fd = new FormData();
-                    fd.append('endpoint', currentSubscription.endpoint);
-                    fd.append('p256dh', arrayBufToB64Url(currentSubscription.getKey('p256dh')));
-                    fd.append('auth', arrayBufToB64Url(currentSubscription.getKey('auth')));
+                    appendPushSubFields(fd, currentSubscription);
                     await apiPost('push_subscribe', fd);
                     if (Number(pushConfig.device_count || 0) === 0) pushConfig.device_count = 1;
                 } catch (e) {}
@@ -1837,13 +1901,17 @@
                 if (dot) dot.classList.add('is-on');
                 if (promptBar) promptBar.style.display = 'none';
                 if (testBtn) testBtn.disabled = false;
+                if (desktopBgRow) desktopBgRow.style.display = isDesktop ? '' : 'none';
                 if (statusText) statusText.textContent = 'اعلان Push روی این دستگاه فعال است';
-                if (subText) subText.textContent = 'تعداد دستگاه‌های متصل به حساب شما: ' + Number(pushConfig.device_count || 0);
+                if (subText) subText.textContent = isDesktop
+                    ? 'روی کامپیوتر، تا زمانی که تب پنل باز باشد اعلان‌ها نمایش داده می‌شوند (با بستن تب قطع می‌شوند).'
+                    : ('تعداد دستگاه‌های متصل به حساب شما: ' + Number(pushConfig.device_count || 0));
                 if (toggleBtn) { toggleBtn.disabled = false; toggleBtn.textContent = 'غیرفعال‌سازی اعلان این دستگاه'; }
             } else {
                 setPushStatusBadge(Notification.permission === 'denied' ? 'is-err' : '');
                 if (dot) dot.classList.remove('is-on');
                 if (testBtn) testBtn.disabled = true;
+                if (desktopBgRow) desktopBgRow.style.display = 'none';
                 const dismissed = sessionStorage.getItem('gzm_push_bar_dismissed') === '1';
                 if (promptBar) {
                     promptBar.style.display = (Notification.permission !== 'denied' && !dismissed) ? 'flex' : 'none';
@@ -1851,7 +1919,7 @@
                 if (statusText) statusText.textContent = Notification.permission === 'denied' ? 'دسترسی اعلان در مرورگر مسدود شده است' : 'اعلان روی این دستگاه هنوز فعال نیست';
                 if (subText) subText.textContent = Notification.permission === 'denied'
                     ? 'از تنظیمات کنار آدرس سایت (Notifications) دسترسی را روی Allow بگذارید، سپس صفحه را رفرش کنید.'
-                    : 'با فعال‌سازی اعلان، حتی وقتی پنل بسته است پیام‌های جدید و اطلاعیه‌ها روی گوشی یا سیستم نمایش داده می‌شوند.';
+                    : 'با فعال‌سازی اعلان، پیام‌های جدید و اطلاعیه‌ها به‌صورت لحظه‌ای نمایش داده می‌شوند.';
                 if (toggleBtn) { toggleBtn.disabled = Notification.permission === 'denied'; toggleBtn.textContent = 'فعال‌سازی اعلان روی این دستگاه'; }
             }
         } catch (e) {
@@ -1912,12 +1980,11 @@
                     applicationServerKey: urlB64ToUint8Array(pushConfig.vapid_public),
                 });
                 const fd = new FormData();
-                fd.append('endpoint', sub.endpoint);
-                fd.append('p256dh', arrayBufToB64Url(sub.getKey('p256dh')));
-                fd.append('auth', arrayBufToB64Url(sub.getKey('auth')));
+                appendPushSubFields(fd, sub);
                 await apiPost('push_subscribe', fd);
                 currentSubscription = sub;
                 toast('اعلان Push با موفقیت فعال شد! می‌توانید تست بزنید.', 'ok');
+                loadDevicesList();
             }
         } catch (err) {
             toast((err && err.message) || 'خطا در تنظیم اعلان', 'err');
@@ -1941,9 +2008,10 @@
             box.innerHTML = items.map(it => `
                 <div class="gzm-device-row">
                     <div class="gzm-device-info">
-                        <div class="gzm-device-name">
+                        <div class="gzm-device-name" style="flex-wrap:wrap;">
                             <bdi dir="ltr">${esc(it.label)}</bdi>
                             ${it.is_current ? '<span class="gzm-dev-cur">این دستگاه</span>' : ''}
+                            ${it.status_label ? '<span class="gzm-dev-st is-' + esc(it.status_code || 'closed') + '">' + esc(it.status_label) + '</span>' : ''}
                         </div>
                         <div class="gzm-device-time">آخرین فعالیت: <bdi dir="ltr">${esc(it.last_active)}</bdi></div>
                     </div>
@@ -2022,9 +2090,7 @@
                 // Ensure current browser subscription is synced to current user before testing
                 if (currentSubscription) {
                     const sfd = new FormData();
-                    sfd.append('endpoint', currentSubscription.endpoint);
-                    sfd.append('p256dh', arrayBufToB64Url(currentSubscription.getKey('p256dh')));
-                    sfd.append('auth', arrayBufToB64Url(currentSubscription.getKey('auth')));
+                    appendPushSubFields(sfd, currentSubscription);
                     await apiPost('push_subscribe', sfd);
                 }
                 const d = await apiPost('push_test', new FormData());
@@ -2324,23 +2390,43 @@
                 openConversation(dm.conversation_id);
             }
         } catch (err) {
-            convListEl.innerHTML = '<div class="gzm-empty-side">' + esc(err.message) + '</div>';
+            if (!state.conversations.length) {
+                convListEl.innerHTML =
+                    '<div class="gzm-empty-side" style="display:flex;flex-direction:column;align-items:center;gap:10px;">' +
+                        '<span>' + esc(err.message || 'خطا در دریافت گفت‌وگوها') + '</span>' +
+                        '<button type="button" class="gzm-btn gzm-btn-ghost gzm-btn-xs" id="gzmRetryBootBtn">تلاش مجدد</button>' +
+                    '</div>';
+                const rb = $('gzmRetryBootBtn');
+                if (rb) rb.addEventListener('click', () => bootstrap(false));
+            }
         }
     }
 
+    let pollDelayMs = 6000;
+    function scheduleNextPoll(delay) {
+        if (state.pollTimer) clearTimeout(state.pollTimer);
+        state.pollTimer = setTimeout(poll, typeof delay === 'number' ? delay : pollDelayMs);
+    }
+
     async function poll() {
-        if (document.visibilityState === 'hidden' || state.pollInFlight) return;
+        if (document.visibilityState === 'hidden' || state.pollInFlight) {
+            scheduleNextPoll(pollDelayMs);
+            return;
+        }
         state.pollInFlight = true;
         const pollConvId = isChatVisibleOnScreen() ? state.activeId : 0;
         const pollAfterId = pollConvId ? (state.lastMsgId || 0) : 0;
+        const viewingNow = (document.visibilityState === 'visible' && document.hasFocus()) ? '1' : '0';
         try {
             const d = await apiGet({
                 action: 'poll',
                 conversation_id: pollConvId,
                 after_id: pollAfterId,
                 mark_read: pollConvId ? '1' : '0',
+                viewing: viewingNow,
                 since_ts: state.serverNow || '',
             });
+            pollDelayMs = 6000;
             if (d.server_now) state.serverNow = d.server_now;
             const prevTotal = Number(totalUnreadEl && totalUnreadEl.style.display !== 'none' ? totalUnreadEl.textContent : 0) || 0;
             if (d.conversations) {
@@ -2414,15 +2500,23 @@
                     }
                 }
             }
-        } catch (e) {}
+        } catch (e) {
+            if (e && e.isTempWaf) {
+                pollDelayMs = Math.min(30000, Math.round(pollDelayMs * 1.8));
+            }
+        }
         finally {
             state.pollInFlight = false;
+            scheduleNextPoll(pollDelayMs);
         }
     }
 
     bootstrap();
-    state.pollTimer = setInterval(poll, 4000);
+    scheduleNextPoll(6000);
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') poll();
+        if (document.visibilityState === 'visible') {
+            pollDelayMs = 6000;
+            poll();
+        }
     });
 })();

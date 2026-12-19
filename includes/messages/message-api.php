@@ -54,10 +54,18 @@ if (function_exists('push_is_session_revoked') && push_is_session_revoked($pdo, 
 msg_ensure_schema($pdo);
 $action = trim((string)($_GET['action'] ?? $_POST['action'] ?? ''));
 
-// Track active device heartbeat for Telegram-style smart push routing
+// Track active device heartbeat & live tab presence for smart push routing
 $req_device_key = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['device_key'] ?? $_POST['device_key'] ?? ''));
-if (in_array($action, ['bootstrap', 'poll', 'unread_count'], true)) {
-    push_touch_device($pdo, $me['id'], $req_device_key, session_id());
+if (in_array($action, ['bootstrap', 'poll', 'unread_count', 'tab_ping'], true)) {
+    $is_viewing_msgs = (int)($_GET['viewing'] ?? $_POST['viewing'] ?? 0) === 1;
+    push_touch_device($pdo, $me['id'], $req_device_key, session_id(), 1, $is_viewing_msgs ? 1 : 0);
+}
+if ($action === 'tab_ping') {
+    msg_json(['status' => 'success', 'success' => true]);
+}
+if ($action === 'tab_closed') {
+    push_mark_tab_closed($pdo, $me['id'], $req_device_key, session_id());
+    msg_json(['status' => 'success', 'success' => true]);
 }
 
 // Process any due scheduled messages cleanly
@@ -534,6 +542,12 @@ try {
         $prefs = push_get_user_prefs($pdo, $me['id']);
         $st_cnt = $pdo->prepare("SELECT COUNT(*) FROM messenger_push_subscriptions WHERE user_id = ?");
         $st_cnt->execute([$me['id']]);
+        $allow_bg = 0;
+        if ($req_device_key !== '') {
+            $st_bg = $pdo->prepare("SELECT allow_bg FROM messenger_push_subscriptions WHERE user_id = ? AND device_key = ? LIMIT 1");
+            $st_bg->execute([$me['id'], $req_device_key]);
+            $allow_bg = (int)($st_bg->fetchColumn() ?: 0);
+        }
         msg_json([
             'status' => 'success',
             'success' => true,
@@ -541,6 +555,7 @@ try {
             'vapid_public' => $vapid ? $vapid['public'] : '',
             'prefs' => $prefs,
             'device_count' => (int)$st_cnt->fetchColumn(),
+            'allow_bg' => (bool)$allow_bg,
         ]);
     }
 
@@ -556,6 +571,9 @@ try {
         $dkey = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['device_key'] ?? ''));
         $sid = session_id();
         $dlabel = push_device_label($ua);
+        $is_pwa_post = isset($_POST['is_pwa']) ? ((int)$_POST['is_pwa'] === 1) : false;
+        $is_mobile_or_pwa = ($is_pwa_post || push_is_mobile_ua($ua)) ? 1 : 0;
+        $viewing = !empty($_POST['viewing']) ? 1 : 0;
 
         // Deduplicate old subscriptions from the exact same browser device_key across ALL users
         // (prevents account-switch notification leaks on shared browsers)
@@ -565,14 +583,17 @@ try {
         }
 
         $st = $pdo->prepare("
-            INSERT INTO messenger_push_subscriptions (user_id, role, device_key, session_id, device_label, endpoint, p256dh, auth, user_agent, fail_count, last_used_at, last_active_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NOW(), NOW())
+            INSERT INTO messenger_push_subscriptions (user_id, role, device_key, session_id, device_label, is_mobile_or_pwa, tab_open, viewing_messages, endpoint, p256dh, auth, user_agent, fail_count, last_used_at, last_active_at)
+            VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 0, NOW(), NOW())
             ON DUPLICATE KEY UPDATE
                 user_id = VALUES(user_id),
                 role = VALUES(role),
                 device_key = COALESCE(NULLIF(VALUES(device_key), ''), device_key),
                 session_id = VALUES(session_id),
                 device_label = VALUES(device_label),
+                is_mobile_or_pwa = VALUES(is_mobile_or_pwa),
+                tab_open = 1,
+                viewing_messages = VALUES(viewing_messages),
                 p256dh = VALUES(p256dh),
                 auth = VALUES(auth),
                 user_agent = VALUES(user_agent),
@@ -580,7 +601,7 @@ try {
                 last_active_at = NOW(),
                 updated_at = NOW()
         ");
-        $st->execute([$me['id'], $me['role'], $dkey !== '' ? $dkey : null, $sid, $dlabel, $endpoint, $p256dh, $auth, $ua]);
+        $st->execute([$me['id'], $me['role'], $dkey !== '' ? $dkey : null, $sid, $dlabel, $is_mobile_or_pwa, $viewing, $endpoint, $p256dh, $auth, $ua]);
         $pdo->prepare("
             INSERT INTO messenger_notification_prefs (user_id, push_enabled) VALUES (?, 1)
             ON DUPLICATE KEY UPDATE push_enabled = 1
@@ -588,12 +609,32 @@ try {
         msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان روی این دستگاه فعال شد.']);
     }
 
+    if ($action === 'device_bg_toggle' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        push_ensure_schema($pdo);
+        $allow_bg = !empty($_POST['allow_bg']) ? 1 : 0;
+        if ($req_device_key !== '') {
+            $pdo->prepare("UPDATE messenger_push_subscriptions SET allow_bg = ? WHERE user_id = ? AND device_key = ?")
+                ->execute([$allow_bg, $me['id'], $req_device_key]);
+        } else {
+            $pdo->prepare("UPDATE messenger_push_subscriptions SET allow_bg = ? WHERE user_id = ? AND session_id = ?")
+                ->execute([$allow_bg, $me['id'], session_id()]);
+        }
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'allow_bg' => (bool)$allow_bg,
+            'message' => $allow_bg ? 'اعلان دسکتاپ با تب بسته برای این مرورگر فعال شد.' : 'اعلان دسکتاپ فقط هنگام باز بودن تب فعال خواهد بود.',
+        ]);
+    }
+
     if ($action === 'device_list') {
         push_ensure_schema($pdo);
         $cur_sid = session_id();
         $cur_dk = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['device_key'] ?? ''));
         $st = $pdo->prepare("
-            SELECT id, device_key, session_id, device_label, last_active_at, last_used_at, created_at
+            SELECT id, device_key, session_id, device_label, user_agent, is_mobile_or_pwa, tab_open, allow_bg,
+                   last_active_at, last_used_at, created_at,
+                   TIMESTAMPDIFF(SECOND, COALESCE(last_active_at, updated_at, created_at), NOW()) AS idle_sec
             FROM messenger_push_subscriptions
             WHERE user_id = ?
             ORDER BY COALESCE(last_active_at, last_used_at, created_at) DESC
@@ -604,11 +645,34 @@ try {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $is_cur = ($cur_dk !== '' && (string)$r['device_key'] === $cur_dk)
                 || ($cur_sid !== '' && (string)$r['session_id'] === $cur_sid);
+            $lbl = trim((string)($r['device_label'] ?? ''));
+            if ($lbl === '' || $lbl === 'مرورگر') {
+                $lbl = !empty($r['user_agent']) ? push_device_label($r['user_agent']) : 'مرورگر';
+            }
+            $is_mobile = !empty($r['is_mobile_or_pwa']);
+            $is_live = !empty($r['tab_open']) && (int)($r['idle_sec'] ?? 99999) <= 150;
+            $has_bg = !empty($r['allow_bg']);
+            if ($is_mobile) {
+                $status_code = 'mobile';
+                $status_label = 'موبایل / اپ';
+            } elseif ($is_live) {
+                $status_code = 'online';
+                $status_label = 'تب باز';
+            } elseif ($has_bg) {
+                $status_code = 'bg';
+                $status_label = 'پس‌زمینه فعال';
+            } else {
+                $status_code = 'closed';
+                $status_label = 'تب بسته · بی‌صدا';
+            }
             $items[] = [
                 'id' => (int)$r['id'],
-                'label' => (string)($r['device_label'] ?: 'مرورگر'),
+                'label' => $lbl,
                 'last_active' => (string)($r['last_active_at'] ?: $r['last_used_at'] ?: $r['created_at']),
                 'is_current' => $is_cur,
+                'is_mobile' => $is_mobile,
+                'status_code' => $status_code,
+                'status_label' => $status_label,
             ];
         }
         msg_json(['status' => 'success', 'success' => true, 'devices' => $items]);
@@ -677,12 +741,12 @@ try {
     if ($action === 'push_test' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $res = push_notify_users($pdo, [$me['id']], [
             'title' => 'تست اعلان پنل غزال',
-            'body' => 'اعلان‌های پیام‌رسان روی دستگاه شما با موفقیت فعال است.',
+            'body' => 'اعلان‌های پیام‌رسان روی این دستگاه با موفقیت فعال است.',
             'url_suffix' => 'messages.php',
             'tag' => 'gzm-test',
-        ], true);
+        ], true, $req_device_key);
         if ($res['sent'] > 0) {
-            msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان تستی به ' . $res['sent'] . ' دستگاه ارسال شد.']);
+            msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان تستی با موفقیت ارسال شد.']);
         }
         $detail = !empty($res['errors']) ? (' (' . implode(' | ', array_slice($res['errors'], 0, 2)) . ')') : '';
         msg_json([
