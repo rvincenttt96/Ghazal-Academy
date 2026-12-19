@@ -2,6 +2,15 @@
     const root = document.getElementById('gzmRoot');
     if (!root) return;
 
+    document.body.classList.add('gzm-page-active');
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => {
+            if (state.activeId && messagesEl) {
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+        });
+    }
+
     const apiBase = root.getAttribute('data-api') || '../../includes/messages/message-api.php';
     const myRole = root.getAttribute('data-role') || 'student';
 

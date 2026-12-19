@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg2">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg3">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -50,7 +50,7 @@ $is_sup = ($msg_role === 'supervisor');
 
             <div class="gzm-search-wrap">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="search" id="gzmSearchInput" class="gzm-search-input" placeholder="جستجو در چت‌ها و پیام‌ها... (Ctrl+K)" autocomplete="off">
+                <input type="search" id="gzmSearchInput" class="gzm-search-input" enterkeyhint="search" placeholder="جستجو در چت‌ها و پیام‌ها... (Ctrl+K)" autocomplete="off">
             </div>
 
             <div class="gzm-filters" id="gzmFilters" role="tablist">
@@ -126,7 +126,7 @@ $is_sup = ($msg_role === 'supervisor');
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                             <input type="file" id="gzmFileInput" style="display:none;" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,audio/*">
                         </label>
-                        <textarea id="gzmInput" class="gzm-input" rows="1" placeholder="پیام خود را بنویسید..."></textarea>
+                        <textarea id="gzmInput" class="gzm-input" rows="1" enterkeyhint="send" placeholder="پیام خود را بنویسید..."></textarea>
                         <button type="submit" class="gzm-send-btn" id="gzmSendBtn" aria-label="ارسال">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                         </button>
@@ -168,7 +168,7 @@ $is_sup = ($msg_role === 'supervisor');
             <button type="button" class="gzm-icon-btn" data-close-modal="gzmNewChatModal">×</button>
         </div>
         <div class="gzm-modal-body">
-            <input type="search" id="gzmContactSearch" class="gzm-search-input" style="padding-right:12px;margin-bottom:12px;" placeholder="جستجوی نام یا کد کاربری...">
+            <input type="search" id="gzmContactSearch" class="gzm-search-input" enterkeyhint="search" style="padding-right:12px;margin-bottom:12px;" placeholder="جستجوی نام یا کد کاربری...">
             <div class="gzm-contact-list" id="gzmContactList"></div>
         </div>
     </div>
@@ -234,4 +234,4 @@ $is_sup = ($msg_role === 'supervisor');
 </div>
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
-<script src="../../assets/js/messenger.js?v=msg2"></script>
+<script src="../../assets/js/messenger.js?v=msg3"></script>

@@ -136,7 +136,7 @@ $student_exit_icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 6
 <html lang="<?= st_lang() ?>" dir="<?= st_dir() ?>">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
 	<link rel="icon" type="image/png" href="../../assets/icons/favicon-32x32.png">
     <link rel="apple-touch-icon" href="../../assets/icons/favicon-32x32.png">

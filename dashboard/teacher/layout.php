@@ -64,7 +64,7 @@ if (isset($lg_nav_aliases[$current_page])) {
 <html lang="fa" dir="rtl"<?= $wall_class !== '' ? ' class="' . htmlspecialchars($wall_class) . '"' : '' ?>>
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/png" href="../../assets/icons/favicon-32x32.png">
     <link rel="apple-touch-icon" href="../../assets/icons/favicon-32x32.png">
