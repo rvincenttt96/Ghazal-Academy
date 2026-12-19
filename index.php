@@ -17,7 +17,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in']) {
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="robots" content="noindex, nofollow">
     <meta name="description" content="ورود دانش‌آموز و استاد به پنل آموزشگاه زبان غزال. این صفحه برای گوگل نیست.">
     <title>ورود به پنل آموزشگاه زبان غزال</title>
@@ -52,23 +52,35 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in']) {
             --darker-bg: #08080C;
         }
         
+        html {
+            overflow-x: clip;
+            overflow-y: auto;
+        }
+
         body {
             background: #08080C;
-            min-height: 100vh;
+            min-height: 100dvh;
             display: flex;
+            flex-direction: column;
             align-items: center;
-            justify-content: center;
+            justify-content: safe center;
+            padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
             margin: 0;
             position: relative;
-            overflow: hidden;
+            overflow-x: clip;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
             font-family: "YekanBakhFaNum", Tahoma, Arial, sans-serif;
         }
         
         .language-particles {
-            position: absolute;
+            position: fixed;
+            inset: 0;
             width: 100%;
             height: 100%;
-            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
         }
         
         .letter-particle {
@@ -96,6 +108,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in']) {
             width: 100%;
             max-width: 920px;
             min-height: 540px;
+            margin: auto;
         }
         
         .login-card {
@@ -395,15 +408,15 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in']) {
         
         @media (max-width: 992px) {
             .login-container {
-                max-width: 95%;
-                min-height: 95vh;
+                max-width: 100%;
+                min-height: 0;
             }
             
             .login-card {
                 flex-direction: column;
-                min-height: 90vh;
+                min-height: 0;
                 height: auto;
-                overflow-y: auto;
+                overflow: hidden;
             }
             
             .info-section {
