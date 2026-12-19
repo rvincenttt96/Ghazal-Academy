@@ -738,6 +738,9 @@
             } catch (err) { toast(err.message, 'err'); }
         }
 
+        let activeEditBcastId = 0;
+        let activeDelBcastId = 0;
+
         function renderBroadcastList(list) {
             const box = $('gzmBcastList');
             if (!box) return;
@@ -753,7 +756,7 @@
                             <h4>${esc(b.title)}</h4>
                             <span class="gzm-tag-mini">${esc(b.target_label)}</span>
                         </div>
-                        <div style="font-size:.82rem;color:#cbd5e1;line-height:1.6;">${esc(b.body)}</div>
+                        <div style="font-size:.82rem;color:#cbd5e1;line-height:1.6;white-space:pre-wrap;">${esc(b.body)}</div>
                         <div style="display:flex;justify-content:space-between;font-size:.76rem;color:#94a3b8;font-variant-numeric:tabular-nums;">
                             <span>تأیید شده: <strong style="color:#6ee7b7;">${b.acked_count}</strong> از ${b.total_count} (${pct}%)</span>
                             <span><bdi dir="ltr">${esc(b.created_at)}</bdi></span>
@@ -762,10 +765,31 @@
                         <div class="gzm-bcast-actions">
                             <button type="button" class="gzm-btn gzm-btn-ghost js-bcast-detail" data-id="${b.id}" data-title="${esc(b.title)}" style="padding:6px 11px;font-size:.77rem;">لیست خوانده / نخوانده (${b.unacked_count})</button>
                             ${b.unacked_count > 0 ? '<button type="button" class="gzm-btn gzm-btn-primary js-bcast-remind" data-id="' + b.id + '" style="padding:6px 11px;font-size:.77rem;">یادآوری به نخوانده‌ها</button>' : ''}
+                            <button type="button" class="gzm-btn gzm-btn-ghost js-bcast-edit" data-id="${b.id}" style="padding:6px 11px;font-size:.77rem;">ویرایش</button>
+                            <button type="button" class="gzm-btn gzm-btn-danger js-bcast-del" data-id="${b.id}" style="padding:6px 11px;font-size:.77rem;">حذف</button>
                         </div>
                     </div>
                 `;
             }).join('');
+
+            box.querySelectorAll('.js-bcast-edit').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = Number(btn.getAttribute('data-id'));
+                    const item = list.find(x => x.id === id);
+                    if (!item) return;
+                    activeEditBcastId = id;
+                    $('gzmBcastEditTitle').value = item.title || '';
+                    $('gzmBcastEditBody').value = item.body || '';
+                    openModal('gzmBcastEditModal');
+                });
+            });
+
+            box.querySelectorAll('.js-bcast-del').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activeDelBcastId = Number(btn.getAttribute('data-id'));
+                    openModal('gzmBcastDelModal');
+                });
+            });
 
             box.querySelectorAll('.js-bcast-detail').forEach(btn => {
                 btn.addEventListener('click', async () => {
@@ -811,6 +835,50 @@
         const detailRemindBtn = $('gzmBcastDetailRemindBtn');
         if (detailRemindBtn) {
             detailRemindBtn.addEventListener('click', () => sendBroadcastReminder(activeDetailBcastId, detailRemindBtn));
+        }
+
+        const editSaveBtn = $('gzmBcastEditSaveBtn');
+        if (editSaveBtn) {
+            editSaveBtn.addEventListener('click', async () => {
+                const title = $('gzmBcastEditTitle').value.trim();
+                const body = $('gzmBcastEditBody').value.trim();
+                if (!title || !body) { toast('عنوان و متن اطلاعیه را وارد کنید.', 'err'); return; }
+                editSaveBtn.disabled = true;
+                try {
+                    const fd = new FormData();
+                    fd.append('broadcast_id', String(activeEditBcastId));
+                    fd.append('title', title);
+                    fd.append('body', body);
+                    const d = await apiPost('broadcast_edit', fd);
+                    closeModal('gzmBcastEditModal');
+                    renderBroadcastList(d.broadcasts || []);
+                    toast(d.message || 'اطلاعیه ویرایش شد.', 'ok');
+                } catch (err) {
+                    toast(err.message, 'err');
+                } finally {
+                    editSaveBtn.disabled = false;
+                }
+            });
+        }
+
+        const delConfirmBtn = $('gzmBcastDelConfirmBtn');
+        if (delConfirmBtn) {
+            delConfirmBtn.addEventListener('click', async () => {
+                if (!activeDelBcastId) return;
+                delConfirmBtn.disabled = true;
+                try {
+                    const fd = new FormData();
+                    fd.append('broadcast_id', String(activeDelBcastId));
+                    const d = await apiPost('broadcast_delete', fd);
+                    closeModal('gzmBcastDelModal');
+                    renderBroadcastList(d.broadcasts || []);
+                    toast(d.message || 'اطلاعیه حذف شد.', 'ok');
+                } catch (err) {
+                    toast(err.message, 'err');
+                } finally {
+                    delConfirmBtn.disabled = false;
+                }
+            });
         }
 
         const bcastTargetSel = $('gzmBcastTarget');

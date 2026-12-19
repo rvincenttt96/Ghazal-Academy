@@ -803,7 +803,7 @@ function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit
             'is_deleted' => $is_deleted,
             'is_seen' => $is_mine && ($mid <= $other_max_read || (int)($r['is_read'] ?? 0) === 1),
             'can_edit' => !$readonly && !$is_deleted && $is_mine,
-            'can_delete' => !$readonly && !$is_deleted && ($is_mine || $me['role'] === 'supervisor'),
+            'can_delete' => !$readonly && !$is_deleted && $is_mine,
             'created_at' => (string)$r['created_at'],
             'time_hm' => date('H:i', strtotime((string)$r['created_at']) ?: time()),
         ];

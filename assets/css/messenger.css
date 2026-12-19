@@ -15,6 +15,25 @@
     --gzm-emerald: #10b981;
 }
 
+.gzm-root,
+.gzm-modal,
+.gzm-toast-wrap {
+    font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
+}
+
+.gzm-root select,
+.gzm-root option,
+.gzm-root input,
+.gzm-root textarea,
+.gzm-root button,
+.gzm-modal select,
+.gzm-modal option,
+.gzm-modal input,
+.gzm-modal textarea,
+.gzm-modal button {
+    font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
+}
+
 .gzm-root {
     direction: rtl;
     color: var(--gzm-text);
@@ -755,13 +774,18 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
 .gzm-select {
     min-height: 42px;
     padding: 8px 12px;
-    border-radius: 11px;
-    border: 1px solid var(--gzm-border-strong);
-    background: var(--gzm-input);
-    color: #f8fafc;
-    font-family: inherit;
+    border-radius: 11px !important;
+    border: 1px solid var(--gzm-border-strong) !important;
+    background: var(--gzm-input) !important;
+    color: #f8fafc !important;
+    font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
     font-size: 14px;
     font-weight: 700;
+}
+.gzm-select option {
+    background: #0f172a;
+    color: #f8fafc;
+    font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif !important;
 }
 .gzm-mon-list, .gzm-mon-msgs {
     flex: 1;

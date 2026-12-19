@@ -384,8 +384,8 @@ try {
         if (!$row || !empty($row['deleted_at'])) {
             msg_json(['status' => 'error', 'success' => false, 'message' => 'پیام یافت نشد.'], 404);
         }
-        if ((int)$row['sender_id'] !== $me['id'] && $me['role'] !== 'supervisor') {
-            msg_json(['status' => 'error', 'success' => false, 'message' => 'شما مجاز به حذف این پیام نیستید.'], 403);
+        if ((int)$row['sender_id'] !== $me['id']) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'فقط پیام‌های خودتان قابل حذف است.'], 403);
         }
         $pdo->prepare("UPDATE messages SET deleted_at = NOW(), deleted_by = ? WHERE id = ?")->execute([$me['id'], $msg_id]);
         msg_json(['status' => 'success', 'success' => true, 'message_id' => $msg_id]);
@@ -684,6 +684,45 @@ try {
             'status' => 'success',
             'success' => true,
             'message' => 'یادآوری برای ' . count($unacked_ids) . ' نفر نخوانده ثبت شد (' . $push_res['sent'] . ' اعلان Push).',
+        ]);
+    }
+
+    if ($action === 'broadcast_edit' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $bid = (int)($_POST['broadcast_id'] ?? 0);
+        $title = trim((string)($_POST['title'] ?? ''));
+        $body = trim((string)($_POST['body'] ?? ''));
+        if ($bid < 1 || $title === '' || $body === '') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'عنوان و متن اطلاعیه نمی‌تواند خالی باشد.'], 400);
+        }
+        msg_broadcast_ensure_schema($pdo);
+        $pdo->prepare("UPDATE messenger_broadcasts SET title = ?, body = ? WHERE id = ?")->execute([mb_substr($title, 0, 190), $body, $bid]);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'message' => 'اطلاعیه ویرایش شد.',
+            'broadcasts' => msg_list_broadcasts_supervisor($pdo),
+        ]);
+    }
+
+    if ($action === 'broadcast_delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی فقط برای سوپروایزر است.'], 403);
+        }
+        $bid = (int)($_POST['broadcast_id'] ?? 0);
+        if ($bid < 1) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'شناسه اطلاعیه نامعتبر است.'], 400);
+        }
+        msg_broadcast_ensure_schema($pdo);
+        $pdo->prepare("DELETE FROM messenger_broadcast_recipients WHERE broadcast_id = ?")->execute([$bid]);
+        $pdo->prepare("DELETE FROM messenger_broadcasts WHERE id = ?")->execute([$bid]);
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'message' => 'اطلاعیه حذف شد.',
+            'broadcasts' => msg_list_broadcasts_supervisor($pdo),
         ]);
     }
 

@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg6">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg7">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -344,6 +344,47 @@ $is_sup = ($msg_role === 'supervisor');
 </div>
 
 <?php if ($is_sup): ?>
+<!-- Modal: Edit Broadcast -->
+<div class="gzm-modal-bg" id="gzmBcastEditModal" aria-hidden="true">
+    <div class="gzm-modal" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3>ویرایش اطلاعیه</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmBcastEditModal">×</button>
+        </div>
+        <div class="gzm-modal-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="gzm-field">
+                <label class="gzm-mon-label">عنوان اطلاعیه</label>
+                <input type="text" id="gzmBcastEditTitle" class="gzm-search-input">
+            </div>
+            <div class="gzm-field">
+                <label class="gzm-mon-label">متن اطلاعیه</label>
+                <textarea id="gzmBcastEditBody" class="gzm-input" rows="4"></textarea>
+            </div>
+        </div>
+        <div class="gzm-modal-foot">
+            <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmBcastEditModal">انصراف</button>
+            <button type="button" class="gzm-btn gzm-btn-primary" id="gzmBcastEditSaveBtn">ذخیره تغییرات</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Delete Broadcast Confirmation -->
+<div class="gzm-modal-bg" id="gzmBcastDelModal" aria-hidden="true">
+    <div class="gzm-modal gzm-modal-sm" role="dialog" aria-modal="true">
+        <div class="gzm-modal-head">
+            <h3>حذف اطلاعیه</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmBcastDelModal">×</button>
+        </div>
+        <div class="gzm-modal-body">
+            <p style="margin:0;color:#cbd5e1;font-size:.9rem;line-height:1.7;">آیا از حذف این اطلاعیه مطمئن هستید؟ این عملیات از پنل همه مخاطبین حذف می‌شود.</p>
+        </div>
+        <div class="gzm-modal-foot">
+            <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmBcastDelModal">انصراف</button>
+            <button type="button" class="gzm-btn gzm-btn-danger" id="gzmBcastDelConfirmBtn">حذف اطلاعیه</button>
+        </div>
+    </div>
+</div>
+
 <!-- Modal: Broadcast Read-Ack Details -->
 <div class="gzm-modal-bg" id="gzmBcastDetailModal" aria-hidden="true">
     <div class="gzm-modal" role="dialog" aria-modal="true">
@@ -361,4 +402,4 @@ $is_sup = ($msg_role === 'supervisor');
 <?php endif; ?>
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
-<script src="../../assets/js/messenger.js?v=msg8"></script>
+<script src="../../assets/js/messenger.js?v=msg9"></script>
