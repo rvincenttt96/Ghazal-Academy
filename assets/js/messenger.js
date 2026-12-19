@@ -5,24 +5,6 @@
     document.body.classList.add('gzm-page-active');
     const getDeviceKey = () => window.__gzmDeviceKey || '';
 
-    function syncVisualViewport() {
-        const vv = window.visualViewport;
-        const h = vv ? Math.round(vv.height) : window.innerHeight;
-        const t = vv ? Math.round(vv.offsetTop) : 0;
-        document.documentElement.style.setProperty('--gzm-vvh', h + 'px');
-        document.documentElement.style.setProperty('--gzm-vvt', t + 'px');
-        if (state && state.activeId && messagesEl) {
-            const nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 180;
-            if (nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
-        }
-    }
-    syncVisualViewport();
-    if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', syncVisualViewport);
-        window.visualViewport.addEventListener('scroll', syncVisualViewport);
-    }
-    window.addEventListener('resize', syncVisualViewport);
-
     const apiBase = root.getAttribute('data-api') || '../../includes/messages/message-api.php';
     const myRole = root.getAttribute('data-role') || 'student';
 
@@ -54,6 +36,24 @@
     const messagesEl = $('gzmMessages');
     const inputEl = $('gzmInput');
     const fileInput = $('gzmFileInput');
+
+    function syncVisualViewport() {
+        const vv = window.visualViewport;
+        const h = vv ? Math.round(vv.height) : window.innerHeight;
+        const t = vv ? Math.round(vv.offsetTop) : 0;
+        document.documentElement.style.setProperty('--gzm-vvh', h + 'px');
+        document.documentElement.style.setProperty('--gzm-vvt', t + 'px');
+        if (state && state.activeId && messagesEl) {
+            const nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 180;
+            if (nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+    }
+    syncVisualViewport();
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncVisualViewport);
+        window.visualViewport.addEventListener('scroll', syncVisualViewport);
+    }
+    window.addEventListener('resize', syncVisualViewport);
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
