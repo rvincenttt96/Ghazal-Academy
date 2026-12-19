@@ -489,6 +489,71 @@ try {
         msg_json(['status' => 'success', 'success' => true, 'message_id' => $msg_id]);
     }
 
+    if ($action === 'delete_conversation' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($me['role'] !== 'supervisor') {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'فقط سوپروایزر اجازه پاک کردن گفت‌وگو را دارد.'], 403);
+        }
+        $conv_id = (int)($_POST['conversation_id'] ?? 0);
+        $conv = msg_can_access_conversation($pdo, $me, $conv_id);
+        if (!$conv) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'گفت‌وگو یافت نشد یا دسترسی مجاز نیست.'], 404);
+        }
+
+        // Collect uploaded files to clean up safely from /uploads/messages/
+        $st_files = $pdo->prepare("SELECT attachment_path FROM messages WHERE conversation_id = ? AND attachment_path IS NOT NULL AND attachment_path != ''");
+        $st_files->execute([$conv_id]);
+        $att_paths = $st_files->fetchAll(PDO::FETCH_COLUMN);
+
+        $is_class_group = ((string)$conv['type'] === 'class_group');
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("DELETE FROM messages WHERE conversation_id = ?")->execute([$conv_id]);
+            if ($is_class_group) {
+                $pdo->prepare("UPDATE conversation_participants SET last_read_message_id = 0 WHERE conversation_id = ?")->execute([$conv_id]);
+                $pdo->prepare("UPDATE conversations SET updated_at = created_at WHERE id = ?")->execute([$conv_id]);
+            } else {
+                try {
+                    $pdo->prepare("DELETE FROM messenger_scheduled_messages WHERE conversation_id = ?")->execute([$conv_id]);
+                } catch (Throwable $e) {}
+                $pdo->prepare("DELETE FROM conversation_participants WHERE conversation_id = ?")->execute([$conv_id]);
+                $pdo->prepare("DELETE FROM conversations WHERE id = ?")->execute([$conv_id]);
+            }
+            $pdo->commit();
+        } catch (Throwable $txErr) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $txErr;
+        }
+
+        // Safely delete attachment files strictly inside /uploads/messages/
+        $uploads_root = realpath(dirname(dirname(__DIR__)) . '/uploads/messages');
+        if ($uploads_root && $att_paths) {
+            $root_prefix = rtrim($uploads_root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+            foreach ($att_paths as $ap) {
+                $fname = basename((string)$ap);
+                if ($fname === '' || $fname === '.' || $fname === '..') continue;
+                $full = realpath($root_prefix . $fname);
+                if ($full && strpos($full, $root_prefix) === 0 && is_file($full)) {
+                    @unlink($full);
+                }
+            }
+        }
+
+        $convs_after = msg_list_conversations($pdo, $me);
+        $total_unread = 0;
+        foreach ($convs_after as $c) {
+            if (empty($c['is_muted'])) $total_unread += (int)$c['unread'];
+        }
+        msg_json([
+            'status' => 'success',
+            'success' => true,
+            'mode' => $is_class_group ? 'cleared' : 'deleted',
+            'conversation_id' => $conv_id,
+            'conversations' => $convs_after,
+            'total_unread' => $total_unread,
+            'message' => $is_class_group ? 'تمام پیام‌های این گروه کلاسی پاک شد.' : 'گفت‌وگو با موفقیت پاک شد.',
+        ]);
+    }
+
     if ($action === 'toggle_pref' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $conv_id = (int)($_POST['conversation_id'] ?? 0);
         $field = (string)($_POST['field'] ?? '');

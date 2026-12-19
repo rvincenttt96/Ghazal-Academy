@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg15">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg16">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -125,6 +125,11 @@ $is_sup = ($msg_role === 'supervisor');
                         <button type="button" class="gzm-icon-btn" id="gzmMuteBtn" title="بی‌صدا کردن">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                         </button>
+                        <?php if ($is_sup): ?>
+                        <button type="button" class="gzm-icon-btn gzm-icon-danger" id="gzmDeleteConvBtn" title="پاک کردن چت" aria-label="پاک کردن چت">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                        </button>
+                        <?php endif; ?>
                     </div>
                 </header>
 
@@ -339,6 +344,27 @@ $is_sup = ($msg_role === 'supervisor');
     </div>
 </div>
 
+<?php if ($is_sup): ?>
+<!-- Modal: Delete / Clear Conversation Confirmation (Supervisor Only) -->
+<div class="gzm-modal-bg" id="gzmDeleteConvModal" aria-hidden="true">
+    <div class="gzm-modal gzm-modal-sm" role="dialog" aria-modal="true" aria-labelledby="gzmDelConvTitle">
+        <div class="gzm-modal-head">
+            <h3 id="gzmDelConvTitle">پاک کردن چت</h3>
+            <button type="button" class="gzm-icon-btn" data-close-modal="gzmDeleteConvModal" aria-label="بستن">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+        <div class="gzm-modal-body">
+            <p id="gzmDelConvDesc" style="margin:0;color:#cbd5e1;font-size:.88rem;line-height:1.75;">آیا از پاک کردن کامل این گفت‌وگو و تمام پیام‌ها و فایل‌های آن مطمئن هستید؟ این عملیات قابل بازگشت نیست.</p>
+        </div>
+        <div class="gzm-modal-foot">
+            <button type="button" class="gzm-btn gzm-btn-ghost" data-close-modal="gzmDeleteConvModal">انصراف</button>
+            <button type="button" class="gzm-btn gzm-btn-danger" id="gzmDeleteConvConfirmBtn">بله، پاک شود</button>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Lightbox for Images -->
 <div class="gzm-modal-bg" id="gzmLightbox" aria-hidden="true">
     <div class="gzm-lightbox-box">
@@ -552,4 +578,4 @@ $is_sup = ($msg_role === 'supervisor');
 
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
 <script src="../../assets/js/vendor/lame.min.js?v=1.2.1"></script>
-<script src="../../assets/js/messenger.js?v=msg19"></script>
+<script src="../../assets/js/messenger.js?v=msg20"></script>

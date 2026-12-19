@@ -246,10 +246,21 @@ body.gzm-page-active #sai-root.sai-root:not(.is-page) {
     color: #fff;
 }
 
+.gzm-icon-danger {
+    color: #fda4af;
+    border-color: rgba(251, 113, 133, 0.25);
+    background: rgba(225, 29, 72, 0.1);
+}
+
 @media (hover: hover) and (pointer: fine) {
-    .gzm-icon-btn:hover:not(.gzm-icon-primary) {
+    .gzm-icon-btn:hover:not(.gzm-icon-primary):not(.gzm-icon-danger) {
         background: rgba(255, 255, 255, 0.11);
         color: #fff;
+    }
+    .gzm-icon-danger:hover {
+        background: rgba(225, 29, 72, 0.24);
+        border-color: rgba(251, 113, 133, 0.55);
+        color: #ffe4e6;
     }
 }
 

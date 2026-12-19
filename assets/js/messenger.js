@@ -366,6 +366,12 @@
         }
         $('gzmPinBtn').classList.toggle('is-active', !!meta.is_pinned);
         $('gzmMuteBtn').classList.toggle('is-active', !!meta.is_muted);
+        const delConvBtn = $('gzmDeleteConvBtn');
+        if (delConvBtn) {
+            const isClassGrp = meta.type === 'class_group';
+            delConvBtn.title = isClassGrp ? 'پاک‌سازی پیام‌های گروه کلاسی' : 'پاک کردن چت';
+            delConvBtn.setAttribute('aria-label', delConvBtn.title);
+        }
         syncReadonlyComposer(meta);
     }
 
@@ -1033,6 +1039,66 @@
             toast(err.message, 'err');
         }
     });
+
+    const delConvBtnEl = $('gzmDeleteConvBtn');
+    const delConvConfirmEl = $('gzmDeleteConvConfirmBtn');
+    if (delConvBtnEl && delConvConfirmEl) {
+        delConvBtnEl.addEventListener('click', () => {
+            if (!state.activeId) return;
+            const meta = state.conversations.find(c => c.id === state.activeId) || state.activeConv;
+            const isClassGrp = meta && meta.type === 'class_group';
+            const titleText = (meta && meta.title) ? meta.title : 'این گفت‌وگو';
+            $('gzmDelConvTitle').textContent = isClassGrp ? 'پاک‌سازی پیام‌های کلاس' : 'پاک کردن چت';
+            $('gzmDelConvDesc').textContent = isClassGrp
+                ? ('آیا از پاک کردن تمام پیام‌ها و فایل‌های گروه کلاسی «' + titleText + '» مطمئن هستید؟ خود گروه کلاس باقی می‌ماند اما تاریخچه پیام‌ها قابل بازگشت نیست.')
+                : ('آیا از پاک کردن کامل گفت‌وگوی «' + titleText + '» همراه با تمام پیام‌ها و فایل‌های آن مطمئن هستید؟ این عملیات برای همه اعضای چت غیرقابل بازگشت است.');
+            delConvConfirmEl.textContent = isClassGrp ? 'پاک‌سازی پیام‌ها' : 'بله، چت پاک شود';
+            openModal('gzmDeleteConvModal');
+        });
+
+        delConvConfirmEl.addEventListener('click', async () => {
+            const targetCid = state.activeId;
+            if (!targetCid) return;
+            delConvConfirmEl.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append('conversation_id', String(targetCid));
+                const d = await apiPost('delete_conversation', fd);
+                closeModal('gzmDeleteConvModal');
+                resetActiveVoice();
+                clearReplyOrEdit();
+                clearAttachment();
+                if (Array.isArray(d.conversations)) state.conversations = d.conversations;
+                if (typeof d.total_unread === 'number') updateTotalUnread(d.total_unread);
+
+                if (d.mode === 'cleared') {
+                    state.messages = [];
+                    state.lastMsgId = 0;
+                    state.hasMore = false;
+                    renderMessages(false);
+                    renderConversations();
+                } else {
+                    state.activeId = 0;
+                    state.activeConv = null;
+                    state.messages = [];
+                    state.lastMsgId = 0;
+                    state.hasMore = false;
+                    if (window.innerWidth <= 900 && shell.classList.contains('is-chat-open')) {
+                        closeMobileChat(false);
+                    } else {
+                        chatViewEl.style.display = 'none';
+                        placeholderEl.style.display = '';
+                        renderConversations();
+                    }
+                }
+                toast(d.message || 'گفت‌وگو پاک شد.', 'ok');
+            } catch (err) {
+                toast(err.message || 'خطا در پاک کردن گفت‌وگو', 'err');
+            } finally {
+                delConvConfirmEl.disabled = false;
+            }
+        });
+    }
 
     $('gzmBackBtn').addEventListener('click', () => {
         closeMobileChat(false);
