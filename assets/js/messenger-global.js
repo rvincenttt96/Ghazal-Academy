@@ -214,10 +214,29 @@
         } catch (e) {}
     }
 
+    async function syncPushOwner() {
+        try {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+            if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+            const reg = await navigator.serviceWorker.getRegistration('./');
+            if (!reg || !reg.pushManager) return;
+            const sub = await reg.pushManager.getSubscription();
+            if (!sub) return;
+            const json = sub.toJSON ? sub.toJSON() : null;
+            if (!json || !json.endpoint || !json.keys || !json.keys.p256dh || !json.keys.auth) return;
+            const fd = new FormData();
+            fd.append('endpoint', json.endpoint);
+            fd.append('p256dh', json.keys.p256dh);
+            fd.append('auth', json.keys.auth);
+            fetch('ajax-messages.php?action=push_subscribe', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(() => {});
+        } catch (e) {}
+    }
+
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', checkUnread);
+        document.addEventListener('DOMContentLoaded', () => { checkUnread(); syncPushOwner(); });
     } else {
         checkUnread();
+        syncPushOwner();
     }
     setInterval(checkUnread, 12000);
     document.addEventListener('visibilitychange', () => {
