@@ -3,8 +3,8 @@
     </div> <!-- .dashboard-layout --> 
 
 <link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
-<script src="/assets/js/liquid-glass.js?v=lg22"></script>
-<script src="/assets/js/messenger-global.js?v=mg9"></script>
+<script src="/assets/js/liquid-glass.js?v=lg23"></script>
+<script src="/assets/js/messenger-global.js?v=mg10"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const mobileMenuToggle = document.getElementById('mobileMenuToggle');

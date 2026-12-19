@@ -621,6 +621,97 @@
         }
     }
 
+    // Universal Sonner-style toast & interruptible OLED confirm modal (available on every panel page)
+    function ghazalToast(message, kind) {
+        const text = String(message == null ? '' : message).trim();
+        if (!text) return;
+        let wrap = document.getElementById('ghazalUiToastWrap');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'ghazalUiToastWrap';
+            wrap.className = 'ghazal-ui-toast-wrap';
+            wrap.setAttribute('role', 'status');
+            wrap.setAttribute('aria-live', 'polite');
+            document.body.appendChild(wrap);
+        }
+        const item = document.createElement('div');
+        const resolvedKind = kind || (/خطا|ناموفق|نشد|حذف|اشتباه|error|fail|invalid/i.test(text) ? 'err' : 'ok');
+        item.className = 'ghazal-ui-toast' + (resolvedKind === 'err' ? ' is-err' : (resolvedKind === 'ok' ? ' is-ok' : ''));
+        item.textContent = text;
+        wrap.appendChild(item);
+        requestAnimationFrame(() => item.classList.add('is-open'));
+        setTimeout(() => {
+            item.classList.remove('is-open');
+            setTimeout(() => { if (item.parentNode) item.parentNode.removeChild(item); }, 220);
+        }, 3600);
+    }
+    window.ghazalToast = ghazalToast;
+
+    function ghazalConfirm(message, opts) {
+        const options = opts || {};
+        return new Promise((resolve) => {
+            const backdrop = document.createElement('div');
+            backdrop.className = 'ghazal-ui-confirm-backdrop';
+            backdrop.setAttribute('role', 'dialog');
+            backdrop.setAttribute('aria-modal', 'true');
+
+            const dialog = document.createElement('div');
+            dialog.className = 'ghazal-ui-confirm-dialog';
+
+            const title = document.createElement('h3');
+            title.className = 'ghazal-ui-confirm-title';
+            title.textContent = options.title || 'تأیید عملیات';
+
+            const msg = document.createElement('p');
+            msg.className = 'ghazal-ui-confirm-msg';
+            msg.textContent = String(message == null ? '' : message);
+
+            const actions = document.createElement('div');
+            actions.className = 'ghazal-ui-confirm-actions';
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'ghazal-ui-confirm-btn';
+            cancelBtn.textContent = options.cancelText || 'انصراف';
+
+            const okBtn = document.createElement('button');
+            okBtn.type = 'button';
+            okBtn.className = 'ghazal-ui-confirm-btn is-primary';
+            okBtn.textContent = options.confirmText || 'تأیید';
+
+            actions.appendChild(cancelBtn);
+            actions.appendChild(okBtn);
+            dialog.appendChild(title);
+            dialog.appendChild(msg);
+            dialog.appendChild(actions);
+            backdrop.appendChild(dialog);
+            document.body.appendChild(backdrop);
+
+            let settled = false;
+            const finish = (val) => {
+                if (settled) return;
+                settled = true;
+                document.removeEventListener('keydown', onKey);
+                backdrop.classList.remove('is-open');
+                setTimeout(() => { if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop); }, 210);
+                resolve(val);
+            };
+            const onKey = (e) => {
+                if (e.key === 'Escape') finish(false);
+            };
+            document.addEventListener('keydown', onKey);
+            cancelBtn.addEventListener('click', () => finish(false));
+            okBtn.addEventListener('click', () => finish(true));
+            backdrop.addEventListener('click', (e) => { if (e.target === backdrop) finish(false); });
+
+            requestAnimationFrame(() => {
+                backdrop.classList.add('is-open');
+                okBtn.focus();
+            });
+        });
+    }
+    window.ghazalConfirm = ghazalConfirm;
+
     function bootGlobal() {
         mountStandaloneBottomTabbar();
         mountStandalonePushPrompt();

@@ -95,7 +95,10 @@ sms_ensure_schema($pdo);
     gap: 8px;
     cursor: pointer;
     white-space: nowrap;
-    transition: all 0.25s ease;
+    transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1), color 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.sms-tab-btn:active {
+    transform: scale(0.97);
 }
 .sms-tab-btn:hover {
     color: #e2e8f0;
@@ -110,7 +113,7 @@ sms_ensure_schema($pdo);
 /* Pattern Cards */
 .pattern-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
     gap: 18px;
 }
 .pattern-card {
@@ -168,9 +171,10 @@ sms_ensure_schema($pdo);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
     gap: 16px;
     margin-bottom: 14px;
-    transition: all 0.25s ease;
+    transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1), border-color 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .auto-card:hover {
     background: rgba(255, 255, 255, 0.05);
@@ -750,7 +754,7 @@ function renderPatternsGrid(patterns) {
 
 function copyText(str) {
     navigator.clipboard.writeText(str).then(() => {
-        alert('کد پترن کپی شد: ' + str);
+        window.ghazalToast('کد پترن کپی شد: ' + str, 'ok');
     });
 }
 
@@ -837,15 +841,15 @@ async function handleCreatePattern(e) {
         const res = await fetch('ajax_sms_center.php', { method: 'POST', body: fd });
         const data = await res.json();
         if (data.ok) {
-            alert('✅ پترن با موفقیت ثبت شد و در صف تأیید اپراتور قرار گرفت.');
+            window.ghazalToast('پترن با موفقیت ثبت شد و در صف تأیید اپراتور قرار گرفت.', 'ok');
             document.getElementById('newPatternForm').reset();
             loadPatterns();
             switchTab('patterns', document.querySelectorAll('.sms-tab-btn')[0]);
         } else {
-            alert('❌ خطا در ثبت پترن: ' + (data.message || data.error || 'ناشناخته'));
+            window.ghazalToast('خطا در ثبت پترن: ' + (data.message || data.error || 'ناشناخته'), 'err');
         }
     } catch (err) {
-        alert('خطای شبکه یا سرور');
+        window.ghazalToast('خطای شبکه یا سرور', 'err');
     } finally {
         btn.disabled = false;
         btn.textContent = '🚀 ثبت و ارسال پترن به اپراتور';
@@ -916,7 +920,7 @@ function normalizeDigits(str) {
 // =========================================================
 async function handleSendSms(e) {
     e.preventDefault();
-    if (!confirm('آیا از ارسال این پیامک‌ها اطمینان دارید؟')) return;
+    if (!(await window.ghazalConfirm('آیا از ارسال این پیامک‌ها اطمینان دارید؟'))) return;
 
     const btn = document.getElementById('btnDispatchSms');
     btn.disabled = true;
@@ -944,13 +948,13 @@ async function handleSendSms(e) {
         const res = await fetch('ajax_sms_center.php', { method: 'POST', body: fd });
         const data = await res.json();
         if (data.ok) {
-            alert(`✅ عملیات ارسال به پایان رسید.\nموفق: ${data.success}\nناموفق: ${data.failed}\nکل گیرندگان: ${data.total}`);
+            window.ghazalToast(`عملیات ارسال به پایان رسید (موفق: ${data.success} | ناموفق: ${data.failed} | کل: ${data.total})`, 'ok');
             loadBalance();
         } else {
-            alert('❌ خطا: ' + (data.error || 'ارسال انجام نشد'));
+            window.ghazalToast('خطا: ' + (data.error || 'ارسال انجام نشد'), 'err');
         }
     } catch (e) {
-        alert('خطای اتصال به سرور');
+        window.ghazalToast('خطای اتصال به سرور', 'err');
     } finally {
         btn.disabled = false;
         btn.textContent = '📨 ارسال پیامک';
@@ -1033,7 +1037,7 @@ async function toggleAutomation(id, isChecked) {
         await fetch('ajax_sms_center.php', { method: 'POST', body: fd });
         loadAutomations();
     } catch (e) {
-        alert('خطا در تغییر وضعیت اتومیشن');
+        window.ghazalToast('خطا در تغییر وضعیت اتومیشن', 'err');
     }
 }
 
@@ -1065,15 +1069,15 @@ async function handleSaveAutomation(e) {
             bootstrap.Modal.getInstance(document.getElementById('modalAutomation')).hide();
             loadAutomations();
         } else {
-            alert('خطا: ' + (data.error || 'ذخیره نشد'));
+            window.ghazalToast('خطا: ' + (data.error || 'ذخیره نشد'), 'err');
         }
     } catch (e) {
-        alert('خطای ارتباط با سرور');
+        window.ghazalToast('خطای ارتباط با سرور', 'err');
     }
 }
 
 async function deleteAutomation(id) {
-    if (!confirm('آیا از حذف این اتومیشن اطمینان دارید؟')) return;
+    if (!(await window.ghazalConfirm('آیا از حذف این اتومیشن اطمینان دارید؟'))) return;
     const fd = new FormData();
     fd.append('action', 'delete_automation');
     fd.append('id', id);
@@ -1083,10 +1087,10 @@ async function deleteAutomation(id) {
         if (data.ok) {
             loadAutomations();
         } else {
-            alert('خطا در حذف');
+            window.ghazalToast('خطا در حذف', 'err');
         }
     } catch (e) {
-        alert('خطا در ارتباط با سرور');
+        window.ghazalToast('خطا در ارتباط با سرور', 'err');
     }
 }
 

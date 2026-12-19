@@ -154,14 +154,14 @@ document.getElementById('submit-btn').addEventListener('click', function() {
     fetch('', { method: 'POST', body: formData })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message, data.success ? 'ok' : 'err');
         if (data.success) {
             window.location.href = 'error-gravity.php?class_id=<?= $selected_class_id ?>';
         }
     })
     .catch(error => {
         console.error('خطا:', error);
-        alert('خطا در ارتباط با سرور.');
+        window.ghazalToast('خطا در ارتباط با سرور.', 'err');
     });
 });
 </script>

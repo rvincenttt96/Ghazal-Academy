@@ -4,8 +4,8 @@
 
 <link href="/assets/css/liquid-glass.css?v=lg25" rel="stylesheet">
 <link href="/assets/css/supervisor/supervisor-landscape.css?v=s4" rel="stylesheet">
-<link href="/assets/css/supervisor/supervisor-ai.css?v=a6" rel="stylesheet">
-<script src="/assets/js/liquid-glass.js?v=lg21"></script>
+<link href="/assets/css/supervisor/supervisor-ai.css?v=a7" rel="stylesheet">
+<script src="/assets/js/liquid-glass.js?v=lg23"></script>
 <?php if (($current_page ?? '') !== 'ai-assistance.php'): ?>
 <?php
 $sai_mode = 'dock';
@@ -13,7 +13,7 @@ require __DIR__ . '/supervisor-ai-chat.php';
 ?>
 <?php endif; ?>
 <script src="/assets/js/supervisor-ai.js?v=a6"></script>
-<script src="/assets/js/messenger-global.js?v=mg9"></script>
+<script src="/assets/js/messenger-global.js?v=mg10"></script>
 <script>
 // منوی موبایل
 document.addEventListener('DOMContentLoaded', function() {

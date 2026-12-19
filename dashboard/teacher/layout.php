@@ -79,7 +79,7 @@ if (isset($lg_nav_aliases[$current_page])) {
     <link href="../../assets/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="../../assets/css/dashboard-style.css?v=<?= time() ?>" rel="stylesheet">
     <link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
-    <link href="/assets/css/pwa-native.css?v=pwa4" rel="stylesheet">
+    <link href="/assets/css/pwa-native.css?v=pwa5" rel="stylesheet">
     <?php if (!empty($wall) && !empty($wall['css'])): ?>
     <link href="<?= htmlspecialchars($wall['css']) ?>" rel="stylesheet">
     <?php endif; ?>

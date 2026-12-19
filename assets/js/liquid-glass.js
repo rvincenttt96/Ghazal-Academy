@@ -138,12 +138,25 @@
             return;
         }
         main.classList.add('lg-enter');
+        var clearMainTransform = function () {
+            main.classList.remove('lg-enter');
+        };
+        main.addEventListener('animationend', clearMainTransform, { once: true });
+        setTimeout(clearMainTransform, 560);
+
         var cards = main.querySelectorAll(
             '.card, .dashboard-card, .eas-card, .plc-card, .si-card, .edu-cal-card, .term-management-card, .term-dates-card, .classes-card, .supervisor-class-card, .user-management-card'
         );
         cards.forEach(function (el, i) {
+            var delay = Math.min(i * 35, 420);
             el.classList.add('lg-rise');
-            el.style.animationDelay = Math.min(i * 35, 420) + 'ms';
+            el.style.animationDelay = delay + 'ms';
+            var clearCardTransform = function () {
+                el.classList.remove('lg-rise');
+                el.style.animationDelay = '';
+            };
+            el.addEventListener('animationend', clearCardTransform, { once: true });
+            setTimeout(clearCardTransform, delay + 620);
         });
     }
 

@@ -72,14 +72,37 @@ button,
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
+    .sidebar-backdrop {
+        z-index: 1050 !important;
+    }
+
     .mobile-sidebar {
         top: 0 !important;
+        z-index: 1060 !important;
         height: 100dvh !important;
         padding-top: var(--pwa-safe-top) !important;
         padding-bottom: calc(22px + var(--pwa-safe-bottom)) !important;
         overscroll-behavior: contain !important;
         -webkit-overflow-scrolling: touch;
         transition: right 260ms var(--pwa-ease-drawer), left 260ms var(--pwa-ease-drawer) !important;
+    }
+
+    /* Prevent .lg-enter / .lg-rise ancestor transforms from trapping position:fixed modals & sheets on mobile */
+    .main-content.lg-enter {
+        animation: none !important;
+        transform: none !important;
+        filter: none !important;
+    }
+}
+
+/* Prevent iOS Safari & Standalone Web App auto-zoom on form focus (< 16px inputs trigger viewport zoom) */
+@media (pointer: coarse), (max-width: 991.98px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+    select,
+    textarea,
+    .form-control,
+    .form-select {
+        font-size: 16px !important;
     }
 }
 
@@ -265,6 +288,189 @@ button,
     .gzm-pwa-tab,
     .gzm-pwa-tab-ico,
     .gzm-pwa-push-strip-btn {
+        transition: none !important;
+    }
+}
+
+/* Safe-Area & Standalone Bottom-Dock Clearance for All Fixed Page Toasts */
+@media (max-width: 991.98px) {
+    #miToast,
+    #plcToastWrap,
+    #siToastWrap,
+    #tpbToastWrap,
+    .toast-notice,
+    .rc-toast,
+    .asg-toast,
+    .qb-toast,
+    .eas-toast,
+    .tp-toast,
+    .gzm-toast-wrap,
+    .ghazal-ui-toast-wrap {
+        bottom: calc(18px + var(--pwa-safe-bottom)) !important;
+    }
+
+    html.is-standalone-pwa #miToast,
+    html.is-standalone-pwa #plcToastWrap,
+    html.is-standalone-pwa #siToastWrap,
+    html.is-standalone-pwa #tpbToastWrap,
+    html.is-standalone-pwa .toast-notice,
+    html.is-standalone-pwa .rc-toast,
+    html.is-standalone-pwa .asg-toast,
+    html.is-standalone-pwa .qb-toast,
+    html.is-standalone-pwa .eas-toast,
+    html.is-standalone-pwa .tp-toast,
+    html.is-standalone-pwa .gzm-toast-wrap,
+    html.is-standalone-pwa .ghazal-ui-toast-wrap {
+        bottom: calc(78px + var(--pwa-safe-bottom)) !important;
+    }
+}
+
+/* Universal Ghazal Sonner-Style Toast & Non-Blocking OLED Confirm Modal (Replaces alert/confirm) */
+.ghazal-ui-toast-wrap {
+    position: fixed;
+    inset-inline: 16px;
+    bottom: calc(20px + var(--pwa-safe-bottom));
+    z-index: 2200;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.ghazal-ui-toast {
+    pointer-events: auto;
+    max-width: min(440px, calc(100vw - 28px));
+    padding: 11px 16px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    color: #f8fafc;
+    font-family: 'YekanBakhFaNum', Tahoma, sans-serif;
+    font-size: 0.86rem;
+    font-weight: 600;
+    line-height: 1.55;
+    text-align: center;
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+    transition: opacity 180ms var(--pwa-ease-out), transform 180ms var(--pwa-ease-out);
+}
+
+.ghazal-ui-toast.is-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.ghazal-ui-toast.is-ok {
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #d1fae5;
+}
+
+.ghazal-ui-toast.is-err {
+    border-color: rgba(248, 113, 113, 0.5);
+    color: #fee2e2;
+}
+
+.ghazal-ui-confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(5, 8, 15, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms var(--pwa-ease-out);
+}
+
+.ghazal-ui-confirm-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.ghazal-ui-confirm-dialog {
+    width: 100%;
+    max-width: 400px;
+    padding: 20px;
+    border-radius: 20px;
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+    font-family: 'YekanBakhFaNum', Tahoma, sans-serif;
+    direction: rtl;
+    text-align: right;
+    transform: scale(0.95);
+    opacity: 0;
+    transition: transform 200ms var(--pwa-ease-out), opacity 200ms var(--pwa-ease-out);
+}
+
+.ghazal-ui-confirm-backdrop.is-open .ghazal-ui-confirm-dialog {
+    transform: scale(1);
+    opacity: 1;
+}
+
+.ghazal-ui-confirm-title {
+    margin: 0 0 8px;
+    font-size: 1rem;
+    font-weight: 800;
+    color: #f8fafc;
+}
+
+.ghazal-ui-confirm-msg {
+    margin: 0 0 18px;
+    font-size: 0.88rem;
+    line-height: 1.65;
+    color: #cbd5e1;
+    white-space: pre-line;
+}
+
+.ghazal-ui-confirm-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+.ghazal-ui-confirm-btn {
+    min-height: 42px;
+    padding: 9px 18px;
+    border-radius: 12px;
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    transition: transform 130ms var(--pwa-ease-out), background-color 150ms var(--pwa-ease-out);
+}
+
+.ghazal-ui-confirm-btn:active {
+    transform: scale(0.97);
+}
+
+.ghazal-ui-confirm-btn.is-primary {
+    background: linear-gradient(135deg, #e11d48, #be123c);
+    border-color: rgba(251, 113, 133, 0.45);
+    color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gzm-pwa-tabbar,
+    .gzm-pwa-tab,
+    .gzm-pwa-tab svg,
+    .gzm-pwa-push-strip-btn,
+    .ghazal-ui-toast,
+    .ghazal-ui-confirm-backdrop,
+    .ghazal-ui-confirm-dialog,
+    .ghazal-ui-confirm-btn {
         transition: none !important;
     }
 }

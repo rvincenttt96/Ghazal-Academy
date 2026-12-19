@@ -151,11 +151,11 @@ $sms_preview = "اولیا گرامی (فامیلی) برنامه مطالعات
     }
 
     document.querySelectorAll('.sp-send').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', async function () {
             const family = btn.getAttribute('data-family') || '';
             const name = btn.getAttribute('data-name') || '';
             const label = family || name || 'این دانش‌آموز';
-            if (!confirm('پیامک برنامه مطالعاتی برای اولیا گرامی «' + label + '» ارسال شود؟')) {
+            if (!(await window.ghazalConfirm('پیامک برنامه مطالعاتی برای اولیا گرامی «' + label + '» ارسال شود؟'))) {
                 return;
             }
             const prev = btn.textContent;
@@ -168,7 +168,7 @@ $sms_preview = "اولیا گرامی (فامیلی) برنامه مطالعات
             })
             .then(function (r) { return r.json(); })
             .then(function (data) {
-                alert(data.message || (data.ok || data.success ? 'پیامک ارسال شد.' : 'ارسال ناموفق بود.'));
+                window.ghazalToast(data.message || (data.ok || data.success ? 'پیامک ارسال شد.' : 'ارسال ناموفق بود.'), (data.ok || data.success) ? 'ok' : 'err');
                 if (data.ok || data.success) {
                     let badge = btn.parentNode.querySelector('.sp-sent');
                     if (!badge) {
@@ -180,7 +180,7 @@ $sms_preview = "اولیا گرامی (فامیلی) برنامه مطالعات
                 }
             })
             .catch(function () {
-                alert('خطا در ارتباط با سرور.');
+                window.ghazalToast('خطا در ارتباط با سرور.', 'err');
             })
             .finally(function () {
                 btn.disabled = false;

@@ -51,21 +51,6 @@
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
     overflow: hidden;
 }
-    left: 20px;
-    bottom: 88px;
-    z-index: 1400;
-    width: min(400px, calc(100vw - 24px));
-    height: min(560px, calc(100dvh - 120px));
-    display: none;
-    flex-direction: column;
-    border-radius: 18px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(8, 10, 16, 0.78);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-    overflow: hidden;
-}
 
 .sai-root.is-open .sai-panel {
     display: flex;
@@ -305,17 +290,40 @@
     cursor: wait;
 }
 
-@media (max-width: 767.98px) {
+@media (max-width: 991.98px) {
+    /* Hide floating AI toggle inside full-bleed Messenger so it never covers composer */
+    body.gzm-page-active .sai-root:not(.is-page) {
+        display: none !important;
+    }
+
     .sai-toggle {
         left: 12px;
-        bottom: 12px;
+        bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        width: 50px;
+        height: 50px;
+        border-radius: 16px;
     }
+
     .sai-panel {
         left: 8px;
         right: 8px;
         width: auto;
-        bottom: 76px;
-        height: min(70dvh, 560px);
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+        height: min(68dvh, 540px);
+    }
+
+    html.is-standalone-pwa .sai-toggle {
+        bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    }
+
+    html.is-standalone-pwa .sai-panel {
+        bottom: calc(136px + env(safe-area-inset-bottom, 0px));
+        height: min(62dvh, 500px);
+    }
+
+    .sai-form textarea,
+    .sai-root.is-page .sai-form textarea {
+        font-size: 16px;
     }
 }
 
@@ -331,9 +339,14 @@
 
 @media (max-width: 991.98px) {
     .sai-page-wrap {
-        min-height: calc(100dvh - 64px);
-        height: calc(100dvh - 64px);
-        margin: -12px -10px -28px;
+        min-height: calc(100dvh - 64px - env(safe-area-inset-top, 0px));
+        height: calc(100dvh - 64px - env(safe-area-inset-top, 0px));
+        margin: -8px -8px 0;
+    }
+
+    html.is-standalone-pwa .sai-page-wrap {
+        min-height: calc(100dvh - 140px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        height: calc(100dvh - 140px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     }
 }
 
@@ -403,6 +416,24 @@
 }
 
 @media (max-width: 767.98px) {
+    .sai-head-row {
+        flex-wrap: wrap;
+    }
+    .sai-root.is-page .sai-head {
+        padding: 14px 14px 10px;
+    }
+    .sai-root.is-page .sai-log {
+        padding: 12px 14px;
+    }
+    .sai-root.is-page .sai-chips {
+        padding: 0 14px 8px;
+    }
+    .sai-root.is-page .sai-form {
+        padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+    html.is-standalone-pwa .sai-root.is-page .sai-form {
+        padding-bottom: 12px;
+    }
     .sai-root.is-page .sai-bubble {
         max-width: 92%;
     }

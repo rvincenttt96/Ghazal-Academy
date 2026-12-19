@@ -221,7 +221,8 @@ require_once 'layout.php';
     .plc-toast.err { border-color:rgba(239,68,68,.45); background:#2a1219; color:#fecaca; }
     jdp-container { z-index:9999 !important; }
     @media (max-width: 700px) {
-        .plc-grid { grid-template-columns:1fr; }
+        .plc-grid, .plc-offcal-grid { grid-template-columns:1fr; }
+        .plc-day-pills { grid-template-columns:repeat(3, minmax(0, 1fr)); }
         .plc-cards { grid-template-columns:1fr; }
         .plc-header { flex-direction:column; align-items:stretch; }
         .plc-header h1 { font-size:1.35rem; word-break:break-word; }

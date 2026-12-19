@@ -1413,7 +1413,7 @@ function exportTeacherStats(termId, termTitle) {
     .then(res => {
         if (res.success) {
             if (res.data.length === 0) {
-                alert('هیچ کلاسی برای این ترم ثبت نشده است.');
+                window.ghazalToast('هیچ کلاسی برای این ترم ثبت نشده است.');
                 return;
             }
             // تبدیل اطلاعات JSON به شیت اکسل
@@ -1425,18 +1425,18 @@ function exportTeacherStats(termId, termTitle) {
             const date = new Date().toLocaleDateString('fa-IR').replace(/\//g, '-');
             XLSX.writeFile(workbook, `Teachers_Stats_${termTitle}_${date}.xlsx`);
         } else {
-            alert('خطا در دریافت اطلاعات: ' + res.message);
+            window.ghazalToast('خطا در دریافت اطلاعات: ' + res.message);
         }
     })
     .catch(err => {
         console.error(err);
-        alert('خطا در ارتباط با سرور.');
+        window.ghazalToast('خطا در ارتباط با سرور.');
     });
 }
 
 // === توابع عمومی ===
-function deleteTerm(termId) {
-    if (!confirm('آیا مطمئن هستید که می‌خواهید این ترم را حذف کنید؟\nتمام کلاس‌های این ترم نیز حذف خواهند شد.')) {
+async function deleteTerm(termId) {
+    if (!(await window.ghazalConfirm('آیا مطمئن هستید که می‌خواهید این ترم را حذف کنید؟\nتمام کلاس‌های این ترم نیز حذف خواهند شد.'))) {
         return;
     }
     
@@ -1447,19 +1447,19 @@ function deleteTerm(termId) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در حذف ترم');
+        window.ghazalToast('خطا در حذف ترم');
     });
 }
 
-function deleteClass(classId) {
-    if (!confirm('آیا مطمئن هستید که می‌خواهید این کلاس را حذف کنید؟')) {
+async function deleteClass(classId) {
+    if (!(await window.ghazalConfirm('آیا مطمئن هستید که می‌خواهید این کلاس را حذف کنید؟'))) {
         return;
     }
     
@@ -1470,20 +1470,20 @@ function deleteClass(classId) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در حذف کلاس');
+        window.ghazalToast('خطا در حذف کلاس');
     });
 }
 
 // === توابع آرشیو ترم ===
-function restoreTerm(termId) {
-    if (!confirm('آیا مطمئن هستید که می‌خواهید این ترم را از بایگانی بازگردانی کنید؟')) {
+async function restoreTerm(termId) {
+    if (!(await window.ghazalConfirm('آیا مطمئن هستید که می‌خواهید این ترم را از بایگانی بازگردانی کنید؟'))) {
         return;
     }
     
@@ -1494,19 +1494,19 @@ function restoreTerm(termId) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در بازگردانی ترم');
+        window.ghazalToast('خطا در بازگردانی ترم');
     });
 }
 
-function archiveTerm(termId) {
-    if (!confirm('این ترم بایگانی شود؟\nکلاس‌هایی که تیک Forward دارند با همین وضعیت به ترم بعدی می‌روند.\nشهریه حسابداری همان ترم شروع می‌ماند و به ترم بعد منتقل نمی‌شود.')) {
+async function archiveTerm(termId) {
+    if (!(await window.ghazalConfirm('این ترم بایگانی شود؟\nکلاس‌هایی که تیک Forward دارند با همین وضعیت به ترم بعدی می‌روند.\nشهریه حسابداری همان ترم شروع می‌ماند و به ترم بعد منتقل نمی‌شود.'))) {
         return;
     }
     
@@ -1517,14 +1517,14 @@ function archiveTerm(termId) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در بایگانی ترم');
+        window.ghazalToast('خطا در بایگانی ترم');
     });
 }
 
@@ -1541,19 +1541,19 @@ function setClassForward(input, classId) {
     .then(data => {
         if (!data.success) {
             input.checked = !on;
-            alert(data.message || 'خطا در ذخیره Forward');
+            window.ghazalToast(data.message || 'خطا در ذخیره Forward');
             return;
         }
         if (label) label.classList.toggle('is-on', !!on);
     })
     .catch(() => {
         input.checked = !on;
-        alert('خطا در ذخیره Forward');
+        window.ghazalToast('خطا در ذخیره Forward');
     });
 }
 
-function archiveClass(classId) {
-    if (!confirm('آیا مطمئن هستید که می‌خواهید این کلاس را آرشیو کنید؟\nاین کلاس از لیست کلاس‌های فعال پنهان خواهد شد.')) {
+async function archiveClass(classId) {
+    if (!(await window.ghazalConfirm('آیا مطمئن هستید که می‌خواهید این کلاس را آرشیو کنید؟\nاین کلاس از لیست کلاس‌های فعال پنهان خواهد شد.'))) {
         return;
     }
     
@@ -1564,19 +1564,19 @@ function archiveClass(classId) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در آرشیو کلاس');
+        window.ghazalToast('خطا در آرشیو کلاس');
     });
 }
 
-function unarchiveClass(classId) {
-    if (!confirm('آیا مطمئن هستید که می‌خواهید این کلاس را از آرشیو خارج کرده و دوباره فعال کنید؟')) {
+async function unarchiveClass(classId) {
+    if (!(await window.ghazalConfirm('آیا مطمئن هستید که می‌خواهید این کلاس را از آرشیو خارج کرده و دوباره فعال کنید؟'))) {
         return;
     }
     
@@ -1587,14 +1587,14 @@ function unarchiveClass(classId) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در بازگردانی کلاس');
+        window.ghazalToast('خطا در بازگردانی کلاس');
     });
 }
 
@@ -1758,7 +1758,7 @@ function removeEditSelectedStudent(studentId, event) {
     renderEditSelectedStudents();
 }
 
-function saveClassEdit() {
+async function saveClassEdit() {
     const formData = new FormData(document.getElementById('edit-class-form'));
     const rosterReady = !!window.editStudentsLoaded && !window.editStudentsLoadError;
     const studentIds = [];
@@ -1768,7 +1768,7 @@ function saveClassEdit() {
         });
     }
     if (rosterReady && studentIds.length === 0) {
-        if (!confirm('هیچ شاگردی انتخاب نشده. اگر ذخیره کنید لیست شاگردهای این کلاس خالی می‌ماند. ادامه می‌دهید؟')) {
+        if (!(await window.ghazalConfirm('هیچ شاگردی انتخاب نشده. اگر ذخیره کنید لیست شاگردهای این کلاس خالی می‌ماند. ادامه می‌دهید؟'))) {
             return;
         }
     }
@@ -1805,7 +1805,7 @@ function saveClassEdit() {
         });
     })
     .then(result => {
-        alert(result.message || (result.success ? 'ذخیره شد' : 'خطا در ذخیره تغییرات'));
+        window.ghazalToast(result.message || (result.success ? 'ذخیره شد' : 'خطا در ذخیره تغییرات'));
         if (result.success) {
             bootstrap.Modal.getInstance(document.getElementById('editClassModal')).hide();
             location.reload();
@@ -1813,7 +1813,7 @@ function saveClassEdit() {
     })
     .catch(error => {
         console.error('Save error:', error);
-        alert('خطا در ذخیره تغییرات. اگر روز و ساعت عوض شد، لیست شاگردها را دوباره باز کنید تا خالی نماند.');
+        window.ghazalToast('خطا در ذخیره تغییرات. اگر روز و ساعت عوض شد، لیست شاگردها را دوباره باز کنید تا خالی نماند.');
     });
 }
 
@@ -1839,12 +1839,12 @@ document.getElementById('term-form')?.addEventListener('submit', function(e) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) location.reload();
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در ارتباط با سرور.');
+        window.ghazalToast('خطا در ارتباط با سرور.');
     });
 });
 
@@ -1876,11 +1876,11 @@ document.getElementById('saveTermDatesBtn')?.addEventListener('click', function 
     fetch('save-term-dates.php', { method: 'POST', body: body })
         .then(function (r) { return r.json(); })
         .then(function (data) {
-            alert(data.message || 'ذخیره شد.');
+            window.ghazalToast(data.message || 'ذخیره شد.');
             if (data.success) location.reload();
         })
         .catch(function () {
-            alert('خطا در ذخیره تاریخ ترم‌ها.');
+            window.ghazalToast('خطا در ذخیره تاریخ ترم‌ها.');
         });
 });
 
@@ -2044,11 +2044,11 @@ document.getElementById('saveTermDatesBtn')?.addEventListener('click', function 
         var start = document.getElementById('cal_starts_on').value || '';
         var end = document.getElementById('cal_ends_on').value || '';
         if (termId === '0') {
-            alert('ترم انتخاب نشده است.');
+            window.ghazalToast('ترم انتخاب نشده است.');
             return;
         }
         if (!start) {
-            alert('تاریخ شروع را مشخص کنید.');
+            window.ghazalToast('تاریخ شروع را مشخص کنید.');
             return;
         }
         var body = new FormData();
@@ -2058,11 +2058,11 @@ document.getElementById('saveTermDatesBtn')?.addEventListener('click', function 
         body.append('ends_on', end);
         jsonFetch('save-term-dates.php', body)
             .then(function (res) {
-                alert(res.message || 'ذخیره شد.');
+                window.ghazalToast(res.message || 'ذخیره شد.');
                 if (res.success) location.reload();
             })
             .catch(function (err) {
-                alert(err.message || 'خطا در ذخیره تاریخ.');
+                window.ghazalToast(err.message || 'خطا در ذخیره تاریخ.');
             });
     });
 

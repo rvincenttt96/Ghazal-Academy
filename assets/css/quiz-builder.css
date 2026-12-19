@@ -787,8 +787,22 @@
 }
 
 @media (max-width: 760px) {
+    .qb-upload-grid,
+    .qb-builder-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .qb-field select,
+    .qb-field input[type="file"],
+    .qb-field input[type="number"],
+    .qb-q input:not([type="radio"]):not([type="checkbox"]),
+    .qb-q textarea,
+    .qb-q select,
+    .qb-topic textarea,
+    .qb-topic-editor {
+        font-size: 16px;
+    }
     .qb-timer {
-        top: 56px;
+        top: calc(56px + env(safe-area-inset-top, 0px));
     }
     .qb-take-actions .qb-btn {
         flex: 1;

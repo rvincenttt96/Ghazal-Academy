@@ -339,14 +339,14 @@ document.getElementById('user-form').addEventListener('submit', function(e) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در ارتباط با سرور.');
+        window.ghazalToast('خطا در ارتباط با سرور.');
     });
 });
 
@@ -364,7 +364,7 @@ function savePassword() {
     const form = document.getElementById('password-form');
     const formData = new FormData(form);
     if (formData.get('new_password') !== formData.get('confirm_password')) {
-        alert('رمز عبور و تأیید آن یکسان نیستند!');
+        window.ghazalToast('رمز عبور و تأیید آن یکسان نیستند!');
         return;
     }
     fetch('save-user.php', {
@@ -373,23 +373,23 @@ function savePassword() {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             bootstrap.Modal.getInstance(document.getElementById('passwordModal')).hide();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در ارتباط با سرور.');
+        window.ghazalToast('خطا در ارتباط با سرور.');
     });
 }
 // حذف کاربر
-function deleteUser(userId, fullName, userType) {
+async function deleteUser(userId, fullName, userType) {
     let userTypeName = 'دانش‌آموز';
     if (userType === 'teacher') userTypeName = 'معلم';
     if (userType === 'supervisor') userTypeName = 'سوپروایزر';
     
-    if (!confirm(`آیا مطمئن هستید که می‌خواهید ${userTypeName} "${fullName}" را حذف کنید؟\nاین عمل غیرقابل بازگشت است.`)) {
+    if (!(await window.ghazalConfirm(`آیا مطمئن هستید که می‌خواهید ${userTypeName} "${fullName}" را حذف کنید؟\nاین عمل غیرقابل بازگشت است.`))) {
         return;
     }
     
@@ -404,14 +404,14 @@ function deleteUser(userId, fullName, userType) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در حذف کاربر.');
+        window.ghazalToast('خطا در حذف کاربر.');
     });
 }
 
@@ -442,12 +442,12 @@ function editUser(userId, userType) {
             const modal = new bootstrap.Modal(document.getElementById('editUserModal'));
             modal.show();
         } else {
-            alert('خطا: ' + data.message);
+            window.ghazalToast('خطا: ' + data.message);
         }
     })
     .catch(error => {
         console.error('Error loading user data:', error);
-        alert('خطا در بارگذاری اطلاعات کاربر.');
+        window.ghazalToast('خطا در بارگذاری اطلاعات کاربر.');
     });
 }
 
@@ -459,7 +459,7 @@ function saveUserEdit() {
     
     // اعتبارسنجی سمت کلاینت
     if (!username || !fullName) {
-        alert('لطفاً فیلدهای ستاره‌دار را پر کنید.');
+        window.ghazalToast('لطفاً فیلدهای ستاره‌دار را پر کنید.');
         return;
     }
     
@@ -471,7 +471,7 @@ function saveUserEdit() {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             bootstrap.Modal.getInstance(document.getElementById('editUserModal')).hide();
             location.reload();
@@ -479,7 +479,7 @@ function saveUserEdit() {
     })
     .catch(error => {
         console.error('Save Error:', error);
-        alert('خطا در ذخیره تغییرات.');
+        window.ghazalToast('خطا در ذخیره تغییرات.');
     });
 }
 // جستجوی هوشمند

@@ -338,13 +338,13 @@ function saveSupervisorScores(e, teacherId) {
                     data.overall_mark >= 60 ? 'bg-warning text-dark' : 'bg-danger text-white'
                 );
             }
-            alert(data.message || 'ارزیابی ذخیره شد.');
+            window.ghazalToast(data.message || 'ارزیابی ذخیره شد.', 'ok');
         } else {
-            alert('خطا: ' + (data.message || 'خطا در ذخیره'));
+            window.ghazalToast('خطا: ' + (data.message || 'خطا در ذخیره'), 'err');
         }
     })
     .catch(err => {
-        alert('خطا در برقراری ارتباط با سرور.');
+        window.ghazalToast('خطا در برقراری ارتباط با سرور.', 'err');
     });
 }
 
@@ -420,11 +420,11 @@ function toggleItemExemption(classId, itemKey, teacherId, termId) {
                 );
             }
         } else {
-            alert('خطا: ' + (data.message || 'خطا در عملیات'));
+            window.ghazalToast('خطا: ' + (data.message || 'خطا در عملیات'), 'err');
         }
     })
     .catch(err => {
-        alert('خطا در برقراری ارتباط با سرور.');
+        window.ghazalToast('خطا در برقراری ارتباط با سرور.', 'err');
     });
 }
 
@@ -486,11 +486,11 @@ function toggleManualExemption(teacherId, termId, itemKey) {
                 );
             }
         } else {
-            alert('خطا: ' + (data.message || 'خطا در عملیات'));
+            window.ghazalToast('خطا: ' + (data.message || 'خطا در عملیات'), 'err');
         }
     })
     .catch(err => {
-        alert('خطا در برقراری ارتباط با سرور.');
+        window.ghazalToast('خطا در برقراری ارتباط با سرور.', 'err');
     });
 }
 </script>

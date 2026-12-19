@@ -94,7 +94,7 @@ $teachers_info_active = in_array($current_page, [
     <link href="/assets/css/dashboard-style.css?v=<?= time() ?>" rel="stylesheet">
     <link href="/assets/css/liquid-glass.css?v=lm1" rel="stylesheet">
     <link href="/assets/css/supervisor/supervisor-landscape.css?v=s4" rel="stylesheet">
-    <link href="/assets/css/pwa-native.css?v=pwa4" rel="stylesheet">
+    <link href="/assets/css/pwa-native.css?v=pwa5" rel="stylesheet">
     
 <style>
     body, input, button, select, textarea, .form-control {

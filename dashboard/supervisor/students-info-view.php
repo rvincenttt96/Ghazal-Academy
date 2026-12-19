@@ -161,8 +161,13 @@ $labels = students_info_quiz_labels();
 .rc-header { text-align:center; margin-bottom:24px; }
 .rc-student-info, .rc-grades-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px; }
 .rc-grade-card, .rc-info-item { background:rgba(255,255,255,.04); border-radius:14px; padding:14px; }
-.rc-highlight-card { grid-column:span 2; display:flex; justify-content:space-between; background:rgba(233,69,96,.18); border-radius:14px; padding:16px; }
-.rc-final-score { font-size:2rem; font-weight:900; color:#e94560; }
+.rc-highlight-card { grid-column:span 2; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:rgba(233,69,96,.18); border-radius:14px; padding:16px; }
+.rc-final-score { font-size:2rem; font-weight:900; color:#e94560; font-variant-numeric:tabular-nums; }
+@media (max-width: 520px) {
+    .report-canvas { padding:18px 14px; border-radius:18px; }
+    .rc-student-info, .rc-grades-grid { grid-template-columns:1fr; gap:10px; }
+    .rc-highlight-card { grid-column:span 1; }
+}
 </style>
 
 <div class="modal fade" id="reportCardModal" tabindex="-1" aria-hidden="true">

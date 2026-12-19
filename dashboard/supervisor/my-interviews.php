@@ -286,7 +286,7 @@ require_once 'layout.php';
 }
 .mi-incoming-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
     gap: 12px;
 }
 .mi-incoming-card {
@@ -347,8 +347,23 @@ require_once 'layout.php';
 /* Interview Cards Grid */
 .mi-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(370px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
     gap: 18px;
+}
+@media (max-width: 575.98px) {
+    .mi-card {
+        padding: 14px !important;
+    }
+    .mi-card-head {
+        flex-wrap: wrap;
+    }
+    .mi-filters-bar > * {
+        width: 100%;
+    }
+    .mi-search-input, .mi-status-select {
+        width: 100%;
+        font-size: 16px;
+    }
 }
 .mi-card {
     background: #ffffff !important;

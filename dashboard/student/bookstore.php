@@ -53,7 +53,7 @@ function student_bookstore_render_order(array $order): void
     ?>
     <article class="bookstore-order" id="order-<?= htmlspecialchars($tracking, ENT_QUOTES, 'UTF-8') ?>">
         <div class="bookstore-order-head">
-            <h3><?= htmlspecialchars((string)($order['title'] ?? 'سفارش کتاب'), ENT_QUOTES, 'UTF-8') ?></h3>
+            <h3><bdi><?= htmlspecialchars((string)($order['title'] ?? 'سفارش کتاب'), ENT_QUOTES, 'UTF-8') ?></bdi></h3>
             <span class="bookstore-badge <?= student_bookstore_badge_class($status) ?>"><?= htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8') ?></span>
         </div>
         <?php if ($pickupCode !== ''): ?>
@@ -85,7 +85,7 @@ function student_bookstore_render_order(array $order): void
     <?php
 }
 ?>
-<link href="../../assets/css/student/student-bookstore.css?v=bs4" rel="stylesheet">
+<link href="../../assets/css/student/student-bookstore.css?v=bs5" rel="stylesheet">
 <style>
 .bs-num { font-variant-numeric: tabular-nums; }
 .bs-pickup-box {

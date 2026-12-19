@@ -7,8 +7,9 @@ use Shuchkin\SimpleXLSX;
 require_role('supervisor');
 ?>
 
-<div class="dashboard-header">
+<div class="dashboard-header d-flex justify-content-between align-items-center flex-wrap gap-2">
     <h1 class="mb-0">Import Users from Excel</h1>
+    <a href="users.php" class="btn btn-outline-light btn-sm">بازگشت به کاربران</a>
 </div>
 
 <div class="card">

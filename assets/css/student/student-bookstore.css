@@ -248,13 +248,15 @@
 .bookstore-order-head {
     display: flex;
     justify-content: space-between;
-    gap: 10px;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    align-items: center;
     margin-bottom: 10px;
 }
 .bookstore-order-head h3 {
     margin: 0;
     font-size: 0.95rem;
+    min-width: 0;
 }
 .bookstore-badge {
     display: inline-block;

@@ -244,10 +244,10 @@ $err = trim((string)($_GET['error'] ?? ''));
             })
             .then(function (r) { return r.json(); })
             .then(function (data) {
-                alert(data.message || (data.success ? 'ذخیره شد.' : 'خطا'));
-                if (data.success) location.reload();
+                window.ghazalToast(data.message || (data.success ? 'ذخیره شد.' : 'خطا'), data.success ? 'ok' : 'err');
+                if (data.success) setTimeout(function () { location.reload(); }, 650);
             })
-            .catch(function () { alert('خطا در ذخیره اطلاعات.'); });
+            .catch(function () { window.ghazalToast('خطا در ذخیره اطلاعات.', 'err'); });
         });
     }
 
@@ -268,17 +268,17 @@ $err = trim((string)($_GET['error'] ?? ''));
             })
             .then(function (r) { return r.json(); })
             .then(function (data) {
-                alert(data.message || (data.success ? 'ثبت شد.' : 'خطا'));
-                if (data.success) location.reload();
+                window.ghazalToast(data.message || (data.success ? 'ثبت شد.' : 'خطا'), data.success ? 'ok' : 'err');
+                if (data.success) setTimeout(function () { location.reload(); }, 650);
             })
-            .catch(function () { alert('خطا در ثبت استاد.'); });
+            .catch(function () { window.ghazalToast('خطا در ثبت استاد.', 'err'); });
         });
     }
 
     document.querySelectorAll('.ti-delete').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', async function () {
             const name = btn.getAttribute('data-name') || '';
-            if (!confirm('استاد «' + name + '» حذف شود؟')) return;
+            if (!(await window.ghazalConfirm('استاد «' + name + '» حذف شود؟'))) return;
             fetch('teachers-info-save.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -286,10 +286,10 @@ $err = trim((string)($_GET['error'] ?? ''));
             })
             .then(function (r) { return r.json(); })
             .then(function (data) {
-                alert(data.message || (data.success ? 'حذف شد.' : 'خطا'));
-                if (data.success) location.reload();
+                window.ghazalToast(data.message || (data.success ? 'حذف شد.' : 'خطا'), data.success ? 'ok' : 'err');
+                if (data.success) setTimeout(function () { location.reload(); }, 650);
             })
-            .catch(function () { alert('خطا در حذف استاد.'); });
+            .catch(function () { window.ghazalToast('خطا در حذف استاد.', 'err'); });
         });
     });
 })();

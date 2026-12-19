@@ -109,17 +109,10 @@ $student_nav_items = [
         'icon' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path opacity=".4" fill="currentColor" d="M192 96C174.3 96 160 110.3 160 128L160 512C160 529.7 174.3 544 192 544L480 544C497.7 544 512 529.7 512 512L512 128C512 110.3 497.7 96 480 96L192 96z"/><path fill="currentColor" d="M160 128C160 92.7 188.7 64 224 64L480 64C515.3 64 544 92.7 544 128L544 512C544 547.3 515.3 576 480 576L192 576C174.3 576 160 561.7 160 544C160 526.3 174.3 512 192 512L448 512C465.7 512 480 497.7 480 480L480 128C480 110.3 465.7 96 448 96L192 96C174.3 96 160 110.3 160 128zM240 176C240 167.2 247.2 160 256 160L416 160C424.8 160 432 167.2 432 176C432 184.8 424.8 192 416 192L256 192C247.2 192 240 184.8 240 176zM256 256C247.2 256 240 263.2 240 272C240 280.8 247.2 288 256 288L416 288C424.8 288 432 280.8 432 272C432 263.2 424.8 256 416 256L256 256z"/></svg>'
     ],
     [
-        'id' => 'announcements',
-        'url' => 'announcements.php',
-        'title' => st_t('nav_announcements', 'اطلاعیه‌ها'),
-        'active' => in_array($current_page, ['announcements.php', 'communique.php'], true),
-        'icon' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path opacity=".4" fill="currentColor" d="M128 432.6C128 441.1 134.9 448 143.4 448L496.6 448C505.1 448 512 441.1 512 432.6C512 429.1 510.8 425.7 508.6 423L498.5 410.4C465.8 369.5 448 318.7 448 266.3L448 256C448 185.3 390.7 128 320 128C249.3 128 192 185.3 192 256L192 266.3C192 318.7 174.2 369.5 141.4 410.4L131.4 423C129.2 425.7 128 429.1 128 432.6z"/><path fill="currentColor" d="M320 64C311.2 64 304 71.2 304 80L304 96.8C223.1 104.8 160 173 160 256L160 266.3C160 311.4 144.6 355.2 116.5 390.4L106.4 403C99.7 411.4 96 421.9 96 432.6C96 458.8 117.2 480 143.4 480L496.6 480C522.8 480 544 458.8 544 432.6C544 421.8 540.3 411.4 533.6 403L523.5 390.4C495.3 355.2 480 311.4 480 266.3L480 256C480 173 416.9 104.8 336 96.8L336 80C336 71.2 328.8 64 320 64zM320 128C390.7 128 448 185.3 448 256L448 266.3C448 318.7 465.8 369.5 498.6 410.4L508.6 423C510.8 425.7 512 429.1 512 432.6C512 441.1 505.1 448 496.6 448L143.4 448C134.9 448 128 441.1 128 432.6C128 429.1 129.2 425.7 131.4 423L141.5 410.4C174.2 369.5 192 318.7 192 266.3L192 256C192 185.3 249.3 128 320 128zM252.1 528C262 556 288.7 576 320 576C351.3 576 378 556 387.9 528L352 528C344.7 537.7 333.1 544 320 544C306.9 544 295.3 537.7 288 528L252.1 528z"/></svg>'
-    ],
-    [
         'id' => 'messages',
         'url' => 'messages.php',
-        'title' => st_t('nav_messages', 'پیام‌رسان'),
-        'active' => ($current_page === 'messages.php'),
+        'title' => st_t('nav_messages', 'پیام‌رسان و اطلاعیه‌ها'),
+        'active' => in_array($current_page, ['messages.php', 'announcements.php', 'communique.php'], true),
         'icon' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path opacity=".4" fill="currentColor" d="M32 128l0 224c0 35.3 28.7 64 64 64l40 0c13.3 0 24 10.7 24 24l0 68 112-84c6.9-5.2 15.3-8 24-8l120 0c35.3 0 64-28.7 64-64l0-224c0-35.3-28.7-64-64-64L96 64c-35.3 0-64 28.7-64 64z"/><path fill="currentColor" d="M179.2 533.6l112-84c1.4-1 3.1-1.6 4.8-1.6l120 0c53 0 96-43 96-96l0-224c0-53-43-96-96-96L96 32C43 32 0 75 0 128L0 352c0 53 43 96 96 96l32 0 0 68c0 15.5 12.5 28 28 28 6.1 0 12-2 16.8-5.6l6.4-4.8z"/></svg>'
     ],
     [
@@ -153,7 +146,7 @@ $student_exit_icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 6
     <?php endif; ?>
     <link href="../../assets/css/dashboard-style.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/dashboard-style.css') ?: 1 ?>" rel="stylesheet">
     <link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
-    <link href="/assets/css/pwa-native.css?v=pwa4" rel="stylesheet">
+    <link href="/assets/css/pwa-native.css?v=pwa5" rel="stylesheet">
 <link rel="manifest" href="manifest.json?v=pwa4" crossorigin="use-credentials">
 <meta name="theme-color" content="#0b0f19">
 <script>

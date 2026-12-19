@@ -52,8 +52,9 @@ $students = $stmt->fetchAll();
 }
 </style>
 
-<div class="dashboard-header">
-    <h1 class="mb-0">Add a new class - <?= htmlspecialchars($term_title) ?></h1>
+<div class="dashboard-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h1 class="mb-0">Add a new class - <bdi dir="ltr"><?= htmlspecialchars($term_title) ?></bdi></h1>
+    <a href="terms.php" class="btn btn-outline-light btn-sm">بازگشت به ترم‌ها</a>
 </div>
 
 <div class="card term-management-card">
@@ -274,14 +275,14 @@ document.getElementById('class-form').addEventListener('submit', function(e) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        if (window.ghazalToast) window.ghazalToast(data.message, data.success ? 'ok' : 'err');
         if (data.success) {
-            window.location.href = 'terms.php';
+            setTimeout(() => { window.location.href = 'terms.php'; }, 600);
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در ارتباط با سرور.');
+        if (window.ghazalToast) window.ghazalToast('خطا در ارتباط با سرور.', 'err');
     });
 });
 </script>

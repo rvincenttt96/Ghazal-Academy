@@ -378,8 +378,8 @@ function homework_setEditDate(date) {
 }
 
 // حذف تاریخ تکالیف
-function deleteHomeworkDate(date) {
-    if (!confirm(`آیا مطمئن هستید که می‌خواهید تاریخ ${date} را حذف کنید؟\nاین عمل غیرقابل بازگشت است.`)) {
+async function deleteHomeworkDate(date) {
+    if (!(await window.ghazalConfirm(`آیا مطمئن هستید که می‌خواهید تاریخ ${date} را حذف کنید؟\nاین عمل غیرقابل بازگشت است.`))) {
         return;
     }
     
@@ -394,7 +394,7 @@ function deleteHomeworkDate(date) {
     })
     .then(response => response.json())
     .then(data => {
-        alert(data.message);
+        window.ghazalToast(data.message);
         if (data.success) {
             bootstrap.Modal.getInstance(document.getElementById('editHomeworkModal')).hide();
             location.reload();
@@ -402,7 +402,7 @@ function deleteHomeworkDate(date) {
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('خطا در حذف تاریخ.');
+        window.ghazalToast('خطا در حذف تاریخ.');
     });
 }
 
@@ -422,7 +422,7 @@ function homework_updateModalStatus(studentId, status) {
 function homework_saveEdit() {
     const dateInput = document.getElementById('edit-class-date');
     if (!dateInput || !dateInput.value) {
-        alert('تاریخ معتبر نیست.');
+        window.ghazalToast('تاریخ معتبر نیست.');
         return;
     }
     
@@ -445,16 +445,16 @@ function homework_saveEdit() {
     })
     .then(data => {
         if (data.success) {
-            alert('تغییرات ذخیره شد.');
+            window.ghazalToast('تغییرات ذخیره شد.');
             bootstrap.Modal.getInstance(document.getElementById('editHomeworkModal')).hide();
             location.reload();
         } else {
-            alert('خطا: ' + (data.message || 'نا مشخص'));
+            window.ghazalToast('خطا: ' + (data.message || 'نا مشخص'));
         }
     })
     .catch(error => {
         console.error('خطا در درخواست:', error);
-        alert('خطا در ارتباط با سرور.\nجزئیات در کنسول مرورگر.');
+        window.ghazalToast('خطا در ارتباط با سرور.\nجزئیات در کنسول مرورگر.');
     });
 }
 

@@ -6,8 +6,8 @@
 <?php if (!empty($wall) && !empty($wall['css'])): ?>
 <link href="<?= htmlspecialchars($wall['css']) ?>" rel="stylesheet">
 <?php endif; ?>
-<script src="/assets/js/liquid-glass.js?v=lg22"></script>
-<script src="/assets/js/messenger-global.js?v=mg9"></script>
+<script src="/assets/js/liquid-glass.js?v=lg23"></script>
+<script src="/assets/js/messenger-global.js?v=mg10"></script>
 <script>
 // منوی موبایل
 document.addEventListener('DOMContentLoaded', function() {
