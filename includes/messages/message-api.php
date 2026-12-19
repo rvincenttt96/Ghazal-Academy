@@ -18,8 +18,21 @@ if (!$me) {
     msg_json(['status' => 'error', 'success' => false, 'message' => 'دسترسی غیرمجاز. لطفاً دوباره وارد شوید.'], 401);
 }
 
+// Enforce remote session revocation ("End session" from Devices list)
+if (function_exists('push_is_session_revoked') && push_is_session_revoked($pdo, session_id())) {
+    $_SESSION = [];
+    @session_destroy();
+    msg_json(['status' => 'error', 'success' => false, 'message' => 'این نشست از دستگاه دیگری پایان داده شده است. لطفاً دوباره وارد شوید.'], 401);
+}
+
 msg_ensure_schema($pdo);
 $action = trim((string)($_GET['action'] ?? $_POST['action'] ?? ''));
+
+// Track active device heartbeat for Telegram-style smart push routing
+$req_device_key = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['device_key'] ?? $_POST['device_key'] ?? ''));
+if (in_array($action, ['bootstrap', 'poll', 'unread_count'], true)) {
+    push_touch_device($pdo, $me['id'], $req_device_key, session_id());
+}
 
 // Process any due scheduled messages cleanly
 if (in_array($action, ['bootstrap', 'poll', 'unread_count', 'schedule_list'], true)) {
@@ -473,24 +486,85 @@ try {
             msg_json(['status' => 'error', 'success' => false, 'message' => 'اطلاعات اشتراک اعلان ناقص است.'], 400);
         }
         $ua = mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 240);
+        $dkey = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['device_key'] ?? ''));
+        $sid = session_id();
+        $dlabel = push_device_label($ua);
+
+        // Deduplicate old subscriptions from the exact same browser device_key
+        if ($dkey !== '') {
+            $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE user_id = ? AND device_key = ? AND endpoint != ?")
+                ->execute([$me['id'], $dkey, $endpoint]);
+        }
+
         $st = $pdo->prepare("
-            INSERT INTO messenger_push_subscriptions (user_id, role, endpoint, p256dh, auth, user_agent, fail_count, last_used_at)
-            VALUES (?, ?, ?, ?, ?, ?, 0, NOW())
+            INSERT INTO messenger_push_subscriptions (user_id, role, device_key, session_id, device_label, endpoint, p256dh, auth, user_agent, fail_count, last_used_at, last_active_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NOW(), NOW())
             ON DUPLICATE KEY UPDATE
                 user_id = VALUES(user_id),
                 role = VALUES(role),
+                device_key = COALESCE(NULLIF(VALUES(device_key), ''), device_key),
+                session_id = VALUES(session_id),
+                device_label = VALUES(device_label),
                 p256dh = VALUES(p256dh),
                 auth = VALUES(auth),
                 user_agent = VALUES(user_agent),
                 fail_count = 0,
+                last_active_at = NOW(),
                 updated_at = NOW()
         ");
-        $st->execute([$me['id'], $me['role'], $endpoint, $p256dh, $auth, $ua]);
+        $st->execute([$me['id'], $me['role'], $dkey !== '' ? $dkey : null, $sid, $dlabel, $endpoint, $p256dh, $auth, $ua]);
         $pdo->prepare("
             INSERT INTO messenger_notification_prefs (user_id, push_enabled) VALUES (?, 1)
             ON DUPLICATE KEY UPDATE push_enabled = 1
         ")->execute([$me['id']]);
         msg_json(['status' => 'success', 'success' => true, 'message' => 'اعلان روی این دستگاه فعال شد.']);
+    }
+
+    if ($action === 'device_list') {
+        push_ensure_schema($pdo);
+        $cur_sid = session_id();
+        $cur_dk = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['device_key'] ?? ''));
+        $st = $pdo->prepare("
+            SELECT id, device_key, session_id, device_label, last_active_at, last_used_at, created_at
+            FROM messenger_push_subscriptions
+            WHERE user_id = ?
+            ORDER BY COALESCE(last_active_at, last_used_at, created_at) DESC
+            LIMIT 20
+        ");
+        $st->execute([$me['id']]);
+        $items = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $is_cur = ($cur_dk !== '' && (string)$r['device_key'] === $cur_dk)
+                || ($cur_sid !== '' && (string)$r['session_id'] === $cur_sid);
+            $items[] = [
+                'id' => (int)$r['id'],
+                'label' => (string)($r['device_label'] ?: 'مرورگر'),
+                'last_active' => (string)($r['last_active_at'] ?: $r['last_used_at'] ?: $r['created_at']),
+                'is_current' => $is_cur,
+            ];
+        }
+        msg_json(['status' => 'success', 'success' => true, 'devices' => $items]);
+    }
+
+    if ($action === 'device_revoke' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        push_ensure_schema($pdo);
+        $dev_id = (int)($_POST['device_id'] ?? 0);
+        if ($dev_id < 1) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'شناسه دستگاه نامعتبر است.'], 400);
+        }
+        $st = $pdo->prepare("SELECT id, session_id FROM messenger_push_subscriptions WHERE id = ? AND user_id = ? LIMIT 1");
+        $st->execute([$dev_id, $me['id']]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            msg_json(['status' => 'error', 'success' => false, 'message' => 'دستگاه یافت نشد.'], 404);
+        }
+        $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE id = ? AND user_id = ?")->execute([$dev_id, $me['id']]);
+        if (!empty($row['session_id']) && (string)$row['session_id'] !== session_id()) {
+            try {
+                $pdo->prepare("INSERT IGNORE INTO messenger_revoked_sessions (session_id) VALUES (?)")->execute([(string)$row['session_id']]);
+            } catch (Throwable $e) {}
+        }
+        msg_json(['status' => 'success', 'success' => true, 'message' => 'نشست دستگاه با موفقیت پایان یافت و اعلانش قطع شد.']);
     }
 
     if ($action === 'push_unsubscribe' && $_SERVER['REQUEST_METHOD'] === 'POST') {

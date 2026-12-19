@@ -5,6 +5,20 @@
     const isMessagesPage = /\/messages\.php(?:$|\?)/.test(window.location.pathname + window.location.search);
     const STORAGE_MSG_KEY = 'gzm_alerted_msg_id_v2';
     const STORAGE_BCAST_KEY = 'gzm_alerted_bcast_cnt_v2';
+    const DEVICE_KEY_NAME = 'gzm_device_key_v1';
+
+    function getDeviceKey() {
+        let dk = '';
+        try {
+            dk = localStorage.getItem(DEVICE_KEY_NAME) || '';
+            if (!dk) {
+                dk = 'dev_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
+                localStorage.setItem(DEVICE_KEY_NAME, dk);
+            }
+        } catch (e) {}
+        return dk;
+    }
+    window.__gzmDeviceKey = getDeviceKey();
 
     // Inject minimal scoped styles for sidebar badge & global toast
     const style = document.createElement('style');
@@ -191,7 +205,7 @@
     async function checkUnread() {
         if (document.visibilityState === 'hidden') return;
         try {
-            const r = await fetch('ajax-messages.php?action=unread_count', { credentials: 'same-origin' });
+            const r = await fetch('ajax-messages.php?action=unread_count&device_key=' + encodeURIComponent(window.__gzmDeviceKey || ''), { credentials: 'same-origin' });
             if (!r.ok) return;
             const ct = r.headers.get('content-type') || '';
             if (ct.indexOf('json') === -1) return;
@@ -241,6 +255,7 @@
             fd.append('endpoint', json.endpoint);
             fd.append('p256dh', json.keys.p256dh);
             fd.append('auth', json.keys.auth);
+            fd.append('device_key', window.__gzmDeviceKey || '');
             fetch('ajax-messages.php?action=push_subscribe', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(() => {});
         } catch (e) {}
     }

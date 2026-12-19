@@ -7,7 +7,7 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
-<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg9">
+<link rel="stylesheet" href="../../assets/css/messenger.css?v=msg10">
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"
@@ -157,20 +157,29 @@ $is_sup = ($msg_role === 'supervisor');
                     </div>
 
                     <form class="gzm-composer" id="gzmComposerForm">
-                        <label class="gzm-icon-btn" title="پیوست تصویر یا فایل (حداکثر ۱۵ مگابایت)" style="margin:0;">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                        <div class="gzm-attach-menu-wrap" id="gzmAttachMenuWrap">
+                            <button type="button" class="gzm-icon-btn gzm-plus-btn" id="gzmAttachMenuBtn" aria-label="پیوست و ابزارها" title="پیوست و ابزارها">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                            </button>
+                            <div class="gzm-attach-popover" id="gzmAttachPopover" aria-hidden="true">
+                                <label class="gzm-pop-item" for="gzmFileInput">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                                    <span>پیوست فایل یا تصویر</span>
+                                </label>
+                                <?php if ($is_sup): ?>
+                                <button type="button" class="gzm-pop-item" id="gzmSchedChatBtn">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                    <span>ارسال زمان‌بندی‌شده</span>
+                                </button>
+                                <?php endif; ?>
+                            </div>
                             <input type="file" id="gzmFileInput" style="display:none;" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,audio/*">
-                        </label>
-                        <button type="button" class="gzm-icon-btn" id="gzmMicBtn" title="ضبط و ارسال پیام صوتی (ویس)" aria-label="ضبط ویس">
+                        </div>
+                        <textarea id="gzmInput" class="gzm-input" rows="1" enterkeyhint="send" placeholder="پیام خود را بنویسید..."></textarea>
+                        <button type="button" class="gzm-icon-btn gzm-mic-morph" id="gzmMicBtn" title="ضبط و ارسال پیام صوتی (MP3)" aria-label="ضبط ویس">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                         </button>
-                        <?php if ($is_sup): ?>
-                        <button type="button" class="gzm-icon-btn" id="gzmSchedChatBtn" title="ارسال زمان‌بندی‌شده در این گفت‌وگو" aria-label="زمان‌بندی پیام">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        </button>
-                        <?php endif; ?>
-                        <textarea id="gzmInput" class="gzm-input" rows="1" enterkeyhint="send" placeholder="پیام خود را بنویسید..."></textarea>
-                        <button type="submit" class="gzm-send-btn" id="gzmSendBtn" aria-label="ارسال">
+                        <button type="submit" class="gzm-send-btn" id="gzmSendBtn" aria-label="ارسال" style="display:none;">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                         </button>
                     </form>
@@ -348,6 +357,16 @@ $is_sup = ($msg_role === 'supervisor');
             </div>
             <hr style="border-color:rgba(255,255,255,0.08);margin:2px 0;">
             <div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                    <span class="gzm-mon-label">دستگاه‌های متصل (مدیریت نشست‌ها)</span>
+                    <button type="button" class="gzm-btn gzm-btn-ghost gzm-btn-xs" id="gzmDevicesRefreshBtn">بروزرسانی</button>
+                </div>
+                <div class="gzm-device-list" id="gzmDeviceList">
+                    <div class="gzm-empty-side" style="padding:12px;">در حال بارگذاری…</div>
+                </div>
+            </div>
+            <hr style="border-color:rgba(255,255,255,0.08);margin:2px 0;">
+            <div>
                 <label class="gzm-check-row" style="margin-bottom:10px;">
                     <input type="checkbox" id="gzmQuietEnabled">
                     <span>فعال‌سازی ساعات سکوت (ارسال نکردن نوتیف چت در شب)</span>
@@ -452,5 +471,15 @@ $is_sup = ($msg_role === 'supervisor');
 </div>
 <?php endif; ?>
 
+<!-- Bottom Sheet: Mobile Message Actions (Reply / Edit / Delete) -->
+<div class="gzm-modal-bg gzm-sheet-bg" id="gzmMsgSheet" aria-hidden="true">
+    <div class="gzm-sheet" role="dialog" aria-modal="true">
+        <div class="gzm-sheet-handle" aria-hidden="true"></div>
+        <div class="gzm-sheet-actions" id="gzmMsgSheetActions"></div>
+        <button type="button" class="gzm-btn gzm-btn-ghost" style="width:100%;margin-top:8px;" data-close-modal="gzmMsgSheet">انصراف</button>
+    </div>
+</div>
+
 <div class="gzm-toast-wrap" id="gzmToastWrap" aria-live="polite"></div>
-<script src="../../assets/js/messenger.js?v=msg13"></script>
+<script src="../../assets/js/vendor/lame.min.js?v=1.2.1"></script>
+<script src="../../assets/js/messenger.js?v=msg14"></script>

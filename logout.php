@@ -1,6 +1,17 @@
 <?php
 session_start();
 
+// Disconnect this browser session's Web Push subscription on logout so it stops receiving alerts
+try {
+    $cur_sid = session_id();
+    if ($cur_sid !== '' && is_file(__DIR__ . '/includes/db.php')) {
+        require_once __DIR__ . '/includes/db.php';
+        $pdo->prepare("DELETE FROM messenger_push_subscriptions WHERE session_id = ?")->execute([$cur_sid]);
+    }
+} catch (Throwable $e) {
+    // Non-blocking: always complete logout cleanly
+}
+
 // پاک کردن session
 $_SESSION = array();
 

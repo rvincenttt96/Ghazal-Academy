@@ -7,7 +7,7 @@
 <link href="<?= htmlspecialchars($wall['css']) ?>" rel="stylesheet">
 <?php endif; ?>
 <script src="/assets/js/liquid-glass.js?v=lg22"></script>
-<script src="/assets/js/messenger-global.js?v=mg5"></script>
+<script src="/assets/js/messenger-global.js?v=mg6"></script>
 <script>
 // منوی موبایل
 document.addEventListener('DOMContentLoaded', function() {

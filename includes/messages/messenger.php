@@ -795,6 +795,7 @@ function msg_fetch_messages(PDO $pdo, array $me, $conv_id, $after_id = 0, $limit
             'is_mine' => $is_mine,
             'message' => $is_deleted ? '' : (string)($r['message'] ?? ''),
             'attachment_path' => $is_deleted ? '' : (string)($r['attachment_path'] ?? ''),
+            'media_url' => (!$is_deleted && !empty($r['attachment_path'])) ? ('message-media.php?id=' . $mid) : '',
             'attachment_name' => $is_deleted ? '' : (string)($r['attachment_name'] ?? ''),
             'attachment_type' => $is_deleted ? '' : (string)($r['attachment_type'] ?? ''),
             'attachment_size' => $is_deleted ? 0 : (int)($r['attachment_size'] ?? 0),

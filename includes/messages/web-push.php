@@ -57,6 +57,26 @@ function push_ensure_schema(PDO $pdo) {
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+        // Session & device management columns (safe, idempotent)
+        $cols = $pdo->query("SHOW COLUMNS FROM messenger_push_subscriptions")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('device_key', $cols, true)) {
+            $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN device_key VARCHAR(64) NULL DEFAULT NULL AFTER role");
+        }
+        if (!in_array('session_id', $cols, true)) {
+            $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN session_id VARCHAR(128) NULL DEFAULT NULL AFTER device_key");
+        }
+        if (!in_array('device_label', $cols, true)) {
+            $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN device_label VARCHAR(80) NULL DEFAULT NULL AFTER session_id");
+        }
+        if (!in_array('last_active_at', $cols, true)) {
+            $pdo->exec("ALTER TABLE messenger_push_subscriptions ADD COLUMN last_active_at DATETIME NULL DEFAULT NULL AFTER last_used_at");
+        }
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS messenger_revoked_sessions (
+                session_id VARCHAR(128) PRIMARY KEY,
+                revoked_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
     } catch (Throwable $e) {
         error_log('push_ensure_schema: ' . $e->getMessage());
     }
@@ -290,6 +310,61 @@ function push_send_single(array $sub, array $payload, array $vapid) {
     ];
 }
 
+function push_device_label($ua) {
+    $ua = (string)$ua;
+    $os = 'دستگاه';
+    if (stripos($ua, 'iPhone') !== false) $os = 'iPhone';
+    elseif (stripos($ua, 'iPad') !== false) $os = 'iPad';
+    elseif (stripos($ua, 'Android') !== false) $os = 'Android';
+    elseif (stripos($ua, 'Windows') !== false) $os = 'Windows';
+    elseif (stripos($ua, 'Mac OS') !== false || stripos($ua, 'Macintosh') !== false) $os = 'macOS';
+    elseif (stripos($ua, 'Linux') !== false) $os = 'Linux';
+
+    $br = 'Browser';
+    if (stripos($ua, 'Edg/') !== false) $br = 'Edge';
+    elseif (stripos($ua, 'Firefox/') !== false) $br = 'Firefox';
+    elseif (stripos($ua, 'Chrome/') !== false && stripos($ua, 'Edg/') === false) $br = 'Chrome';
+    elseif (stripos($ua, 'Safari/') !== false && stripos($ua, 'Chrome/') === false) $br = 'Safari';
+    return $br . ' · ' . $os;
+}
+
+function push_touch_device(PDO $pdo, $user_id, $device_key = '', $session_id = '') {
+    $user_id = (int)$user_id;
+    if ($user_id < 1) return;
+    push_ensure_schema($pdo);
+    try {
+        if ($device_key !== '') {
+            $pdo->prepare("UPDATE messenger_push_subscriptions SET last_active_at = NOW(), session_id = COALESCE(NULLIF(?, ''), session_id) WHERE user_id = ? AND device_key = ?")
+                ->execute([$session_id, $user_id, $device_key]);
+        } elseif ($session_id !== '') {
+            $pdo->prepare("UPDATE messenger_push_subscriptions SET last_active_at = NOW() WHERE user_id = ? AND session_id = ?")
+                ->execute([$user_id, $session_id]);
+        }
+    } catch (Throwable $e) {}
+}
+
+function push_is_session_revoked(PDO $pdo, $session_id) {
+    $session_id = trim((string)$session_id);
+    if ($session_id === '') return false;
+    try {
+        $st = $pdo->prepare("SELECT 1 FROM messenger_revoked_sessions WHERE session_id = ? LIMIT 1");
+        $st->execute([$session_id]);
+        return (bool)$st->fetchColumn();
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+function push_cleanup_stale(PDO $pdo) {
+    static $ran = false;
+    if ($ran) return;
+    $ran = true;
+    try {
+        $pdo->exec("DELETE FROM messenger_push_subscriptions WHERE COALESCE(last_active_at, last_used_at, updated_at, created_at) < DATE_SUB(NOW(), INTERVAL 30 DAY)");
+        $pdo->exec("DELETE FROM messenger_revoked_sessions WHERE revoked_at < DATE_SUB(NOW(), INTERVAL 7 DAY)");
+    } catch (Throwable $e) {}
+}
+
 function push_get_user_prefs(PDO $pdo, $user_id) {
     push_ensure_schema($pdo);
     $st = $pdo->prepare("SELECT push_enabled, quiet_enabled, quiet_start, quiet_end FROM messenger_notification_prefs WHERE user_id = ? LIMIT 1");
@@ -339,10 +414,40 @@ function push_notify_users(PDO $pdo, array $user_ids, array $payload, $bypass_qu
     if (!$allowed_ids) return ['sent' => 0, 'failed' => 0];
 
     $aph = implode(',', array_fill(0, count($allowed_ids), '?'));
-    $st_s = $pdo->prepare("SELECT id, user_id, role, endpoint, p256dh, auth FROM messenger_push_subscriptions WHERE user_id IN ($aph)");
+    push_cleanup_stale($pdo);
+    $st_s = $pdo->prepare("SELECT id, user_id, role, endpoint, p256dh, auth, last_active_at FROM messenger_push_subscriptions WHERE user_id IN ($aph)");
     $st_s->execute($allowed_ids);
-    $subs = $st_s->fetchAll(PDO::FETCH_ASSOC);
-    if (!$subs) return ['sent' => 0, 'failed' => 0];
+    $raw_subs = $st_s->fetchAll(PDO::FETCH_ASSOC);
+    if (!$raw_subs) return ['sent' => 0, 'failed' => 0];
+
+    // Telegram-like active-device suppression: if a user was active on any device in the last 30s,
+    // skip sending duplicate OS push to their other inactive devices (unless bypass_quiet = true).
+    $subs = [];
+    if (!$bypass_quiet) {
+        $by_user = [];
+        foreach ($raw_subs as $rs) {
+            $by_user[(int)$rs['user_id']][] = $rs;
+        }
+        $cutoff = time() - 30;
+        foreach ($by_user as $uid => $ulist) {
+            $active_sub = null;
+            foreach ($ulist as $rs) {
+                $la = !empty($rs['last_active_at']) ? strtotime((string)$rs['last_active_at']) : 0;
+                if ($la >= $cutoff) {
+                    $active_sub = $rs;
+                    break;
+                }
+            }
+            if ($active_sub) {
+                // Only ping the active device (sw.js will suppress OS banner if viewing messages.php)
+                $subs[] = $active_sub;
+            } else {
+                foreach ($ulist as $rs) $subs[] = $rs;
+            }
+        }
+    } else {
+        $subs = $raw_subs;
+    }
 
     $sent = 0;
     $failed = 0;
