@@ -58,7 +58,7 @@ function alocom_all_users() {
         }
         $all = array_merge($all, $rows);
         $skip += 50;
-    } while (count($rows) === 50 && $skip < 500);
+    } while (count($rows) === 50 && $skip < 5000);
     $GLOBALS['_alocom_users_cache'] = $all;
     return $all;
 }
@@ -676,26 +676,130 @@ function alocom_find_staff_user(PDO $pdo, $panel_user_id) {
     return $uniq[0];
 }
 
+function alocom_ensure_teacher_account(PDO $pdo, array $teacher) {
+    $panel_id = (int)($teacher['id'] ?? 0);
+    $username = alocom_readable_username($teacher['username'] ?? '');
+    if ($panel_id <= 0 || $username === '') {
+        throw new Exception('Invalid teacher record for AloCom sync');
+    }
+    alocom_ensure_tables($pdo);
+    $existing = alocom_find_staff_user($pdo, $panel_id);
+    if ($existing && (int)($existing['id'] ?? 0) > 0) {
+        $alo_id = (int)$existing['id'];
+        $uname = trim((string)($existing['username'] ?? $username)) ?: $username;
+        if ((int)($existing['status'] ?? 1) !== 1) {
+            try {
+                alocom_set_user_status($alo_id, true);
+                $existing['status'] = 1;
+            } catch (Exception $e) {
+                alocom_log('teacher activate ' . $uname . ': ' . $e->getMessage());
+            }
+        }
+        $saved = alocom_saved_credential($pdo, $panel_id);
+        $pwd = ($saved && !empty($saved['password_plain']))
+            ? (string)$saved['password_plain']
+            : alocom_readable_password($uname);
+        if (!$saved) {
+            alocom_store_credential($pdo, $panel_id, $alo_id, $uname, $pwd);
+        }
+        return [
+            'id' => $alo_id,
+            'username' => $uname,
+            'password' => $pwd,
+            'created' => false,
+            'user' => $existing,
+        ];
+    }
+
+    list($name, $surname) = alocom_split_name($teacher['full_name'] ?? '');
+    $phone = rollcall_normalize_phone($teacher['phone'] ?? '');
+    $candidates = alocom_password_candidates($username);
+    $phone_modes = $phone !== '' ? [$phone, ''] : [''];
+    $created_ok = false;
+    $password = $candidates[0];
+    $last = null;
+
+    foreach ($phone_modes as $try_phone) {
+        foreach ($candidates as $cand) {
+            $payload = [
+                'name' => $name,
+                'surname' => $surname,
+                'username' => $username,
+                'password' => $cand,
+                'status' => 1,
+            ];
+            if ($try_phone !== '') {
+                $payload['cellphone'] = $try_phone;
+            }
+            try {
+                alocom_request('POST', '/api/v1/agents/users', $payload);
+                $password = $cand;
+                $created_ok = true;
+                break 2;
+            } catch (Exception $e) {
+                $last = $e;
+                alocom_log('create teacher ' . $username . ': ' . $e->getMessage());
+            }
+        }
+    }
+
+    if (!$created_ok) {
+        throw ($last ?: new Exception('AloCom create teacher failed'));
+    }
+
+    alocom_all_users_invalidate();
+    $fresh = alocom_find_user_by_username($username);
+    $alo_id = $fresh ? (int)($fresh['id'] ?? 0) : 0;
+    if ($alo_id > 0) {
+        alocom_store_credential($pdo, $panel_id, $alo_id, $username, $password);
+    }
+    alocom_log('created teacher alocom user=' . $username . ' id=' . $alo_id);
+    return [
+        'id' => $alo_id,
+        'username' => $username,
+        'password' => $password,
+        'created' => true,
+        'user' => $fresh,
+    ];
+}
+
 function alocom_teacher_event_users(PDO $pdo, $teacher_id) {
+    $teacher_id = (int)$teacher_id;
+    if ($teacher_id <= 0) {
+        return [];
+    }
     $u = alocom_find_staff_user($pdo, $teacher_id);
     if (!$u) {
+        try {
+            $st = $pdo->prepare("SELECT id, full_name, username, phone FROM users WHERE id = ? AND is_deleted = 0 LIMIT 1");
+            $st->execute([$teacher_id]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            if ($row) {
+                $ensured = alocom_ensure_teacher_account($pdo, $row);
+                if (!empty($ensured['id'])) {
+                    return [['userid' => (int)$ensured['id'], 'role' => 'teacher']];
+                }
+            }
+        } catch (Exception $e) {
+            alocom_log('teacher auto-create ' . $teacher_id . ': ' . $e->getMessage());
+        }
         return [];
     }
     $uname = trim((string)($u['username'] ?? ''));
     if ($uname !== '') {
         try {
             alocom_ensure_tables($pdo);
-            if (!alocom_saved_credential($pdo, (int)$teacher_id)) {
+            if (!alocom_saved_credential($pdo, $teacher_id)) {
                 alocom_store_credential(
                     $pdo,
-                    (int)$teacher_id,
+                    $teacher_id,
                     (int)$u['id'],
                     $uname,
                     alocom_readable_password($uname)
                 );
             }
         } catch (Exception $e) {
-            alocom_log('teacher cred store ' . (int)$teacher_id . ': ' . $e->getMessage());
+            alocom_log('teacher cred store ' . $teacher_id . ': ' . $e->getMessage());
         }
     }
     return [['userid' => (int)$u['id'], 'role' => 'teacher']];
@@ -1434,17 +1538,29 @@ function alocom_set_user_status($user_id, $active, $invalidate = true) {
 function alocom_ensure_teacher_accounts_open(PDO $pdo, $dry_run = false) {
     alocom_panel_staff_usernames($pdo);
     $st = $pdo->query("
-        SELECT id, full_name, username
+        SELECT id, full_name, username, phone
         FROM users
         WHERE is_deleted = 0 AND role IN ('teacher', 'supervisor')
         ORDER BY full_name
     ");
     $opened = [];
+    $created = [];
     $missing = [];
     $already = 0;
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $u = alocom_find_staff_user($pdo, (int)$row['id']);
         if (!$u) {
+            if (!$dry_run) {
+                try {
+                    $res = alocom_ensure_teacher_account($pdo, $row);
+                    if (!empty($res['id'])) {
+                        $created[] = (string)($res['username'] ?? $row['username']);
+                        continue;
+                    }
+                } catch (Exception $e) {
+                    alocom_log('teacher create ' . ($row['username'] ?? $row['id']) . ': ' . $e->getMessage());
+                }
+            }
             $missing[] = (string)($row['username'] ?? $row['id']);
             continue;
         }
@@ -1490,6 +1606,7 @@ function alocom_ensure_teacher_accounts_open(PDO $pdo, $dry_run = false) {
     }
     return [
         'opened' => $opened,
+        'created' => $created,
         'missing' => $missing,
         'already' => $already,
     ];

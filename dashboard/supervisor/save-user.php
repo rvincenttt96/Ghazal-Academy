@@ -40,6 +40,25 @@ function ghazal_sync_teacher_cloud(string $username, string $full_name) {
     return null;
 }
 
+function ghazal_sync_teacher_alocom(PDO $pdo, int $user_id, string $username, string $full_name, string $phone = '') {
+    try {
+        if (is_file(__DIR__ . '/../../includes/alocom-access.php')) {
+            require_once __DIR__ . '/../../includes/alocom-access.php';
+            if (function_exists('alocom_ensure_teacher_account')) {
+                return alocom_ensure_teacher_account($pdo, [
+                    'id' => $user_id,
+                    'username' => $username,
+                    'full_name' => $full_name,
+                    'phone' => $phone,
+                ]);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('alocom teacher sync: ' . $e->getMessage());
+    }
+    return null;
+}
+
 try {
     // تعریف متغیر input_data
     $raw_input = file_get_contents('php://input');
@@ -268,6 +287,7 @@ try {
                 ]);
             } elseif ($role === 'teacher') {
                 ghazal_sync_teacher_cloud($username, $full_name);
+                ghazal_sync_teacher_alocom($pdo, (int)$existing_user['id'], $username, $full_name, $phone);
             }
             echo json_encode(['success' => true, 'message' => 'این کاربر قبلاً حذف شده بود؛ حساب او بازیابی و اطلاعاتش با موفقیت به‌روزرسانی شد.']);
             exit;
@@ -278,6 +298,7 @@ try {
                 VALUES (?, ?, ?, ?, ?, ?, NOW())
             ");
             $stmt->execute([$username, $hashed_password, $full_name, $phone, $avatar_url, $role]);
+            $new_user_id = (int)$pdo->lastInsertId();
 
             if ($role === 'student') {
                 ghazal_sync_student_identity($pdo, [
@@ -291,6 +312,7 @@ try {
                 ]);
             } elseif ($role === 'teacher') {
                 ghazal_sync_teacher_cloud($username, $full_name);
+                ghazal_sync_teacher_alocom($pdo, $new_user_id, $username, $full_name, $phone);
             }
             
             echo json_encode(['success' => true, 'message' => 'کاربر با موفقیت ثبت شد.']);
