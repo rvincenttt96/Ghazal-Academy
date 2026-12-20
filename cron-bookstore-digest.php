@@ -87,6 +87,12 @@ if (!empty($_GET['report'])) {
         unset($o['items_json']);
     }
     unset($o);
+    $books = $pdo->query("
+        SELECT id, title, category, stock, buy_price, sell_price
+        FROM bs_books
+        WHERE is_active = 1
+        ORDER BY title ASC
+    ")->fetchAll(PDO::FETCH_ASSOC);
     echo json_encode([
         'ok' => true,
         'tehran_time' => date('Y-m-d H:i:s T P'),
@@ -97,6 +103,7 @@ if (!empty($_GET['report'])) {
         'mm_channel_id' => bs_get_setting($pdo, 'mm_bookstore_channel_id', ''),
         'restock' => $restock,
         'awaiting_orders' => $orders,
+        'books' => $books,
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
