@@ -72,6 +72,57 @@ if (!empty($_GET['setup'])) {
     exit;
 }
 
+if (!empty($_GET['apply_larousse'])) {
+    bs_ensure_schema($pdo);
+    $wwMode = ($_GET['ww'] ?? 'american') === '2nd' ? '2nd' : 'american';
+    $buyUpdates = [
+        'Connectivity Foundation' => 684400,
+        'Connectivity 1' => 684400,
+        'Connectivity 2' => 684400,
+        'Connectivity 3' => 684400,
+        'Connectivity 4' => 684400,
+        'Connectivity 5' => 684400,
+        "Let's Go 1" => 240000,
+        "Let's Go 2" => 240000,
+        "Let's Go 3" => 240000,
+        "Let's Go 4" => 240000,
+        "Let's Go 5" => 240000,
+        "Let's Go 6" => 240000,
+        'Backpack 1' => 889000,
+        'Backpack 2' => 847000,
+        'Backpack 3' => 847000,
+        'Backpack 4' => 1022000,
+        'Wider World 1' => ($wwMode === '2nd' ? 843605 : 617750),
+        'Wider World 2' => ($wwMode === '2nd' ? 798525 : 578410),
+        'Wider World 3' => ($wwMode === '2nd' ? 839825 : 578410),
+        'Wider World 4' => ($wwMode === '2nd' ? 766605 : 578410),
+    ];
+    $zeroSellFills = [
+        "Let's Go 1" => 570000,
+        'Backpack 1' => 1200000,
+    ];
+    $stBuy = $pdo->prepare('UPDATE bs_books SET buy_price = ? WHERE title = ?');
+    $stSellZero = $pdo->prepare('UPDATE bs_books SET sell_price = ? WHERE title = ? AND sell_price = 0');
+    $updated = [];
+    foreach ($buyUpdates as $title => $buy) {
+        $stBuy->execute([$buy, $title]);
+        if (isset($zeroSellFills[$title])) {
+            $stSellZero->execute([$zeroSellFills[$title], $title]);
+        }
+        $updated[] = ['title' => $title, 'buy_price' => $buy, 'rows' => $stBuy->rowCount()];
+    }
+    $wh = bs_profit_summary($pdo);
+    echo json_encode([
+        'ok' => true,
+        'ww_mode' => $wwMode,
+        'updated_count' => count($updated),
+        'warehouse_buy_value' => $wh['warehouse_buy_value'],
+        'warehouse_sell_value' => $wh['warehouse_sell_value'],
+        'updated' => $updated,
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if (!empty($_GET['report'])) {
     bs_ensure_schema($pdo);
     date_default_timezone_set('Asia/Tehran');
