@@ -186,6 +186,7 @@ function zibal_link_live_student_info(string $department, int $acc_student_id): 
     return [
         'id' => (int)$r['id'],
         'department' => 'english',
+        'student_code' => trim((string)($r['studentCode'] ?? '')),
         'term_id' => (string)$r['termId'],
         'term_label' => trim((string)($r['term_name'] ?: ('ترم ' . $r['termId']))),
         'full_name' => trim((string)$r['firstName'] . ' ' . (string)$r['lastName']),
@@ -198,8 +199,39 @@ function zibal_link_live_student_info(string $department, int $acc_student_id): 
     ];
 }
 
+function zibal_link_resolve_phone(PDO $panel_pdo, string $raw_phone, string $student_code = ''): string
+{
+    if (!function_exists('sms_normalize_phone') && is_file(__DIR__ . '/sms.php')) {
+        require_once __DIR__ . '/sms.php';
+    }
+    $norm = static function (string $v): string {
+        return function_exists('sms_normalize_phone') ? sms_normalize_phone($v) : trim($v);
+    };
+    $p = $norm($raw_phone);
+    if ($p !== '') {
+        return $p;
+    }
+    $code = trim($student_code);
+    if ($code !== '') {
+        try {
+            $st = $panel_pdo->prepare('SELECT phone, father_phone, mother_phone FROM users WHERE username = ? AND IFNULL(is_deleted, 0) = 0 LIMIT 1');
+            $st->execute([$code]);
+            $u = $st->fetch(PDO::FETCH_ASSOC);
+            if ($u) {
+                foreach (['phone', 'father_phone', 'mother_phone'] as $col) {
+                    $cand = $norm((string)($u[$col] ?? ''));
+                    if ($cand !== '') {
+                        return $cand;
+                    }
+                }
+            }
+        } catch (Throwable $e) {}
+    }
+    return '';
+}
+
 /**
- * Create a 20-minute payment link in panel DB.
+ * Create a time-limited payment link in panel DB.
  */
 function zibal_link_create(PDO $panel_pdo, string $department, int $acc_student_id, int $custom_amount = 0, int $ttl_minutes = 180, string $created_by = 'accounting'): array
 {
@@ -212,6 +244,7 @@ function zibal_link_create(PDO $panel_pdo, string $department, int $acc_student_
     if ($info['status'] === 'paid' || $info['debt'] <= 0) {
         return ['ok' => false, 'error' => 'این دانش‌آموز قبلاً به صورت کامل تسویه شده است.'];
     }
+    $resolved_phone = zibal_link_resolve_phone($panel_pdo, (string)$info['phone'], (string)($info['student_code'] ?? ''));
 
     $amount_toman = $custom_amount > 0 ? min($custom_amount, $info['debt']) : $info['debt'];
     if ($amount_toman < 1000) {
@@ -243,7 +276,7 @@ function zibal_link_create(PDO $panel_pdo, string $department, int $acc_student_
         $acc_student_id,
         $info['term_id'],
         $info['full_name'],
-        $info['phone'],
+        $resolved_phone,
         $info['level'],
         $info['term_label'],
         json_encode($items, JSON_UNESCAPED_UNICODE),
@@ -261,7 +294,7 @@ function zibal_link_create(PDO $panel_pdo, string $department, int $acc_student_
         'url' => 'https://panel.ghazalify.com/pay.php?c=' . $token,
         'amount_toman' => $amount_toman,
         'student_name' => $info['full_name'],
-        'student_phone' => $info['phone'],
+        'student_phone' => $resolved_phone,
         'term_label' => $info['term_label'],
         'items' => $items,
         'expires_at' => $expires_at,
@@ -315,7 +348,10 @@ function zibal_link_create_consolidated(PDO $panel_pdo, string $department, arra
         ];
         $total_toman += $debt;
         if ($student_name === '' && $info['full_name'] !== '') $student_name = $info['full_name'];
-        if ($student_phone === '' && $info['phone'] !== '') $student_phone = $info['phone'];
+        if ($student_phone === '') {
+            $cand_ph = zibal_link_resolve_phone($panel_pdo, (string)$info['phone'], (string)($info['student_code'] ?? ''));
+            if ($cand_ph !== '') $student_phone = $cand_ph;
+        }
         $primary_id = $sid;
         $primary_term = (string)$info['term_id'];
         if ($info['level'] !== '' && !in_array($info['level'], $level_list, true)) $level_list[] = $info['level'];

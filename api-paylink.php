@@ -191,7 +191,7 @@ if ($action === 'bookstore_admin') {
 
         $stu_name = trim((string)($input['student_name'] ?? ''));
         $stu_code = trim((string)($input['student_code'] ?? ''));
-        $stu_phone = sms_normalize_phone((string)($input['student_phone'] ?? ''));
+        $stu_phone = zibal_link_resolve_phone($pdo, (string)($input['student_phone'] ?? ''), $stu_code);
         $pkg_code = trim((string)($input['package_code'] ?? ''));
         $books_in = is_array($input['books'] ?? null) ? $input['books'] : [];
         $ttl = max(60, min(10080, (int)($input['ttl_minutes'] ?? 2880)));
@@ -247,14 +247,60 @@ if ($action === 'bookstore_admin') {
 
         $url = 'https://panel.ghazalify.com/book-pay.php?t=' . $token;
         $sms_ok = false;
+        $sms_mode = '';
         if ($send_sms && $stu_phone !== '') {
-            $pkg_lbl = $pkg_code !== '' ? " ({$pkg_code})" : '';
-            $msg = "آموزشگاه زبان غزال\n"
-                . "{$stu_name} عزیز، لینک پرداخت آنلاین کتاب{$pkg_lbl} به مبلغ " . number_format($sell_total) . " تومان:\n"
-                . $url . "\n"
-                . "پس از پرداخت، کد ۵ رقمی تحویل کتاب برای شما پیامک می‌شود.";
-            $sr = sms_send_once($stu_phone, $msg);
-            $sms_ok = !empty($sr['ok']);
+            $pkg_lbl = $pkg_code !== '' ? $pkg_code : 'کتاب درسی';
+            $book_pat = 'uJw2OsN1Hr';
+            $vars = [
+                'name' => mb_substr($stu_name, 0, 30, 'UTF-8'),
+                'package' => mb_substr($pkg_lbl, 0, 25, 'UTF-8'),
+                'amount' => mb_substr(number_format($sell_total), 0, 25, 'UTF-8'),
+                'code' => mb_substr($token, 0, 20, 'UTF-8'),
+            ];
+            $fallback_msg = "{$stu_name} گرامی\n"
+                . "لینک پرداخت آنلاین کتاب ({$pkg_lbl}) به مبلغ " . number_format($sell_total) . " تومان برای شما ایجاد شد:\n"
+                . "panel.ghazalify.com/book-pay.php?t={$token}\n"
+                . "پس از پرداخت، کد ۵ رقمی تحویل کتاب برایتان پیامک می‌شود.\n"
+                . "آموزشگاه زبان‌های خارجه غزال";
+
+            $sr = null;
+            if (function_exists('sendFarazSMS')) {
+                $sr = sendFarazSMS($stu_phone, $book_pat, $vars);
+                $api_st = is_array($sr['response'] ?? null) ? (string)($sr['response']['status'] ?? '') : '';
+                if ((int)($sr['http_code'] ?? 0) >= 200 && (int)($sr['http_code'] ?? 0) < 300 && ($api_st === '' || $api_st === 'success')) {
+                    $sms_ok = true;
+                    $sms_mode = 'pattern';
+                }
+            }
+            if (!$sms_ok && function_exists('sms_send_once')) {
+                $sr = sms_send_once($stu_phone, $fallback_msg);
+                $sms_ok = !empty($sr['ok']);
+                $sms_mode = 'simple';
+            }
+            try {
+                if (function_exists('sms_ensure_schema')) {
+                    sms_ensure_schema($pdo);
+                }
+                $respStr = is_array($sr['response'] ?? null)
+                    ? (string)json_encode($sr['response'], JSON_UNESCAPED_UNICODE)
+                    : (string)($sr['response'] ?? ($sr['curl_error'] ?? ''));
+                $pdo->prepare("
+                    INSERT INTO sms_manual_logs (
+                        sender_id, send_type, pattern_code, recipient_phone, recipient_name,
+                        recipient_role, message_text, variables_json, status, response_info, created_at
+                    ) VALUES (0, ?, ?, ?, ?, 'student', ?, ?, ?, ?, ?)
+                ")->execute([
+                    $sms_mode ?: 'simple',
+                    $sms_mode === 'pattern' ? $book_pat : null,
+                    $stu_phone,
+                    $stu_name,
+                    $fallback_msg,
+                    json_encode($vars, JSON_UNESCAPED_UNICODE),
+                    $sms_ok ? 'sent' : 'failed',
+                    mb_substr($respStr, 0, 450, 'UTF-8'),
+                    date('Y-m-d H:i:s'),
+                ]);
+            } catch (Throwable $e) {}
         }
 
         echo json_encode([
@@ -265,6 +311,7 @@ if ($action === 'bookstore_admin') {
             'fee_toman' => $fee_toman,
             'total_toman' => $total_toman,
             'sms_sent' => $sms_ok,
+            'sms_mode' => $sms_mode,
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -488,6 +535,16 @@ if ($action === 'send_sms') {
         echo json_encode(['ok' => false, 'error' => 'لینک پرداخت یافت نشد.'], JSON_UNESCAPED_UNICODE);
         exit;
     }
+    if (($link['status'] ?? '') === 'paid' || (int)($link['applied_to_acc'] ?? 0) === 1) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'این لینک پرداخت قبلاً تسویه شده است.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (($link['status'] ?? '') !== 'active' || (!empty($link['expires_at']) && strtotime((string)$link['expires_at']) <= time())) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'مهلت اعتبار این لینک پرداخت به پایان رسیده است. لطفاً لینک جدید بسازید.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $phone = function_exists('sms_normalize_phone')
         ? sms_normalize_phone((string)($input['phone'] ?? $link['student_phone'] ?? ''))
         : trim((string)($input['phone'] ?? $link['student_phone'] ?? ''));
@@ -527,24 +584,33 @@ if ($action === 'send_sms') {
     ];
     $log_text = 'لینک پرداخت شهریه (' . $details_var . ') — ' . number_format((int)$link['amount_toman']) . ' تومان | مهلت: ' . $ttl_label . ' | panel.ghazalify.com/pay.php?c=' . $link['token'];
 
-    if ($pattern_code !== '' && function_exists('sendFarazSMS')) {
-        $send_type = 'pattern';
-        $sms_res = sendFarazSMS($phone, $pattern_code, $sms_vars);
-        $api_status = is_array($sms_res['response'] ?? null) ? (string)($sms_res['response']['status'] ?? '') : '';
-        $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300 && ($api_status === '' || $api_status === 'success'));
-    } elseif (function_exists('sms_send_once')) {
-        $send_type = 'simple';
+    $build_simple_text = static function () use ($breakdown_lines, $link, $ttl_label): string {
         if (!empty($breakdown_lines)) {
-            $text = $link['student_name'] . " عزیز\nلینک پرداخت تجمیعی شهریه آموزشگاه زبان غزال به مبلغ کل " . number_format((int)$link['amount_toman']) . " تومان:\n"
+            return $link['student_name'] . " عزیز\nلینک پرداخت تجمیعی شهریه آموزشگاه زبان غزال به مبلغ کل " . number_format((int)$link['amount_toman']) . " تومان:\n"
                 . implode("\n", $breakdown_lines)
                 . "\npanel.ghazalify.com/pay.php?c=" . $link['token']
                 . "\nمهلت اعتبار لینک: " . $ttl_label;
-        } else {
-            $text = $link['student_name'] . " عزیز\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (" . ($link['term_label'] ?: 'شهریه') . ") به مبلغ " . number_format((int)$link['amount_toman']) . " تومان:\npanel.ghazalify.com/pay.php?c=" . $link['token'] . "\nمهلت اعتبار لینک: " . $ttl_label;
         }
-        $sms_res = sms_send_once($phone, $text);
+        return $link['student_name'] . " عزیز\nلینک پرداخت آنلاین شهریه آموزشگاه زبان غزال (" . ($link['term_label'] ?: 'شهریه') . ") به مبلغ " . number_format((int)$link['amount_toman']) . " تومان:\npanel.ghazalify.com/pay.php?c=" . $link['token'] . "\nمهلت اعتبار لینک: " . $ttl_label;
+    };
+
+    $ok = false;
+    $send_type = 'simple';
+    $used_pattern = null;
+    $sms_res = [];
+    if ($pattern_code !== '' && function_exists('sendFarazSMS')) {
+        $send_type = 'pattern';
+        $used_pattern = $pattern_code;
+        $sms_res = sendFarazSMS($phone, $pattern_code, $sms_vars);
+        $api_status = is_array($sms_res['response'] ?? null) ? (string)($sms_res['response']['status'] ?? '') : '';
+        $ok = ((int)($sms_res['http_code'] ?? 0) >= 200 && (int)($sms_res['http_code'] ?? 0) < 300 && ($api_status === '' || $api_status === 'success'));
+    }
+    if (!$ok && function_exists('sms_send_once')) {
+        $send_type = 'simple';
+        $used_pattern = null;
+        $sms_res = sms_send_once($phone, $build_simple_text());
         $ok = !empty($sms_res['ok']);
-    } else {
+    } elseif (!$ok && !function_exists('sendFarazSMS') && !function_exists('sms_send_once')) {
         http_response_code(500);
         echo json_encode(['ok' => false, 'error' => 'سرویس پیامک فعال نیست.'], JSON_UNESCAPED_UNICODE);
         exit;
@@ -562,7 +628,7 @@ if ($action === 'send_sms') {
             ) VALUES (0, ?, ?, ?, ?, 'student', ?, ?, ?, ?, ?)
         ")->execute([
             $send_type,
-            $pattern_code !== '' ? $pattern_code : null,
+            $used_pattern,
             $phone,
             (string)$link['student_name'],
             $log_text,
@@ -585,7 +651,7 @@ if ($action === 'send_sms') {
         echo json_encode([
             'ok' => true,
             'phone' => $phone,
-            'mode' => $pattern_code !== '' ? 'pattern' : 'simple',
+            'mode' => $send_type,
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
