@@ -18,8 +18,17 @@ if (!$isCli) {
     $paylinkHdr = trim((string)($_SERVER['HTTP_X_GHAZAL_PAYLINK'] ?? ''));
     $expectedPaylink = hash('sha256', 'ghazal-paylink-v1|6b0d860c641eb671faa43ce0');
 
-    $authed = ($givenKey !== '' && hash_equals($expectedKey, $givenKey))
+    $authed = ($givenKey !== '' && (hash_equals($expectedKey, $givenKey) || hash_equals($expectedPaylink, $givenKey)))
         || ($paylinkHdr !== '' && hash_equals($expectedPaylink, $paylinkHdr));
+
+    if (!$authed) {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            @session_start();
+        }
+        if (strtolower((string)($_SESSION['role'] ?? '')) === 'supervisor' && !empty($_SESSION['user_id'])) {
+            $authed = true;
+        }
+    }
 
     if (!$authed) {
         http_response_code(403);
@@ -59,6 +68,35 @@ if (!empty($_GET['setup'])) {
         'warehouse_copies' => $wh['warehouse_copies'],
         'warehouse_buy_value' => $wh['warehouse_buy_value'],
         'warehouse_sell_value' => $wh['warehouse_sell_value'],
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (!empty($_GET['report'])) {
+    bs_ensure_schema($pdo);
+    date_default_timezone_set('Asia/Tehran');
+    $restock = bs_restock_summary($pdo);
+    $orders = $pdo->query("
+        SELECT id, tracking_code, pickup_code, source, student_code, student_name, package_code, status, delivery_type, grand_total, created_at, items_json
+        FROM bs_orders
+        WHERE status IN ('awaiting_stock', 'ordered_supplier')
+        ORDER BY id ASC
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($orders as &$o) {
+        $o['items'] = json_decode((string)$o['items_json'], true) ?: [];
+        unset($o['items_json']);
+    }
+    unset($o);
+    echo json_encode([
+        'ok' => true,
+        'tehran_time' => date('Y-m-d H:i:s T P'),
+        'utc_time' => gmdate('Y-m-d H:i:s'),
+        'db_now' => (string)$pdo->query('SELECT NOW()')->fetchColumn(),
+        'last_digest_date' => bs_get_setting($pdo, 'last_digest_date', ''),
+        'last_supplier_order_at' => bs_get_setting($pdo, 'last_supplier_order_at', ''),
+        'mm_channel_id' => bs_get_setting($pdo, 'mm_bookstore_channel_id', ''),
+        'restock' => $restock,
+        'awaiting_orders' => $orders,
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
