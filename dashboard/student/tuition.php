@@ -43,6 +43,7 @@ $student_classes = $st_cls->fetchAll(PDO::FETCH_ASSOC);
 // Auto-reconcile any unfinished/abandoned Zibal sessions BEFORE loading accounting rows!
 try {
     zibal_reconcile_student_payments($pdo, (int)$user_id, $student_profile);
+    zibal_retry_unsent_tuition_thanks_sms($pdo, (int)$user_id, $student_profile);
 } catch (Throwable $e) {
     // non-fatal
 }

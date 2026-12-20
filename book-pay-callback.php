@@ -32,6 +32,8 @@ if ($token !== '' && $track_id > 0) {
 
         if (!$link) {
             $msg = 'لینک پرداخت یافت نشد.';
+        } elseif (!zibal_callback_track_matches($link['track_id'] ?? 0, $track_id)) {
+            $msg = 'شناسه پیگیری بازگشتی با تراکنش این لینک مطابقت ندارد.';
         } elseif ($link['status'] === 'paid') {
             $ok = true;
             $title = 'پرداخت کتاب قبلاً تأیید شده است';
@@ -39,6 +41,19 @@ if ($token !== '' && $track_id > 0) {
             $pickup_code = (string)($link['pickup_code'] ?? '');
             $tracking_code = (string)($link['books_tracking_code'] ?? '');
             $ref_number = (string)($link['ref_number'] ?? '');
+            if ($pickup_code !== '' && !empty($link['student_phone'])) {
+                try {
+                    bs_send_pickup_code_sms(
+                        (string)$link['student_phone'],
+                        (string)$link['student_name'],
+                        (string)($link['package_code'] ?: 'کتاب درسی'),
+                        $pickup_code,
+                        (int)($link['sell_total'] ?? 0),
+                        (string)$track_id,
+                        $pdo
+                    );
+                } catch (Throwable $se) {}
+            }
         } elseif ($success !== '1') {
             $msg = zibal_status_message($cb_status) . ' (سفارشی ثبت نشد و مبلغی کسر نشده است.)';
         } else {

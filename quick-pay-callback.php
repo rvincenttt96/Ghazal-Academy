@@ -36,6 +36,9 @@ if ($token !== '' && $track_id > 0) {
         if (!$sess) {
             $pdo->rollBack();
             $message = 'تراکنش مورد نظر یافت نشد.';
+        } elseif (!zibal_callback_track_matches($sess['track_id'] ?? 0, $track_id)) {
+            $pdo->commit();
+            $message = 'شناسه پیگیری بازگشتی با تراکنش این نشست مطابقت ندارد.';
         } elseif ($sess['status'] === 'paid' && (int)$sess['applied_to_acc'] === 1) {
             $pdo->commit();
             $ok = true;
@@ -44,10 +47,21 @@ if ($token !== '' && $track_id > 0) {
             $ref_number = (string)($sess['ref_number'] ?? '');
             $card_number = (string)($sess['card_number'] ?? '');
             $pickup_code = (string)($sess['book_pickup_code'] ?? '');
-            $sms_ok = ((int)($sess['sms_sent'] ?? 0) === 1);
+            try {
+                $smsRes = qp_send_confirmation_sms($sess, $ref_number !== '' ? $ref_number : (string)$track_id, $pickup_code);
+                $sms_ok = !empty($smsRes['ok']);
+                $pdo->prepare("UPDATE zibal_quick_pay_sessions SET sms_sent = ?, sms_response = ? WHERE id = ?")
+                    ->execute([
+                        $sms_ok ? 1 : 0,
+                        mb_substr(json_encode($smsRes, JSON_UNESCAPED_UNICODE), 0, 1000, 'UTF-8'),
+                        (int)$sess['id'],
+                    ]);
+            } catch (Throwable $se) {
+                $sms_ok = ((int)($sess['sms_sent'] ?? 0) === 1);
+            }
         } elseif ($success !== '1') {
-            $pdo->prepare("UPDATE zibal_quick_pay_sessions SET status = 'failed', track_id = ? WHERE id = ?")
-                ->execute([$track_id, (int)$sess['id']]);
+            $pdo->prepare("UPDATE zibal_quick_pay_sessions SET status = 'failed' WHERE id = ?")
+                ->execute([(int)$sess['id']]);
             $pdo->commit();
             $title = 'پرداخت لغو شد';
             $message = zibal_status_message($cb_status) . ' (هیچ مبلغی از حساب شما کسر نشده است.)';
@@ -66,6 +80,7 @@ if ($token !== '' && $track_id > 0) {
                 $tuition_toman = (int)$sess['tuition_toman'];
                 $books_toman = (int)$sess['books_toman'];
                 $include_books = ((int)$sess['include_books'] === 1);
+                $sess['record_phone_snapshot'] = qp_student_record_phone($sess);
 
                 // 1) Settle tuition in ghazali1_Acc (if tuition_toman > 0)
                 if ($tuition_toman > 0) {
@@ -80,13 +95,9 @@ if ($token !== '' && $track_id > 0) {
                             $new_paid = (int)$arow['amountPaid'] + $tuition_toman;
                             $new_debt = max(0, $total - $new_paid);
                             $new_status = accounting_status_from_amounts($total, $new_paid);
-                            $existing_phone = trim((string)($arow['phone'] ?? ''));
-                            $phone_to_save = ($existing_phone === '' && !empty($sess['entered_phone']))
-                                ? (string)$sess['entered_phone']
-                                : $existing_phone;
 
-                            $acc->prepare("UPDATE students SET amountPaid = ?, debt = ?, status = ?, phone = ? WHERE id = ?")
-                                ->execute([$new_paid, $new_debt, $new_status, $phone_to_save, (int)$arow['id']]);
+                            $acc->prepare("UPDATE students SET amountPaid = ?, debt = ?, status = ? WHERE id = ?")
+                                ->execute([$new_paid, $new_debt, $new_status, (int)$arow['id']]);
 
                             $jalali_date = zibal_today_jalali();
                             $note = mb_substr(
@@ -103,15 +114,6 @@ if ($token !== '' && $track_id > 0) {
                     } catch (Throwable $ae) {
                         if ($acc->inTransaction()) $acc->rollBack();
                         throw $ae;
-                    }
-                } else {
-                    // Even if books-only, backfill empty phone in ghazali1_Acc after verified payment
-                    try {
-                        $acc = accounting_pdo();
-                        $acc->prepare("UPDATE students SET phone = ? WHERE id = ? AND (phone IS NULL OR TRIM(phone) = '')")
-                            ->execute([(string)$sess['entered_phone'], (int)$sess['acc_student_id']]);
-                    } catch (Throwable $pe) {
-                        // non-blocking
                     }
                 }
 
@@ -217,8 +219,8 @@ if ($token !== '' && $track_id > 0) {
                     }
                 }
             } else {
-                $pdo->prepare("UPDATE zibal_quick_pay_sessions SET status = 'failed', track_id = ? WHERE id = ?")
-                    ->execute([$track_id, (int)$sess['id']]);
+                $pdo->prepare("UPDATE zibal_quick_pay_sessions SET status = 'failed' WHERE id = ?")
+                    ->execute([(int)$sess['id']]);
                 $pdo->commit();
                 $title = 'تایید پرداخت ناموفق بود';
                 $message = 'تایید نهایی از درگاه زیبال انجام نشد. در صورت کسر وجه، مبلغ ظرف ۷۲ ساعت به حساب شما بازمی‌گردد.';

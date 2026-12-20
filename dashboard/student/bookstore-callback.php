@@ -55,6 +55,24 @@ if ($track_id > 0) {
             $view['tracking_code'] = (string)($tx['books_tracking_code'] ?? '');
             $view['pickup_code'] = (string)($bsOrd['pickup_code'] ?? '');
             $view['order_status_label'] = !empty($bsOrd['status']) ? bs_order_status_label((string)$bsOrd['status']) : '';
+            if ($view['pickup_code'] !== '') {
+                try {
+                    $ust = $pdo->prepare("SELECT full_name, phone FROM users WHERE id = ? LIMIT 1");
+                    $ust->execute([(int)$user_id]);
+                    $student = $ust->fetch(PDO::FETCH_ASSOC) ?: ['full_name' => $display_name, 'phone' => ''];
+                    bs_send_pickup_code_sms(
+                        (string)($student['phone'] ?? ''),
+                        (string)($student['full_name'] ?? $display_name),
+                        (string)($tx['package_code'] ?? 'پکیج کتاب'),
+                        $view['pickup_code'],
+                        (int)($tx['amount_toman'] ?? 0),
+                        (string)$track_id,
+                        $pdo
+                    );
+                } catch (Throwable $se) {
+                    // non-blocking
+                }
+            }
         } elseif ($success !== '1') {
             $reason = zibal_status_message($cb_status);
             $pdo->prepare("UPDATE zibal_bookstore_orders SET status = 'cancelled', zibal_status = ?, error_message = ? WHERE id = ?")

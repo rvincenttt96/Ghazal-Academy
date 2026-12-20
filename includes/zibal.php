@@ -97,9 +97,21 @@ function zibal_sms_log_ensure_schema(?PDO $panel_pdo): void
     }
 }
 
+function zibal_sms_via_is_sent(string $via): bool
+{
+    return in_array($via, ['pattern', 'simple_fallback', 'pattern_merged', 'simple_merged', 'pattern_legacy'], true);
+}
+
+function zibal_callback_track_matches($stored_track, $callback_track): bool
+{
+    $stored = (int)$stored_track;
+    $callback = (int)$callback_track;
+    return $stored > 0 && $callback > 0 && $stored === $callback;
+}
+
 /**
- * Atomically claims a track_id so thank-you / pickup SMS is never sent twice
- * across callback refreshes or self-healing reconcilers.
+ * Claims a track_id before SMS send. A successful via blocks a second send.
+ * Failed or stale pending rows can be claimed again so a missed SMS is retried.
  */
 function zibal_sms_claim_track(?PDO $panel_pdo, string $track_id, string $phone, string $pattern_code = '', string $via = ''): bool
 {
@@ -110,10 +122,57 @@ function zibal_sms_claim_track(?PDO $panel_pdo, string $track_id, string $phone,
     zibal_sms_log_ensure_schema($panel_pdo);
     try {
         $st = $panel_pdo->prepare('INSERT IGNORE INTO zibal_payment_sms_logs (track_id, phone, pattern_code, via) VALUES (?, ?, ?, ?)');
-        $st->execute([$track_id, $phone, $pattern_code, $via]);
-        return $st->rowCount() > 0;
+        $st->execute([$track_id, $phone, $pattern_code, $via !== '' ? $via : 'pending']);
+        if ($st->rowCount() > 0) {
+            return true;
+        }
+
+        $sel = $panel_pdo->prepare('SELECT via, created_at FROM zibal_payment_sms_logs WHERE track_id = ? LIMIT 1');
+        $sel->execute([$track_id]);
+        $row = $sel->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return true;
+        }
+
+        $existing_via = (string)($row['via'] ?? '');
+        if (zibal_sms_via_is_sent($existing_via)) {
+            return false;
+        }
+
+        $age_sec = time() - (int)strtotime((string)($row['created_at'] ?? ''));
+        if ($existing_via === 'pending' && $age_sec >= 0 && $age_sec < 90) {
+            return false;
+        }
+
+        $upd = $panel_pdo->prepare("
+            UPDATE zibal_payment_sms_logs
+            SET via = 'pending', phone = ?, pattern_code = ?, created_at = CURRENT_TIMESTAMP
+            WHERE track_id = ?
+              AND via NOT IN ('pattern', 'simple_fallback', 'pattern_merged', 'simple_merged', 'pattern_legacy')
+              AND (via <> 'pending' OR created_at < DATE_SUB(NOW(), INTERVAL 90 SECOND))
+        ");
+        $upd->execute([$phone, $pattern_code, $track_id]);
+        return $upd->rowCount() > 0;
     } catch (Throwable $e) {
         return true;
+    }
+}
+
+function zibal_sms_release_track(?PDO $panel_pdo, string $track_id): void
+{
+    $track_id = trim($track_id);
+    if ($track_id === '' || !($panel_pdo instanceof PDO)) {
+        return;
+    }
+    try {
+        $panel_pdo->prepare("
+            UPDATE zibal_payment_sms_logs
+            SET via = 'failed'
+            WHERE track_id = ?
+              AND via NOT IN ('pattern', 'simple_fallback', 'pattern_merged', 'simple_merged', 'pattern_legacy')
+        ")->execute([$track_id]);
+    } catch (Throwable $e) {
+        // non-blocking
     }
 }
 
@@ -123,6 +182,8 @@ function zibal_sms_claim_track(?PDO $panel_pdo, string $track_id, string $phone,
  */
 function zibal_send_payment_thanks_sms(?PDO $panel_pdo, array $info): array
 {
+    $claimed = false;
+    $track_id = '';
     try {
         if (!function_exists('sms_normalize_phone') && is_file(__DIR__ . '/sms.php')) {
             require_once __DIR__ . '/sms.php';
@@ -158,8 +219,12 @@ function zibal_send_payment_thanks_sms(?PDO $panel_pdo, array $info): array
             $pattern = 'hUOpSW1jvt';
         }
 
-        if ($track_id !== '' && !zibal_sms_claim_track($panel_pdo, $track_id, $phone, $pattern, 'pending')) {
-            return ['ok' => true, 'skipped' => true, 'reason' => 'already_sent'];
+        $claimed = false;
+        if ($track_id !== '') {
+            if (!zibal_sms_claim_track($panel_pdo, $track_id, $phone, $pattern, 'pending')) {
+                return ['ok' => true, 'skipped' => true, 'reason' => 'already_sent'];
+            }
+            $claimed = true;
         }
 
         $name = trim((string)($info['name'] ?? ''));
@@ -206,14 +271,21 @@ function zibal_send_payment_thanks_sms(?PDO $panel_pdo, array $info): array
             . "این پیام جهت اطلاع شما ارسال شده و نیازی به ارسال رسید به واحد حسابداری وجود ندارد.\n"
             . "آموزشگاه زبان‌های خارجه غزال";
         $fb = sms_send_once($phone, $fallback);
+        $fb_ok = !empty($fb['ok']);
         if ($track_id !== '' && ($panel_pdo instanceof PDO)) {
             try {
                 $panel_pdo->prepare("UPDATE zibal_payment_sms_logs SET via = ? WHERE track_id = ?")
-                    ->execute([!empty($fb['ok']) ? 'simple_fallback' : 'failed', $track_id]);
+                    ->execute([$fb_ok ? 'simple_fallback' : 'failed', $track_id]);
             } catch (Throwable $e) {}
         }
-        return ['ok' => !empty($fb['ok']), 'via' => 'simple_fallback', 'response' => $fb];
+        if (!$fb_ok && $claimed) {
+            zibal_sms_release_track($panel_pdo, $track_id);
+        }
+        return ['ok' => $fb_ok, 'via' => 'simple_fallback', 'response' => $fb];
     } catch (Throwable $e) {
+        if (!empty($claimed) && !empty($track_id)) {
+            zibal_sms_release_track($panel_pdo, (string)$track_id);
+        }
         return ['ok' => false, 'reason' => $e->getMessage()];
     }
 }
@@ -716,6 +788,7 @@ function zibal_reconcile_student_bookstore_orders(PDO $panel_pdo, int $user_id, 
         }
         $z_status = isset($inq['status']) ? (int)$inq['status'] : -1;
         if ($z_status === 2) {
+            $sms_after_commit = [];
             try {
                 $panel_pdo->beginTransaction();
                 $lock = $panel_pdo->prepare("SELECT * FROM zibal_bookstore_orders WHERE id = ? LIMIT 1 FOR UPDATE");
@@ -763,9 +836,34 @@ function zibal_reconcile_student_bookstore_orders(PDO $panel_pdo, int $user_id, 
                             !empty($sub['ok']) ? null : mb_substr((string)($sub['error'] ?? ''), 0, 250, 'UTF-8'),
                             $tx_id,
                         ]);
+                        if (!empty($sub['ok']) && trim((string)($sub['pickup_code'] ?? '')) !== '') {
+                            $sms_after_commit[] = [
+                                'phone' => (string)($student['phone'] ?? ''),
+                                'name' => (string)($student['full_name'] ?? ''),
+                                'package' => (string)($tx['package_code'] ?? 'پکیج کتاب'),
+                                'pickup_code' => (string)$sub['pickup_code'],
+                                'amount_toman' => (int)($tx['amount_toman'] ?? 0),
+                                'track_id' => (string)$track_id,
+                            ];
+                        }
                     }
                 }
                 $panel_pdo->commit();
+                foreach ($sms_after_commit as $sms_job) {
+                    try {
+                        bs_send_pickup_code_sms(
+                            (string)$sms_job['phone'],
+                            (string)$sms_job['name'],
+                            (string)$sms_job['package'],
+                            (string)$sms_job['pickup_code'],
+                            (int)$sms_job['amount_toman'],
+                            (string)$sms_job['track_id'],
+                            $panel_pdo
+                        );
+                    } catch (Throwable $se) {
+                        // non-blocking
+                    }
+                }
             } catch (Throwable $e) {
                 if ($panel_pdo->inTransaction()) {
                     $panel_pdo->rollBack();
@@ -778,6 +876,82 @@ function zibal_reconcile_student_bookstore_orders(PDO $panel_pdo, int $user_id, 
             $panel_pdo->prepare("UPDATE zibal_bookstore_orders SET status = 'cancelled', zibal_status = -1 WHERE id = ? AND status = 'initiated'")
                 ->execute([$tx_id]);
         }
+    }
+
+    zibal_retry_unsent_bookstore_pickup_sms($panel_pdo, $user_id, $student);
+}
+
+function zibal_retry_unsent_bookstore_pickup_sms(PDO $panel_pdo, int $user_id, array $student): void
+{
+    if (!function_exists('bs_send_pickup_code_sms')) {
+        require_once __DIR__ . '/bookstore-internal.php';
+    }
+    try {
+        $st = $panel_pdo->prepare("
+            SELECT o.track_id, o.package_code, o.amount_toman, b.pickup_code
+            FROM zibal_bookstore_orders o
+            INNER JOIN bs_orders b ON b.zibal_track_id = o.track_id
+            WHERE o.user_id = ?
+              AND o.status = 'verified'
+              AND o.submitted_to_books = 1
+              AND o.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)
+            ORDER BY o.id DESC
+            LIMIT 5
+        ");
+        $st->execute([$user_id]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $pickup = trim((string)($row['pickup_code'] ?? ''));
+            $track = trim((string)($row['track_id'] ?? ''));
+            if ($pickup === '' || $track === '') {
+                continue;
+            }
+            bs_send_pickup_code_sms(
+                (string)($student['phone'] ?? ''),
+                (string)($student['full_name'] ?? ''),
+                (string)($row['package_code'] ?? 'پکیج کتاب'),
+                $pickup,
+                (int)($row['amount_toman'] ?? 0),
+                $track,
+                $panel_pdo
+            );
+        }
+    } catch (Throwable $e) {
+        // non-blocking
+    }
+}
+
+function zibal_retry_unsent_tuition_thanks_sms(PDO $panel_pdo, int $user_id, array $panel_user): void
+{
+    try {
+        $st = $panel_pdo->prepare("
+            SELECT track_id, student_code, amount_toman, payment_type, ref_number
+            FROM zibal_payments
+            WHERE user_id = ?
+              AND status = 'verified'
+              AND applied_to_acc = 1
+              AND created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)
+            ORDER BY id DESC
+            LIMIT 5
+        ");
+        $st->execute([$user_id]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $track = trim((string)($row['track_id'] ?? ''));
+            if ($track === '') {
+                continue;
+            }
+            zibal_send_payment_thanks_sms($panel_pdo, [
+                'phone' => (string)($panel_user['phone'] ?? ''),
+                'user_id' => $user_id,
+                'student_code' => (string)($row['student_code'] ?? ''),
+                'name' => trim((string)($panel_user['full_name'] ?? '')),
+                'amount_toman' => (int)($row['amount_toman'] ?? 0),
+                'title' => (($row['payment_type'] ?? '') === 'term_registration') ? 'ثبت‌نام ترم جدید' : 'شهریه',
+                'ref_number' => (string)($row['ref_number'] ?? $track),
+                'track_id' => $track,
+            ]);
+        }
+    } catch (Throwable $e) {
+        // non-blocking
     }
 }
 

@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $link && $link['status'] === 'activ
         $desc,
         (string)($link['student_phone'] ?? '')
     );
-    if (!empty($req['ok']) && !empty($req['trackId'])) {
+    if (!empty($req['ok']) && (int)($req['result'] ?? 0) === 100 && !empty($req['trackId'])) {
         $pdo->prepare("UPDATE zibal_book_paylinks SET track_id = ? WHERE id = ?")
             ->execute([(int)$req['trackId'], (int)$link['id']]);
         header('Location: https://gateway.zibal.ir/start/' . (int)$req['trackId']);

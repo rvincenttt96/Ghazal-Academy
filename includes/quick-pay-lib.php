@@ -342,12 +342,49 @@ function qp_format_toman(int $amount): string
     return number_format($amount, 0, '.', ',');
 }
 
+function qp_student_record_phone(array $sess): string
+{
+    $acc_id = (int)($sess['acc_student_id'] ?? 0);
+    $code = trim((string)($sess['student_code'] ?? ''));
+    $raw = '';
+
+    if ($acc_id > 0 && function_exists('accounting_pdo')) {
+        try {
+            $acc = accounting_pdo();
+            $st = $acc->prepare('SELECT phone FROM students WHERE id = ? LIMIT 1');
+            $st->execute([$acc_id]);
+            $raw = trim((string)$st->fetchColumn());
+        } catch (Throwable $e) {
+            $raw = '';
+        }
+    }
+
+    if ($raw === '' && $code !== '' && isset($GLOBALS['pdo']) && ($GLOBALS['pdo'] instanceof PDO)) {
+        try {
+            $st = $GLOBALS['pdo']->prepare('SELECT phone FROM users WHERE username = ? LIMIT 1');
+            $st->execute([$code]);
+            $raw = trim((string)$st->fetchColumn());
+        } catch (Throwable $e) {
+            $raw = '';
+        }
+    }
+
+    return sms_normalize_phone($raw);
+}
+
 function qp_send_confirmation_sms(array $sess, string $ref_number, string $pickup_code = ''): array
 {
-    $phone = sms_normalize_phone((string)($sess['entered_phone'] ?? ''));
-    if ($phone === '') {
-        return ['ok' => false, 'reason' => 'empty_phone'];
+    $entered = sms_normalize_phone((string)($sess['entered_phone'] ?? ''));
+    $stored = array_key_exists('record_phone_snapshot', $sess)
+        ? sms_normalize_phone((string)$sess['record_phone_snapshot'])
+        : qp_student_record_phone($sess);
+    if ($stored === '') {
+        return ['ok' => false, 'reason' => 'missing_record_phone'];
     }
+    if ($entered !== '' && $entered !== $stored) {
+        return ['ok' => false, 'reason' => 'phone_mismatch'];
+    }
+    $phone = $stored;
     $name = trim((string)($sess['student_name'] ?? ''));
     $term = trim((string)($sess['term_label'] ?? ''));
     $total_int = (int)($sess['tuition_toman'] ?? 0) + (int)($sess['books_toman'] ?? 0);

@@ -57,6 +57,23 @@ if ($track_id > 0) {
             $view['ref_number'] = (string)($tx['ref_number'] ?? '');
             $view['card_number'] = (string)($tx['card_number'] ?? '');
             $view['amount_toman'] = (int)$tx['amount_toman'];
+            try {
+                $ust = $pdo->prepare("SELECT id, full_name, username, phone FROM users WHERE id = ? LIMIT 1");
+                $ust->execute([(int)$user_id]);
+                $panel_user = $ust->fetch(PDO::FETCH_ASSOC) ?: ['full_name' => $display_name, 'username' => $username, 'phone' => ''];
+                zibal_send_payment_thanks_sms($pdo, [
+                    'phone' => (string)($panel_user['phone'] ?? ''),
+                    'user_id' => (int)$user_id,
+                    'student_code' => (string)($tx['student_code'] ?? ''),
+                    'name' => trim((string)($panel_user['full_name'] ?? '')),
+                    'amount_toman' => (int)$tx['amount_toman'],
+                    'title' => (($tx['payment_type'] ?? '') === 'term_registration') ? 'ثبت‌نام ترم جدید' : 'شهریه',
+                    'ref_number' => (string)($tx['ref_number'] ?? $track_id),
+                    'track_id' => (string)$track_id,
+                ]);
+            } catch (Throwable $se) {
+                // non-blocking
+            }
         } elseif ($success !== '1') {
             $reason = zibal_status_message($cb_status);
             $pdo->prepare("UPDATE zibal_payments SET status = 'cancelled', zibal_status = ?, error_message = ? WHERE id = ?")
