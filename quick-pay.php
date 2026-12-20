@@ -97,8 +97,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string)($_POST['action'] ?? '') ==
                 ]);
                 $sess_id = (int)$pdo->lastInsertId();
 
-                $req = zibal_request($amount_rial, $callback_url, $desc, $order_id, $stu['entered_phone']);
-                if (!empty($req['ok']) && !empty($req['trackId'])) {
+                $req = zibal_request($amount_rial, $callback_url, $order_id, $desc, $stu['entered_phone']);
+                if (!empty($req['ok']) && (int)($req['result'] ?? 0) === 100 && !empty($req['trackId'])) {
                     $track_id = (int)$req['trackId'];
                     $pdo->prepare("UPDATE zibal_quick_pay_sessions SET track_id = ? WHERE id = ?")
                         ->execute([$track_id, $sess_id]);
@@ -107,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string)($_POST['action'] ?? '') ==
                 } else {
                     $pdo->prepare("UPDATE zibal_quick_pay_sessions SET status = 'failed' WHERE id = ?")
                         ->execute([$sess_id]);
-                    $err_msg = 'اتصال به درگاه زیبال ناموفق بود: ' . (string)($req['message'] ?? 'لطفاً دوباره تلاش کنید.');
+                    $err_msg = 'اتصال به درگاه زیبال ناموفق بود: ' . (!empty($req['result']) ? zibal_result_message((int)$req['result']) : (string)($req['error'] ?? 'لطفاً دوباره تلاش کنید.'));
                 }
             }
         }

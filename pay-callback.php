@@ -33,6 +33,9 @@ if ($token !== '' && $track_id > 0) {
         if (!$link) {
             $pdo->rollBack();
             $message = 'لینک پرداخت یافت نشد.';
+        } elseif (!zibal_callback_track_matches($link['track_id'] ?? 0, $track_id)) {
+            $pdo->commit();
+            $message = 'شناسه پیگیری بازگشتی با تراکنش این لینک مطابقت ندارد.';
         } elseif ((int)$link['applied_to_acc'] === 1 && $link['status'] === 'paid') {
             $pdo->commit();
             $ok = true;
@@ -40,6 +43,14 @@ if ($token !== '' && $track_id > 0) {
             $message = 'این پرداخت قبلاً تایید و در سیستم حسابداری آموزشگاه ثبت شده است.';
             $ref_number = (string)($link['ref_number'] ?? '');
             $card_number = (string)($link['card_number'] ?? '');
+            zibal_send_payment_thanks_sms($pdo, [
+                'phone' => (string)($link['student_phone'] ?? ''),
+                'name' => (string)($link['student_name'] ?? ''),
+                'amount_toman' => (int)$link['amount_toman'],
+                'title' => trim('شهریه ' . (string)($link['term_label'] ?? '')),
+                'ref_number' => $ref_number !== '' ? $ref_number : (string)$track_id,
+                'track_id' => (string)$track_id,
+            ]);
         } elseif ($success !== '1') {
             $pdo->commit();
             $title = 'پرداخت لغو شد';
@@ -54,7 +65,6 @@ if ($token !== '' && $track_id > 0) {
                 $ref_number = (string)($ver['refNumber'] ?? $track_id);
                 $card_number = (string)($ver['cardNumber'] ?? '');
                 $paid_at = (string)($ver['paidAt'] ?? '');
-                $link['track_id'] = $track_id;
 
                 $apply = zibal_link_apply_settlement($link, $ref_number);
                 if ($apply['ok']) {
@@ -108,14 +118,6 @@ if ($token !== '' && $track_id > 0) {
                         'ref_number' => $ref_number,
                         'card_number' => $card_number,
                         'new_debt' => (int)$apply['new_debt'],
-                    ]);
-                    zibal_send_payment_thanks_sms($pdo, [
-                        'phone' => (string)($link['student_phone'] ?? ''),
-                        'name' => (string)($link['student_name'] ?? ''),
-                        'amount_toman' => (int)$link['amount_toman'],
-                        'title' => trim('شهریه ' . (string)($link['term_label'] ?? '')),
-                        'ref_number' => $ref_number,
-                        'track_id' => (string)$track_id,
                     ]);
                     $ok = true;
                     $title = 'پرداخت توسط بانک تایید شد';

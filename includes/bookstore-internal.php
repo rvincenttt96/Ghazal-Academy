@@ -927,60 +927,72 @@ function bs_send_pickup_code_sms(string $raw_phone, string $student_name, string
     $amount_str = $amount_toman > 0 ? number_format($amount_toman, 0, '.', ',') : '—';
 
     $track_id = trim($track_id);
+    $claimed = false;
     if ($track_id !== '' && ($pdo instanceof PDO) && function_exists('zibal_sms_claim_track')) {
         if (!zibal_sms_claim_track($pdo, $track_id, $phone, '12Vc06dcBR', 'pending')) {
             return ['ok' => true, 'skipped' => true, 'reason' => 'already_sent'];
         }
+        $claimed = true;
     }
 
-    // 1) Try new merged Payment Thank-You + 5-Digit Pickup Code Pattern (12Vc06dcBR)
-    if ($amount_toman > 0) {
-        $resNew = sendFarazSMS($phone, '12Vc06dcBR', [
+    try {
+        // 1) Try new merged Payment Thank-You + 5-Digit Pickup Code Pattern (12Vc06dcBR)
+        if ($amount_toman > 0) {
+            $resNew = sendFarazSMS($phone, '12Vc06dcBR', [
+                'name' => $name,
+                'package' => $pkg,
+                'amount' => $amount_str,
+                'code' => $code,
+            ]);
+            $httpNew = (int)($resNew['http_code'] ?? 0);
+            $stNew = is_array($resNew['response'] ?? null) ? (string)($resNew['response']['status'] ?? '') : '';
+            if ($httpNew >= 200 && $httpNew < 300 && ($stNew === '' || $stNew === 'success')) {
+                if ($track_id !== '' && ($pdo instanceof PDO)) {
+                    try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = 'pattern_merged' WHERE track_id = ?")->execute([$track_id]); } catch (Throwable $e) {}
+                }
+                return ['ok' => true, 'via' => 'pattern', 'pattern' => '12Vc06dcBR', 'response' => $resNew];
+            }
+        }
+
+        // 2) Fallback to simple merged SMS (includes thank-you + no-receipt-needed line) while 12Vc06dcBR awaits operator approval
+        $amountPart = $amount_toman > 0 ? " به مبلغ {$amount_str} تومان" : '';
+        $fallback = "{$name} گرامی\n"
+            . "پرداخت سفارش کتاب شما ({$pkg}){$amountPart} با موفقیت انجام شد.\n"
+            . "کد ۵ رقمی تحویل کتاب: {$code}\n"
+            . "لطفاً هنگام دریافت کتاب این کد را به پذیرش اعلام فرمایید.\n"
+            . "از همراهی و اعتماد شما سپاسگزاریم.\n"
+            . "این پیام جهت اطلاع شما ارسال شده و نیازی به ارسال رسید به واحد حسابداری وجود ندارد.\n"
+            . "آموزشگاه زبان‌های خارجه غزال";
+        $fb = sms_send_once($phone, $fallback);
+        if (!empty($fb['ok'])) {
+            if ($track_id !== '' && ($pdo instanceof PDO)) {
+                try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = 'simple_merged' WHERE track_id = ?")->execute([$track_id]); } catch (Throwable $e) {}
+            }
+            return ['ok' => true, 'via' => 'simple_fallback', 'response' => $fb];
+        }
+
+        // 3) Final blacklist-safe fallback to previously approved pickup pattern (CntlvHGzwh)
+        $res = sendFarazSMS($phone, 'CntlvHGzwh', [
             'name' => $name,
             'package' => $pkg,
-            'amount' => $amount_str,
             'code' => $code,
         ]);
-        $httpNew = (int)($resNew['http_code'] ?? 0);
-        $stNew = is_array($resNew['response'] ?? null) ? (string)($resNew['response']['status'] ?? '') : '';
-        if ($httpNew >= 200 && $httpNew < 300 && ($stNew === '' || $stNew === 'success')) {
-            if ($track_id !== '' && ($pdo instanceof PDO)) {
-                try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = 'pattern_merged' WHERE track_id = ?")->execute([$track_id]); } catch (Throwable $e) {}
-            }
-            return ['ok' => true, 'via' => 'pattern', 'pattern' => '12Vc06dcBR', 'response' => $resNew];
-        }
-    }
-
-    // 2) Fallback to simple merged SMS (includes thank-you + no-receipt-needed line) while 12Vc06dcBR awaits operator approval
-    $amountPart = $amount_toman > 0 ? " به مبلغ {$amount_str} تومان" : '';
-    $fallback = "{$name} گرامی\n"
-        . "پرداخت سفارش کتاب شما ({$pkg}){$amountPart} با موفقیت انجام شد.\n"
-        . "کد ۵ رقمی تحویل کتاب: {$code}\n"
-        . "لطفاً هنگام دریافت کتاب این کد را به پذیرش اعلام فرمایید.\n"
-        . "از همراهی و اعتماد شما سپاسگزاریم.\n"
-        . "این پیام جهت اطلاع شما ارسال شده و نیازی به ارسال رسید به واحد حسابداری وجود ندارد.\n"
-        . "آموزشگاه زبان‌های خارجه غزال";
-    $fb = sms_send_once($phone, $fallback);
-    if (!empty($fb['ok'])) {
+        $http = (int)($res['http_code'] ?? 0);
+        $apiStatus = is_array($res['response'] ?? null) ? (string)($res['response']['status'] ?? '') : '';
+        $okOld = ($http >= 200 && $http < 300 && ($apiStatus === '' || $apiStatus === 'success'));
         if ($track_id !== '' && ($pdo instanceof PDO)) {
-            try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = 'simple_merged' WHERE track_id = ?")->execute([$track_id]); } catch (Throwable $e) {}
+            try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = ? WHERE track_id = ?")->execute([$okOld ? 'pattern_legacy' : 'failed', $track_id]); } catch (Throwable $e) {}
         }
-        return ['ok' => true, 'via' => 'simple_fallback', 'response' => $fb];
+        if (!$okOld && $claimed && function_exists('zibal_sms_release_track')) {
+            zibal_sms_release_track($pdo, $track_id);
+        }
+        return ['ok' => $okOld, 'via' => $okOld ? 'pattern_legacy' : 'failed', 'pattern' => 'CntlvHGzwh', 'response' => $res];
+    } catch (Throwable $e) {
+        if ($claimed && function_exists('zibal_sms_release_track')) {
+            zibal_sms_release_track($pdo, $track_id);
+        }
+        return ['ok' => false, 'reason' => $e->getMessage()];
     }
-
-    // 3) Final blacklist-safe fallback to previously approved pickup pattern (CntlvHGzwh)
-    $res = sendFarazSMS($phone, 'CntlvHGzwh', [
-        'name' => $name,
-        'package' => $pkg,
-        'code' => $code,
-    ]);
-    $http = (int)($res['http_code'] ?? 0);
-    $apiStatus = is_array($res['response'] ?? null) ? (string)($res['response']['status'] ?? '') : '';
-    $okOld = ($http >= 200 && $http < 300 && ($apiStatus === '' || $apiStatus === 'success'));
-    if ($track_id !== '' && ($pdo instanceof PDO)) {
-        try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = ? WHERE track_id = ?")->execute([$okOld ? 'pattern_legacy' : 'failed', $track_id]); } catch (Throwable $e) {}
-    }
-    return ['ok' => $okOld, 'via' => 'pattern', 'pattern' => 'CntlvHGzwh', 'response' => $res];
 }
 
 function bs_verify_and_deliver(PDO $pdo, string $pickup_code, string $actor, int $manual_order_id = 0): array
