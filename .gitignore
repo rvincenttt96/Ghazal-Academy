@@ -7,6 +7,7 @@
 /includes/liara-ai-config.php
 /includes/identity-config.php
 /includes/bookstore-config.php
+/includes/cloud-config.php
 /includes/quiz-check-config.php
 /includes/digits.php
 /api/config.php

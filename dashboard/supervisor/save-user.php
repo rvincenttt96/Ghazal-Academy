@@ -28,6 +28,18 @@ function ghazal_sync_student_identity(PDO $pdo, array $opts) {
     }
 }
 
+function ghazal_sync_teacher_cloud(string $username, string $full_name) {
+    try {
+        if (is_file(__DIR__ . '/../../includes/cloud-sync.php')) {
+            require_once __DIR__ . '/../../includes/cloud-sync.php';
+            return cloud_sync_ensure_teacher($username, $full_name, $username);
+        }
+    } catch (Throwable $e) {
+        error_log('cloud sync: ' . $e->getMessage());
+    }
+    return null;
+}
+
 try {
     // تعریف متغیر input_data
     $raw_input = file_get_contents('php://input');
@@ -254,6 +266,8 @@ try {
                     'wp_reset_password' => true,
                     'welcome_sms' => true,
                 ]);
+            } elseif ($role === 'teacher') {
+                ghazal_sync_teacher_cloud($username, $full_name);
             }
             echo json_encode(['success' => true, 'message' => 'این کاربر قبلاً حذف شده بود؛ حساب او بازیابی و اطلاعاتش با موفقیت به‌روزرسانی شد.']);
             exit;
@@ -275,6 +289,8 @@ try {
                     'wp_reset_password' => true,
                     'welcome_sms' => true,
                 ]);
+            } elseif ($role === 'teacher') {
+                ghazal_sync_teacher_cloud($username, $full_name);
             }
             
             echo json_encode(['success' => true, 'message' => 'کاربر با موفقیت ثبت شد.']);
