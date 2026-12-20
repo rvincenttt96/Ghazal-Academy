@@ -68,7 +68,154 @@ function zibal_config(): array
         'mm_url' => rtrim($mm_url, '/'),
         'mm_bot_token' => $mm_token,
         'mm_channel_id' => $mm_channel,
+        'thanks_sms_pattern' => trim((string)($z['thanks_sms_pattern'] ?? 'hUOpSW1jvt')),
+        'book_sms_pattern' => trim((string)($z['book_sms_pattern'] ?? '12Vc06dcBR')),
     ];
+}
+
+function zibal_sms_log_ensure_schema(?PDO $panel_pdo): void
+{
+    static $done = false;
+    if ($done || !($panel_pdo instanceof PDO)) {
+        return;
+    }
+    $done = true;
+    try {
+        $panel_pdo->exec("
+            CREATE TABLE IF NOT EXISTS zibal_payment_sms_logs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                track_id VARCHAR(64) NOT NULL,
+                phone VARCHAR(32) NOT NULL DEFAULT '',
+                pattern_code VARCHAR(32) NOT NULL DEFAULT '',
+                via VARCHAR(32) NOT NULL DEFAULT '',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uniq_zibal_sms_track (track_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+    } catch (Throwable $e) {
+        // non-blocking
+    }
+}
+
+/**
+ * Atomically claims a track_id so thank-you / pickup SMS is never sent twice
+ * across callback refreshes or self-healing reconcilers.
+ */
+function zibal_sms_claim_track(?PDO $panel_pdo, string $track_id, string $phone, string $pattern_code = '', string $via = ''): bool
+{
+    $track_id = trim($track_id);
+    if ($track_id === '' || !($panel_pdo instanceof PDO)) {
+        return true;
+    }
+    zibal_sms_log_ensure_schema($panel_pdo);
+    try {
+        $st = $panel_pdo->prepare('INSERT IGNORE INTO zibal_payment_sms_logs (track_id, phone, pattern_code, via) VALUES (?, ?, ?, ?)');
+        $st->execute([$track_id, $phone, $pattern_code, $via]);
+        return $st->rowCount() > 0;
+    } catch (Throwable $e) {
+        return true;
+    }
+}
+
+/**
+ * Unified post-payment thank-you SMS for all verified Zibal payments (tuition, quick-pay, custom links).
+ * Uses Faraz Pattern `hUOpSW1jvt` (bypasses blacklist) with automatic simple-SMS fallback while pending approval.
+ */
+function zibal_send_payment_thanks_sms(?PDO $panel_pdo, array $info): array
+{
+    try {
+        if (!function_exists('sms_normalize_phone') && is_file(__DIR__ . '/sms.php')) {
+            require_once __DIR__ . '/sms.php';
+        }
+        if (!function_exists('sms_normalize_phone')) {
+            return ['ok' => false, 'reason' => 'sms_lib_missing'];
+        }
+
+        $raw_phone = trim((string)($info['phone'] ?? ''));
+        if ($raw_phone === '' && ($panel_pdo instanceof PDO)) {
+            $uid = (int)($info['user_id'] ?? 0);
+            $code = trim((string)($info['student_code'] ?? ''));
+            if ($uid > 0) {
+                $st = $panel_pdo->prepare('SELECT phone FROM users WHERE id = ? LIMIT 1');
+                $st->execute([$uid]);
+                $raw_phone = trim((string)$st->fetchColumn());
+            } elseif ($code !== '') {
+                $st = $panel_pdo->prepare('SELECT phone FROM users WHERE username = ? LIMIT 1');
+                $st->execute([$code]);
+                $raw_phone = trim((string)$st->fetchColumn());
+            }
+        }
+
+        $phone = sms_normalize_phone($raw_phone);
+        if ($phone === '') {
+            return ['ok' => false, 'reason' => 'missing_phone'];
+        }
+
+        $track_id = trim((string)($info['track_id'] ?? ''));
+        $cfg = zibal_config();
+        $pattern = trim((string)($cfg['thanks_sms_pattern'] ?? 'hUOpSW1jvt'));
+        if ($pattern === '') {
+            $pattern = 'hUOpSW1jvt';
+        }
+
+        if ($track_id !== '' && !zibal_sms_claim_track($panel_pdo, $track_id, $phone, $pattern, 'pending')) {
+            return ['ok' => true, 'skipped' => true, 'reason' => 'already_sent'];
+        }
+
+        $name = trim((string)($info['name'] ?? ''));
+        if ($name === '') {
+            $name = 'زبان‌آموز';
+        }
+        $amount_toman = (int)($info['amount_toman'] ?? 0);
+        if ($amount_toman <= 0 && !empty($info['paid_rial'])) {
+            $amount_toman = (int)round((int)$info['paid_rial'] / 10);
+        }
+        $amount_str = number_format(max(0, $amount_toman), 0, '.', ',');
+        $title = trim((string)($info['title'] ?? 'شهریه'));
+        if ($title === '') {
+            $title = 'شهریه';
+        }
+        $ref = trim((string)($info['ref_number'] ?? $track_id));
+        if ($ref === '') {
+            $ref = '—';
+        }
+
+        // 1) Try Faraz Pattern first (bypasses ad-SMS blacklist)
+        $res = sendFarazSMS($phone, $pattern, [
+            'name' => $name,
+            'amount' => $amount_str,
+            'title' => $title,
+            'ref' => $ref,
+        ]);
+        $http = (int)($res['http_code'] ?? 0);
+        $apiStatus = is_array($res['response'] ?? null) ? (string)($res['response']['status'] ?? '') : '';
+        if ($http >= 200 && $http < 300 && ($apiStatus === '' || $apiStatus === 'success')) {
+            if ($track_id !== '' && ($panel_pdo instanceof PDO)) {
+                try {
+                    $panel_pdo->prepare("UPDATE zibal_payment_sms_logs SET via = 'pattern' WHERE track_id = ?")->execute([$track_id]);
+                } catch (Throwable $e) {}
+            }
+            return ['ok' => true, 'via' => 'pattern', 'pattern' => $pattern, 'response' => $res];
+        }
+
+        // 2) Fallback to simple SMS while pattern is pending operator approval
+        $fallback = "{$name} گرامی\n"
+            . "پرداخت شما به مبلغ {$amount_str} تومان بابت {$title} با موفقیت انجام شد.\n"
+            . "شماره پیگیری: {$ref}\n"
+            . "از همراهی و اعتماد شما سپاسگزاریم.\n"
+            . "این پیام جهت اطلاع شما ارسال شده و نیازی به ارسال رسید به واحد حسابداری وجود ندارد.\n"
+            . "آموزشگاه زبان‌های خارجه غزال";
+        $fb = sms_send_once($phone, $fallback);
+        if ($track_id !== '' && ($panel_pdo instanceof PDO)) {
+            try {
+                $panel_pdo->prepare("UPDATE zibal_payment_sms_logs SET via = ? WHERE track_id = ?")
+                    ->execute([!empty($fb['ok']) ? 'simple_fallback' : 'failed', $track_id]);
+            } catch (Throwable $e) {}
+        }
+        return ['ok' => !empty($fb['ok']), 'via' => 'simple_fallback', 'response' => $fb];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'reason' => $e->getMessage()];
+    }
 }
 
 function zibal_calc_gateway_fee_tomans(int $baseTomans): int
@@ -874,6 +1021,21 @@ function zibal_apply_payment_to_accounting(array $tx, array $panel_user, string 
             'card_number' => (string)($tx['card_number'] ?? ''),
             'new_debt' => $new_debt,
         ]);
+
+        // Send unified post-payment thank-you SMS (non-blocking, idempotent by track_id)
+        zibal_send_payment_thanks_sms(
+            isset($GLOBALS['pdo']) && ($GLOBALS['pdo'] instanceof PDO) ? $GLOBALS['pdo'] : null,
+            [
+                'phone' => (string)($panel_user['phone'] ?? $phone),
+                'user_id' => (int)($tx['user_id'] ?? 0),
+                'student_code' => $student_code,
+                'name' => trim((string)($panel_user['full_name'] ?? '')),
+                'amount_toman' => $amount_toman,
+                'title' => (($tx['payment_type'] ?? '') === 'term_registration') ? 'ثبت‌نام ترم جدید' : 'شهریه',
+                'ref_number' => $ref_number,
+                'track_id' => (string)($tx['track_id'] ?? ''),
+            ]
+        );
 
         return [
             'ok' => true,

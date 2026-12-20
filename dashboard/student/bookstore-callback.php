@@ -149,7 +149,10 @@ if ($track_id > 0) {
                             (string)($student['phone'] ?? ''),
                             (string)($student['full_name'] ?? $display_name),
                             (string)($tx['package_code'] ?? 'پکیج کتاب'),
-                            $pickup_code
+                            $pickup_code,
+                            (int)($tx['amount_toman'] ?? 0),
+                            (string)$track_id,
+                            $pdo
                         );
                     } catch (Throwable $se) {
                         // non-blocking

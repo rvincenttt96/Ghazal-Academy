@@ -912,7 +912,7 @@ function bs_book_paylink_ensure_schema(PDO $pdo): void
     ");
 }
 
-function bs_send_pickup_code_sms(string $raw_phone, string $student_name, string $package_label, string $pickup_code): array
+function bs_send_pickup_code_sms(string $raw_phone, string $student_name, string $package_label, string $pickup_code, int $amount_toman = 0, string $track_id = '', ?PDO $pdo = null): array
 {
     if (!function_exists('sms_normalize_phone')) {
         require_once __DIR__ . '/sms.php';
@@ -924,8 +924,51 @@ function bs_send_pickup_code_sms(string $raw_phone, string $student_name, string
     }
     $name = trim($student_name) !== '' ? trim($student_name) : 'زبان‌آموز';
     $pkg = trim($package_label) !== '' ? trim($package_label) : 'پکیج درسی';
+    $amount_str = $amount_toman > 0 ? number_format($amount_toman, 0, '.', ',') : '—';
 
-    // Try approved Faraz Pattern first (bypasses ad-SMS blacklist)
+    $track_id = trim($track_id);
+    if ($track_id !== '' && ($pdo instanceof PDO) && function_exists('zibal_sms_claim_track')) {
+        if (!zibal_sms_claim_track($pdo, $track_id, $phone, '12Vc06dcBR', 'pending')) {
+            return ['ok' => true, 'skipped' => true, 'reason' => 'already_sent'];
+        }
+    }
+
+    // 1) Try new merged Payment Thank-You + 5-Digit Pickup Code Pattern (12Vc06dcBR)
+    if ($amount_toman > 0) {
+        $resNew = sendFarazSMS($phone, '12Vc06dcBR', [
+            'name' => $name,
+            'package' => $pkg,
+            'amount' => $amount_str,
+            'code' => $code,
+        ]);
+        $httpNew = (int)($resNew['http_code'] ?? 0);
+        $stNew = is_array($resNew['response'] ?? null) ? (string)($resNew['response']['status'] ?? '') : '';
+        if ($httpNew >= 200 && $httpNew < 300 && ($stNew === '' || $stNew === 'success')) {
+            if ($track_id !== '' && ($pdo instanceof PDO)) {
+                try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = 'pattern_merged' WHERE track_id = ?")->execute([$track_id]); } catch (Throwable $e) {}
+            }
+            return ['ok' => true, 'via' => 'pattern', 'pattern' => '12Vc06dcBR', 'response' => $resNew];
+        }
+    }
+
+    // 2) Fallback to simple merged SMS (includes thank-you + no-receipt-needed line) while 12Vc06dcBR awaits operator approval
+    $amountPart = $amount_toman > 0 ? " به مبلغ {$amount_str} تومان" : '';
+    $fallback = "{$name} گرامی\n"
+        . "پرداخت سفارش کتاب شما ({$pkg}){$amountPart} با موفقیت انجام شد.\n"
+        . "کد ۵ رقمی تحویل کتاب: {$code}\n"
+        . "لطفاً هنگام دریافت کتاب این کد را به پذیرش اعلام فرمایید.\n"
+        . "از همراهی و اعتماد شما سپاسگزاریم.\n"
+        . "این پیام جهت اطلاع شما ارسال شده و نیازی به ارسال رسید به واحد حسابداری وجود ندارد.\n"
+        . "آموزشگاه زبان‌های خارجه غزال";
+    $fb = sms_send_once($phone, $fallback);
+    if (!empty($fb['ok'])) {
+        if ($track_id !== '' && ($pdo instanceof PDO)) {
+            try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = 'simple_merged' WHERE track_id = ?")->execute([$track_id]); } catch (Throwable $e) {}
+        }
+        return ['ok' => true, 'via' => 'simple_fallback', 'response' => $fb];
+    }
+
+    // 3) Final blacklist-safe fallback to previously approved pickup pattern (CntlvHGzwh)
     $res = sendFarazSMS($phone, 'CntlvHGzwh', [
         'name' => $name,
         'package' => $pkg,
@@ -933,18 +976,11 @@ function bs_send_pickup_code_sms(string $raw_phone, string $student_name, string
     ]);
     $http = (int)($res['http_code'] ?? 0);
     $apiStatus = is_array($res['response'] ?? null) ? (string)($res['response']['status'] ?? '') : '';
-    if ($http >= 200 && $http < 300 && ($apiStatus === '' || $apiStatus === 'success')) {
-        return ['ok' => true, 'via' => 'pattern', 'response' => $res];
+    $okOld = ($http >= 200 && $http < 300 && ($apiStatus === '' || $apiStatus === 'success'));
+    if ($track_id !== '' && ($pdo instanceof PDO)) {
+        try { $pdo->prepare("UPDATE zibal_payment_sms_logs SET via = ? WHERE track_id = ?")->execute([$okOld ? 'pattern_legacy' : 'failed', $track_id]); } catch (Throwable $e) {}
     }
-
-    // Fallback to simple SMS while pattern is pending approval
-    $fallback = "زبان‌آموز گرامی {$name}\n"
-        . "سفارش کتاب شما ({$pkg}) با موفقیت ثبت شد.\n"
-        . "کد ۵ رقمی تحویل کتاب: {$code}\n"
-        . "لطفاً هنگام دریافت کتاب، این کد را به پذیرش آموزشگاه اعلام فرمایید.\n"
-        . "آموزشگاه زبان‌های خارجه غزال";
-    $fb = sms_send_once($phone, $fallback);
-    return ['ok' => !empty($fb['ok']), 'via' => 'simple_fallback', 'response' => $fb];
+    return ['ok' => $okOld, 'via' => 'pattern', 'pattern' => 'CntlvHGzwh', 'response' => $res];
 }
 
 function bs_verify_and_deliver(PDO $pdo, string $pickup_code, string $actor, int $manual_order_id = 0): array

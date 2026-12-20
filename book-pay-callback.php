@@ -80,14 +80,17 @@ if ($token !== '' && $track_id > 0) {
                     WHERE id = ?
                 ")->execute([$track_id, $ref_number, $card_number, $bs_order_id ?: null, $tracking_code, $pickup_code, (int)$link['id']]);
 
-                // Send 5-digit pickup code SMS via Pattern CntlvHGzwh (with automatic fallback)
+                // Send merged payment thank-you + 5-digit pickup code SMS (Pattern 12Vc06dcBR with automatic fallback)
                 if ($pickup_code !== '' && !empty($link['student_phone'])) {
                     try {
                         bs_send_pickup_code_sms(
                             (string)$link['student_phone'],
                             (string)$link['student_name'],
                             (string)($link['package_code'] ?: 'کتاب درسی'),
-                            $pickup_code
+                            $pickup_code,
+                            (int)($link['sell_total'] ?? 0),
+                            (string)$track_id,
+                            $pdo
                         );
                     } catch (Throwable $se) {}
                 }

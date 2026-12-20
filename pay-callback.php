@@ -77,6 +77,14 @@ if ($token !== '' && $track_id > 0) {
                         'card_number' => $card_number,
                         'new_debt' => (int)$apply['new_debt'],
                     ]);
+                    zibal_send_payment_thanks_sms($pdo, [
+                        'phone' => (string)($link['student_phone'] ?? ''),
+                        'name' => (string)($link['student_name'] ?? ''),
+                        'amount_toman' => (int)$link['amount_toman'],
+                        'title' => trim('شهریه ' . (string)($link['term_label'] ?? '')),
+                        'ref_number' => $ref_number,
+                        'track_id' => (string)$track_id,
+                    ]);
                     $ok = true;
                     $title = 'پرداخت با موفقیت انجام و ثبت شد';
                     $message = 'مبلغ شهریه با موفقیت تایید و در سیستم حسابداری آموزشگاه زبان غزال ثبت گردید.';
@@ -100,6 +108,14 @@ if ($token !== '' && $track_id > 0) {
                         'ref_number' => $ref_number,
                         'card_number' => $card_number,
                         'new_debt' => (int)$apply['new_debt'],
+                    ]);
+                    zibal_send_payment_thanks_sms($pdo, [
+                        'phone' => (string)($link['student_phone'] ?? ''),
+                        'name' => (string)($link['student_name'] ?? ''),
+                        'amount_toman' => (int)$link['amount_toman'],
+                        'title' => trim('شهریه ' . (string)($link['term_label'] ?? '')),
+                        'ref_number' => $ref_number,
+                        'track_id' => (string)$track_id,
                     ]);
                     $ok = true;
                     $title = 'پرداخت توسط بانک تایید شد';

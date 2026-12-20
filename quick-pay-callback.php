@@ -173,6 +173,7 @@ if ($token !== '' && $track_id > 0) {
 
                 // 4) Send Faraz Confirmation SMS (non-blocking)
                 try {
+                    $sess['track_id'] = $track_id;
                     $smsRes = qp_send_confirmation_sms($sess, $ref_number, $pickup_code);
                     $sms_ok = !empty($smsRes['ok']);
                     $pdo->prepare("UPDATE zibal_quick_pay_sessions SET sms_sent = ?, sms_response = ? WHERE id = ?")
