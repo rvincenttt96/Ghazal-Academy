@@ -47,6 +47,17 @@ if ($token !== '') {
 
 // Handle POST: start Zibal payment session
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $state === 'ready' && $link) {
+    // R1: If a previous track_id was already paid on Zibal, redirect straight to callback instead of overwriting track_id!
+    $prev_track = (int)($link['track_id'] ?? 0);
+    if ($prev_track > 0) {
+        $prev_inq = zibal_inquiry($prev_track);
+        $prev_st = isset($prev_inq['status']) ? (int)$prev_inq['status'] : -1;
+        if (!empty($prev_inq['ok']) && ($prev_st === 1 || $prev_st === 2)) {
+            header('Location: https://panel.ghazalify.com/pay-callback.php?c=' . urlencode($token) . '&trackId=' . $prev_track . '&success=1&status=' . $prev_st);
+            exit;
+        }
+    }
+
     $live_items = $live_bundle['items'];
     $amount_toman = (int)$live_bundle['total_toman'];
     if ($amount_toman <= 0) {

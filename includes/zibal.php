@@ -894,7 +894,7 @@ function zibal_retry_unsent_bookstore_pickup_sms(PDO $panel_pdo, int $user_id, a
             WHERE o.user_id = ?
               AND o.status = 'verified'
               AND o.submitted_to_books = 1
-              AND o.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)
+              AND o.created_at >= GREATEST(DATE_SUB(NOW(), INTERVAL 2 DAY), '2026-12-20 12:30:00')
             ORDER BY o.id DESC
             LIMIT 5
         ");
@@ -929,7 +929,7 @@ function zibal_retry_unsent_tuition_thanks_sms(PDO $panel_pdo, int $user_id, arr
             WHERE user_id = ?
               AND status = 'verified'
               AND applied_to_acc = 1
-              AND created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)
+              AND created_at >= GREATEST(DATE_SUB(NOW(), INTERVAL 2 DAY), '2026-12-20 12:30:00')
             ORDER BY id DESC
             LIMIT 5
         ");
@@ -1086,7 +1086,7 @@ function zibal_term_levels_with_fees(string $acc_term_id): array
  *
  * @return array ['ok' => bool, 'acc_student_id' => int, 'acc_receipt_id' => int, 'new_debt' => int, 'new_status' => string, 'error' => string]
  */
-function zibal_apply_payment_to_accounting(array $tx, array $panel_user, string $ref_number): array
+function zibal_apply_payment_to_accounting(array $tx, array $panel_user, string $ref_number, bool $send_sms_inline = true): array
 {
     $acc = accounting_pdo();
     $amount_toman = (int)$tx['amount_toman'];
@@ -1104,6 +1104,23 @@ function zibal_apply_payment_to_accounting(array $tx, array $panel_user, string 
 
     $acc->beginTransaction();
     try {
+        // R2: Idempotency check — never double-credit amountPaid if receipt for this trackId already exists
+        if ($track_id !== '') {
+            $dup = $acc->prepare("SELECT id, studentId FROM receipts WHERE note LIKE ? LIMIT 1");
+            $dup->execute(['%trackId: ' . $track_id . '%']);
+            $dupRow = $dup->fetch(PDO::FETCH_ASSOC);
+            if ($dupRow) {
+                $acc->commit();
+                return [
+                    'ok' => true,
+                    'acc_student_id' => (int)($dupRow['studentId'] ?? $acc_student_id),
+                    'acc_receipt_id' => (int)$dupRow['id'],
+                    'new_debt' => 0,
+                    'new_status' => 'paid',
+                    'error' => '',
+                ];
+            }
+        }
         $target_row = null;
 
         // 1. Lock existing row by acc_student_id if provided
@@ -1196,20 +1213,22 @@ function zibal_apply_payment_to_accounting(array $tx, array $panel_user, string 
             'new_debt' => $new_debt,
         ]);
 
-        // Send unified post-payment thank-you SMS (non-blocking, idempotent by track_id)
-        zibal_send_payment_thanks_sms(
-            isset($GLOBALS['pdo']) && ($GLOBALS['pdo'] instanceof PDO) ? $GLOBALS['pdo'] : null,
-            [
-                'phone' => (string)($panel_user['phone'] ?? $phone),
-                'user_id' => (int)($tx['user_id'] ?? 0),
-                'student_code' => $student_code,
-                'name' => trim((string)($panel_user['full_name'] ?? '')),
-                'amount_toman' => $amount_toman,
-                'title' => (($tx['payment_type'] ?? '') === 'term_registration') ? 'ثبت‌نام ترم جدید' : 'شهریه',
-                'ref_number' => $ref_number,
-                'track_id' => (string)($tx['track_id'] ?? ''),
-            ]
-        );
+        // Send unified post-payment thank-you SMS (only inline when caller requests; tuition-callback sends AFTER commit)
+        if ($send_sms_inline) {
+            zibal_send_payment_thanks_sms(
+                isset($GLOBALS['pdo']) && ($GLOBALS['pdo'] instanceof PDO) ? $GLOBALS['pdo'] : null,
+                [
+                    'phone' => (string)($panel_user['phone'] ?? ''),
+                    'user_id' => (int)($tx['user_id'] ?? 0),
+                    'student_code' => $student_code,
+                    'name' => trim((string)($panel_user['full_name'] ?? '')),
+                    'amount_toman' => $amount_toman,
+                    'title' => (($tx['payment_type'] ?? '') === 'term_registration') ? 'ثبت‌نام ترم جدید' : 'شهریه',
+                    'ref_number' => $ref_number,
+                    'track_id' => (string)($tx['track_id'] ?? ''),
+                ]
+            );
+        }
 
         return [
             'ok' => true,

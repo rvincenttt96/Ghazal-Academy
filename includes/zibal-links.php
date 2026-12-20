@@ -459,9 +459,20 @@ function zibal_link_apply_settlement(array $link, string $ref_number): array
         zibal_german_ensure_acc_schema($acc);
         $acc->beginTransaction();
         try {
+            // R2: Idempotency check — never double-credit amountPaid if trackId receipt already exists
+            if ($track_id !== '') {
+                $dup = $acc->prepare("SELECT id FROM german_receipts WHERE note LIKE ? LIMIT 1");
+                $dup->execute(['%trackId: ' . $track_id . '%']);
+                $dup_id = (int)$dup->fetchColumn();
+                if ($dup_id > 0) {
+                    $acc->commit();
+                    return ['ok' => true, 'acc_receipt_id' => $dup_id, 'new_debt' => 0, 'new_status' => 'paid', 'error' => ''];
+                }
+            }
             $last_rcpt = 0;
             $rem_debt_sum = 0;
             $last_status = 'paid';
+            $applied_count = 0;
             foreach ($items as $it) {
                 $sid = (int)($it['acc_student_id'] ?? 0);
                 $amt = (int)($it['amount_toman'] ?? 0);
@@ -482,6 +493,11 @@ function zibal_link_apply_settlement(array $link, string $ref_number): array
                 $last_rcpt = (int)$acc->lastInsertId();
                 $rem_debt_sum += $new_debt;
                 $last_status = $new_status;
+                $applied_count++;
+            }
+            if ($applied_count === 0) {
+                $acc->rollBack();
+                return ['ok' => false, 'acc_receipt_id' => 0, 'new_debt' => 0, 'new_status' => '', 'error' => 'پرونده دانش‌آموز آلمانی در حسابداری یافت نشد.'];
             }
             $acc->commit();
             return ['ok' => true, 'acc_receipt_id' => $last_rcpt, 'new_debt' => $rem_debt_sum, 'new_status' => $last_status, 'error' => ''];
@@ -494,9 +510,20 @@ function zibal_link_apply_settlement(array $link, string $ref_number): array
     // English department (existing students + receipts tables)
     $acc->beginTransaction();
     try {
+        // R2: Idempotency check — never double-credit amountPaid if trackId receipt already exists
+        if ($track_id !== '') {
+            $dup = $acc->prepare("SELECT id FROM receipts WHERE note LIKE ? LIMIT 1");
+            $dup->execute(['%trackId: ' . $track_id . '%']);
+            $dup_id = (int)$dup->fetchColumn();
+            if ($dup_id > 0) {
+                $acc->commit();
+                return ['ok' => true, 'acc_receipt_id' => $dup_id, 'new_debt' => 0, 'new_status' => 'paid', 'error' => ''];
+            }
+        }
         $last_rcpt = 0;
         $rem_debt_sum = 0;
         $last_status = 'paid';
+        $applied_count = 0;
         foreach ($items as $it) {
             $sid = (int)($it['acc_student_id'] ?? 0);
             $amt = (int)($it['amount_toman'] ?? 0);
@@ -517,6 +544,11 @@ function zibal_link_apply_settlement(array $link, string $ref_number): array
             $last_rcpt = (int)$acc->lastInsertId();
             $rem_debt_sum += $new_debt;
             $last_status = $new_status;
+            $applied_count++;
+        }
+        if ($applied_count === 0) {
+            $acc->rollBack();
+            return ['ok' => false, 'acc_receipt_id' => 0, 'new_debt' => 0, 'new_status' => '', 'error' => 'پرونده دانش‌آموز در حسابداری یافت نشد.'];
         }
         $acc->commit();
         return ['ok' => true, 'acc_receipt_id' => $last_rcpt, 'new_debt' => $rem_debt_sum, 'new_status' => $last_status, 'error' => ''];

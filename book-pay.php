@@ -31,6 +31,17 @@ if ($link && $link['status'] === 'active' && !empty($link['expires_at']) && strt
 $books = $link ? (json_decode((string)$link['books_json'], true) ?: []) : [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $link && $link['status'] === 'active' && !$is_expired) {
+    // R1: Do not overwrite an already-paid track_id if user clicks pay twice
+    $prev_track = (int)($link['track_id'] ?? 0);
+    if ($prev_track > 0) {
+        $prev_inq = zibal_inquiry($prev_track);
+        $prev_st = isset($prev_inq['status']) ? (int)$prev_inq['status'] : -1;
+        if (!empty($prev_inq['ok']) && ($prev_st === 1 || $prev_st === 2)) {
+            header('Location: https://panel.ghazalify.com/book-pay-callback.php?t=' . urlencode($token) . '&trackId=' . $prev_track . '&success=1&status=' . $prev_st);
+            exit;
+        }
+    }
+
     $cb = 'https://panel.ghazalify.com/book-pay-callback.php?t=' . urlencode($token);
     $desc = 'خرید کتاب ' . ($link['package_code'] ?: 'درسی') . ' — ' . $link['student_name'] . ($link['student_code'] ? (' (' . $link['student_code'] . ')') : '');
     $req = zibal_request(
@@ -46,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $link && $link['status'] === 'activ
         header('Location: https://gateway.zibal.ir/start/' . (int)$req['trackId']);
         exit;
     }
-    $err = (string)($req['error'] ?? 'اتصال به درگاه زیبال ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید.');
+    $err = !empty($req['result']) ? zibal_result_message((int)$req['result']) : (string)($req['error'] ?? 'اتصال به درگاه زیبال ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید.');
 }
 ?>
 <!DOCTYPE html>

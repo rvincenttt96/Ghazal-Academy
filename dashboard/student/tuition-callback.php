@@ -111,7 +111,7 @@ if ($track_id > 0) {
                     $ust->execute([(int)$user_id]);
                     $panel_user = $ust->fetch(PDO::FETCH_ASSOC) ?: ['full_name' => $display_name, 'username' => $username, 'phone' => ''];
 
-                    $apply = zibal_apply_payment_to_accounting($tx, $panel_user, $v_ref !== '' ? $v_ref : (string)$track_id);
+                    $apply = zibal_apply_payment_to_accounting($tx, $panel_user, $v_ref !== '' ? $v_ref : (string)$track_id, false);
 
                     if ($apply['ok']) {
                         $pdo->prepare("
@@ -138,6 +138,22 @@ if ($track_id > 0) {
                             (int)$tx['id'],
                         ]);
                         $pdo->commit();
+
+                        // R14: Send thank-you SMS AFTER commit so Faraz timeout never holds DB locks
+                        try {
+                            zibal_send_payment_thanks_sms($pdo, [
+                                'phone' => (string)($panel_user['phone'] ?? ''),
+                                'user_id' => (int)$user_id,
+                                'student_code' => (string)($tx['student_code'] ?? ''),
+                                'name' => trim((string)($panel_user['full_name'] ?? '')),
+                                'amount_toman' => (int)$tx['amount_toman'],
+                                'title' => (($tx['payment_type'] ?? '') === 'term_registration') ? 'ثبت‌نام ترم جدید' : 'شهریه',
+                                'ref_number' => $v_ref !== '' ? $v_ref : (string)$track_id,
+                                'track_id' => (string)$track_id,
+                            ]);
+                        } catch (Throwable $se) {
+                            // non-blocking
+                        }
 
                         $view['ok'] = true;
                         $view['title'] = 'پرداخت با موفقیت انجام و ثبت شد';

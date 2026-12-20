@@ -280,15 +280,31 @@ function qp_lookup_student(PDO $panel_pdo, string $raw_code, string $raw_phone):
             ->execute([$code, $phone, $termId, $termName, (string)($_SERVER['REMOTE_ADDR'] ?? '')]);
 
         if ($any) {
-            $nm = trim((string)$any['firstName'] . ' ' . (string)$any['lastName']);
             return [
                 'ok' => false,
-                'error' => "پروندهٔ {$nm} (شماره {$code}) هنوز برای ترم {$termName} در سیستم ثبت نشده است. لطفاً به واحد حسابداری پیام دهید.",
+                'error' => "پروندهٔ شماره {$code} هنوز برای ترم {$termName} در سیستم ثبت نشده است. لطفاً به واحد حسابداری پیام دهید.",
             ];
         }
         return [
             'ok' => false,
             'error' => "شماره پرونده {$code} در سیستم یافت نشد. لطفاً شماره پرونده را مجدداً بررسی کنید.",
+        ];
+    }
+
+    // R5: Verify entered phone against registered student/parent phones before disclosing name, debt, or pickup code
+    $allowedPhones = qp_student_allowed_phones($panel_pdo, [
+        'acc_student_id' => (int)$row['id'],
+        'student_code' => $code,
+        'acc_phone' => (string)($row['phone'] ?? ''),
+    ]);
+    if (!empty($allowedPhones) && !in_array($phone, $allowedPhones, true)) {
+        try {
+            $panel_pdo->prepare("INSERT INTO zibal_quick_pay_logs (student_code, entered_phone, term_id, term_name, ip_address) VALUES (?, ?, ?, ?, ?)")
+                ->execute([$code, $phone, $termId, $termName, (string)($_SERVER['REMOTE_ADDR'] ?? '')]);
+        } catch (Throwable $e) {}
+        return [
+            'ok' => false,
+            'error' => 'شماره پرونده یا شماره همراه با اطلاعات ثبت‌شده در آموزشگاه مطابقت ندارد. لطفاً با شماره ثبت‌شده در پرونده (خود زبان‌آموز، پدر یا مادر) تلاش کنید.',
         ];
     }
 
@@ -342,49 +358,68 @@ function qp_format_toman(int $amount): string
     return number_format($amount, 0, '.', ',');
 }
 
-function qp_student_record_phone(array $sess): string
+function qp_student_allowed_phones(?PDO $panel_pdo, array $sess): array
 {
-    $acc_id = (int)($sess['acc_student_id'] ?? 0);
-    $code = trim((string)($sess['student_code'] ?? ''));
-    $raw = '';
+    $phones = [];
+    $add = static function ($raw) use (&$phones): void {
+        $n = sms_normalize_phone((string)$raw);
+        if ($n !== '' && !in_array($n, $phones, true)) {
+            $phones[] = $n;
+        }
+    };
 
-    if ($acc_id > 0 && function_exists('accounting_pdo')) {
+    if (!empty($sess['acc_phone'])) {
+        $add($sess['acc_phone']);
+    }
+
+    $acc_id = (int)($sess['acc_student_id'] ?? 0);
+    if (empty($phones) && $acc_id > 0 && function_exists('accounting_pdo')) {
         try {
             $acc = accounting_pdo();
             $st = $acc->prepare('SELECT phone FROM students WHERE id = ? LIMIT 1');
             $st->execute([$acc_id]);
-            $raw = trim((string)$st->fetchColumn());
-        } catch (Throwable $e) {
-            $raw = '';
-        }
+            $add($st->fetchColumn());
+        } catch (Throwable $e) {}
     }
 
-    if ($raw === '' && $code !== '' && isset($GLOBALS['pdo']) && ($GLOBALS['pdo'] instanceof PDO)) {
+    $code = trim((string)($sess['student_code'] ?? ''));
+    $pdo_ref = ($panel_pdo instanceof PDO) ? $panel_pdo : ((isset($GLOBALS['pdo']) && ($GLOBALS['pdo'] instanceof PDO)) ? $GLOBALS['pdo'] : null);
+    if ($code !== '' && ($pdo_ref instanceof PDO)) {
         try {
-            $st = $GLOBALS['pdo']->prepare('SELECT phone FROM users WHERE username = ? LIMIT 1');
+            $st = $pdo_ref->prepare('SELECT phone, father_phone, mother_phone FROM users WHERE username = ? LIMIT 1');
             $st->execute([$code]);
-            $raw = trim((string)$st->fetchColumn());
-        } catch (Throwable $e) {
-            $raw = '';
-        }
+            $u = $st->fetch(PDO::FETCH_ASSOC);
+            if ($u) {
+                $add($u['phone'] ?? '');
+                $add($u['father_phone'] ?? '');
+                $add($u['mother_phone'] ?? '');
+            }
+        } catch (Throwable $e) {}
     }
 
-    return sms_normalize_phone($raw);
+    return $phones;
+}
+
+function qp_student_record_phone(array $sess): string
+{
+    $all = qp_student_allowed_phones(null, $sess);
+    return $all[0] ?? '';
 }
 
 function qp_send_confirmation_sms(array $sess, string $ref_number, string $pickup_code = ''): array
 {
     $entered = sms_normalize_phone((string)($sess['entered_phone'] ?? ''));
-    $stored = array_key_exists('record_phone_snapshot', $sess)
-        ? sms_normalize_phone((string)$sess['record_phone_snapshot'])
-        : qp_student_record_phone($sess);
-    if ($stored === '') {
+    $allowed = qp_student_allowed_phones(null, $sess);
+    if (empty($allowed)) {
         return ['ok' => false, 'reason' => 'missing_record_phone'];
     }
-    if ($entered !== '' && $entered !== $stored) {
+    if ($entered !== '' && in_array($entered, $allowed, true)) {
+        $phone = $entered;
+    } elseif ($entered === '') {
+        $phone = $allowed[0];
+    } else {
         return ['ok' => false, 'reason' => 'phone_mismatch'];
     }
-    $phone = $stored;
     $name = trim((string)($sess['student_name'] ?? ''));
     $term = trim((string)($sess['term_label'] ?? ''));
     $total_int = (int)($sess['tuition_toman'] ?? 0) + (int)($sess['books_toman'] ?? 0);

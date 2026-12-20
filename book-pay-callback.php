@@ -26,15 +26,19 @@ $ref_number = '';
 
 if ($token !== '' && $track_id > 0) {
     try {
-        $st = $pdo->prepare("SELECT * FROM zibal_book_paylinks WHERE token = ? LIMIT 1");
+        $pdo->beginTransaction();
+        $st = $pdo->prepare("SELECT * FROM zibal_book_paylinks WHERE token = ? LIMIT 1 FOR UPDATE");
         $st->execute([$token]);
         $link = $st->fetch(PDO::FETCH_ASSOC);
 
         if (!$link) {
+            $pdo->rollBack();
             $msg = 'لینک پرداخت یافت نشد.';
         } elseif (!zibal_callback_track_matches($link['track_id'] ?? 0, $track_id)) {
+            $pdo->commit();
             $msg = 'شناسه پیگیری بازگشتی با تراکنش این لینک مطابقت ندارد.';
         } elseif ($link['status'] === 'paid') {
+            $pdo->commit();
             $ok = true;
             $title = 'پرداخت کتاب قبلاً تأیید شده است';
             $msg = 'سفارش کتاب شما ثبت شده است. کد ۵ رقمی زیر را به پذیرش آموزشگاه ارائه دهید.';
@@ -55,6 +59,7 @@ if ($token !== '' && $track_id > 0) {
                 } catch (Throwable $se) {}
             }
         } elseif ($success !== '1') {
+            $pdo->commit();
             $msg = zibal_status_message($cb_status) . ' (سفارشی ثبت نشد و مبلغی کسر نشده است.)';
         } else {
             $ver = zibal_verify($track_id);
@@ -84,55 +89,68 @@ if ($token !== '' && $track_id > 0) {
                     'actor' => 'لینک پرداخت کتاب (' . ($link['created_by'] ?: 'پذیرش') . ')',
                 ]);
 
+                $bs_ok = !empty($sub['ok']);
                 $bs_order_id = (int)($sub['order_id'] ?? 0);
                 $tracking_code = (string)($sub['tracking_code'] ?? '');
                 $pickup_code = (string)($sub['pickup_code'] ?? '');
 
-                $pdo->prepare("
-                    UPDATE zibal_book_paylinks
-                    SET status = 'paid', track_id = ?, ref_number = ?, card_number = ?, paid_at = NOW(),
-                        bs_order_id = ?, books_tracking_code = ?, pickup_code = ?
-                    WHERE id = ?
-                ")->execute([$track_id, $ref_number, $card_number, $bs_order_id ?: null, $tracking_code, $pickup_code, (int)$link['id']]);
+                if ($bs_ok) {
+                    $pdo->prepare("
+                        UPDATE zibal_book_paylinks
+                        SET status = 'paid', track_id = ?, ref_number = ?, card_number = ?, paid_at = NOW(),
+                            bs_order_id = ?, books_tracking_code = ?, pickup_code = ?
+                        WHERE id = ?
+                    ")->execute([$track_id, $ref_number, $card_number, $bs_order_id ?: null, $tracking_code, $pickup_code, (int)$link['id']]);
+                    $pdo->commit();
 
-                // Send merged payment thank-you + 5-digit pickup code SMS (Pattern 12Vc06dcBR with automatic fallback)
-                if ($pickup_code !== '' && !empty($link['student_phone'])) {
+                    // Send merged payment thank-you + 5-digit pickup code SMS AFTER commit
+                    if ($pickup_code !== '' && !empty($link['student_phone'])) {
+                        try {
+                            bs_send_pickup_code_sms(
+                                (string)$link['student_phone'],
+                                (string)$link['student_name'],
+                                (string)($link['package_code'] ?: 'کتاب درسی'),
+                                $pickup_code,
+                                (int)($link['sell_total'] ?? 0),
+                                (string)$track_id,
+                                $pdo
+                            );
+                        } catch (Throwable $se) {}
+                    }
+
+                    // Notify Mattermost #zibal-transactions
                     try {
-                        bs_send_pickup_code_sms(
-                            (string)$link['student_phone'],
-                            (string)$link['student_name'],
-                            (string)($link['package_code'] ?: 'کتاب درسی'),
-                            $pickup_code,
-                            (int)($link['sell_total'] ?? 0),
-                            (string)$track_id,
-                            $pdo
-                        );
-                    } catch (Throwable $se) {}
+                        zibal_notify_mattermost([
+                            'section' => 'لینک پرداخت آنلاین کتاب',
+                            'payer' => (string)$link['student_name'],
+                            'code' => (string)$link['student_code'],
+                            'detail' => ($link['package_code'] ? ('پکیج ' . $link['package_code'] . ' — ') : '') . count($book_titles) . ' جلد' . ($pickup_code !== '' ? (' | کد تحویل: ' . $pickup_code) : ''),
+                            'base_toman' => (int)$link['sell_total'],
+                            'paid_rial' => $va > 0 ? $va : (int)$link['amount_rial'],
+                            'track_id' => (string)$track_id,
+                            'ref_number' => $ref_number,
+                            'card_number' => $card_number,
+                        ]);
+                    } catch (Throwable $me) {}
+
+                    $ok = true;
+                    $title = 'پرداخت کتاب با موفقیت انجام شد';
+                    $msg = 'سفارش کتاب شما ثبت شد. کد ۵ رقمی تحویل زیر را هنگام دریافت کتاب به پذیرش آموزشگاه اعلام فرمایید.';
+                } else {
+                    $pdo->commit();
+                    $ok = true;
+                    $title = 'پرداخت توسط بانک تایید شد';
+                    $msg = 'پرداخت بانکی شما انجام شد اما ثبت خودکار سفارش کتاب با خطا مواجه شد. لطفاً شماره پیگیری ' . ($ref_number ?: $track_id) . ' را به پذیرش آموزشگاه اعلام فرمایید.';
                 }
-
-                // Notify Mattermost #zibal-transactions
-                try {
-                    zibal_notify_mattermost([
-                        'section' => 'لینک پرداخت آنلاین کتاب',
-                        'payer' => (string)$link['student_name'],
-                        'code' => (string)$link['student_code'],
-                        'detail' => ($link['package_code'] ? ('پکیج ' . $link['package_code'] . ' — ') : '') . count($book_titles) . ' جلد' . ($pickup_code !== '' ? (' | کد تحویل: ' . $pickup_code) : ''),
-                        'base_toman' => (int)$link['sell_total'],
-                        'paid_rial' => $va > 0 ? $va : (int)$link['amount_rial'],
-                        'track_id' => (string)$track_id,
-                        'ref_number' => $ref_number,
-                        'card_number' => $card_number,
-                    ]);
-                } catch (Throwable $me) {}
-
-                $ok = true;
-                $title = 'پرداخت کتاب با موفقیت انجام شد';
-                $msg = 'سفارش کتاب شما ثبت شد. کد ۵ رقمی تحویل زیر را هنگام دریافت کتاب به پذیرش آموزشگاه اعلام فرمایید.';
             } else {
+                $pdo->commit();
                 $msg = !empty($ver['result']) ? zibal_result_message($vr) : 'تایید تراکنش بانکی ناموفق بود.';
             }
         }
     } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         $msg = 'خطا در پردازش پرداخت. لطفاً شماره پیگیری ' . $track_id . ' را به پذیرش اطلاع دهید.';
     }
 }

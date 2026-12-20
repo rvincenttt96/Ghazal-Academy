@@ -83,32 +83,43 @@ if ($token !== '' && $track_id > 0) {
                 $sess['record_phone_snapshot'] = qp_student_record_phone($sess);
 
                 // 1) Settle tuition in ghazali1_Acc (if tuition_toman > 0)
+                $acc_applied = ($tuition_toman <= 0);
                 if ($tuition_toman > 0) {
                     $acc = accounting_pdo();
                     $acc->beginTransaction();
                     try {
-                        $ast = $acc->prepare("SELECT * FROM students WHERE id = ? LIMIT 1 FOR UPDATE");
-                        $ast->execute([(int)$sess['acc_student_id']]);
-                        $arow = $ast->fetch(PDO::FETCH_ASSOC);
-                        if ($arow) {
-                            $total = (int)$arow['totalPayable'];
-                            $new_paid = (int)$arow['amountPaid'] + $tuition_toman;
-                            $new_debt = max(0, $total - $new_paid);
-                            $new_status = accounting_status_from_amounts($total, $new_paid);
+                        // R2: Idempotency check on trackId before crediting amountPaid
+                        $dupSt = $acc->prepare("SELECT id FROM receipts WHERE note LIKE ? LIMIT 1");
+                        $dupSt->execute(['%trackId: ' . $track_id . '%']);
+                        $dupId = (int)$dupSt->fetchColumn();
+                        if ($dupId > 0) {
+                            $acc_receipt_id = $dupId;
+                            $acc_applied = true;
+                        } else {
+                            $ast = $acc->prepare("SELECT * FROM students WHERE id = ? LIMIT 1 FOR UPDATE");
+                            $ast->execute([(int)$sess['acc_student_id']]);
+                            $arow = $ast->fetch(PDO::FETCH_ASSOC);
+                            if ($arow) {
+                                $total = (int)$arow['totalPayable'];
+                                $new_paid = (int)$arow['amountPaid'] + $tuition_toman;
+                                $new_debt = max(0, $total - $new_paid);
+                                $new_status = accounting_status_from_amounts($total, $new_paid);
 
-                            $acc->prepare("UPDATE students SET amountPaid = ?, debt = ?, status = ? WHERE id = ?")
-                                ->execute([$new_paid, $new_debt, $new_status, (int)$arow['id']]);
+                                $acc->prepare("UPDATE students SET amountPaid = ?, debt = ?, status = ? WHERE id = ?")
+                                    ->execute([$new_paid, $new_debt, $new_status, (int)$arow['id']]);
 
-                            $jalali_date = zibal_today_jalali();
-                            $note = mb_substr(
-                                'پرداخت آنلاین سریع زیبال | کدرهگیری: ' . $ref_number . ' | trackId: ' . $track_id,
-                                0,
-                                190,
-                                'UTF-8'
-                            );
-                            $acc->prepare("INSERT INTO receipts (studentId, paidAmount, date, note) VALUES (?, ?, ?, ?)")
-                                ->execute([(int)$arow['id'], $tuition_toman, $jalali_date, $note]);
-                            $acc_receipt_id = (int)$acc->lastInsertId();
+                                $jalali_date = zibal_today_jalali();
+                                $note = mb_substr(
+                                    'پرداخت آنلاین سریع زیبال | کدرهگیری: ' . $ref_number . ' | trackId: ' . $track_id,
+                                    0,
+                                    190,
+                                    'UTF-8'
+                                );
+                                $acc->prepare("INSERT INTO receipts (studentId, termId, paidAmount, date, note) VALUES (?, ?, ?, ?, ?)")
+                                    ->execute([(string)$arow['id'], (string)($arow['termId'] ?? ''), $tuition_toman, $jalali_date, $note]);
+                                $acc_receipt_id = (int)$acc->lastInsertId();
+                                $acc_applied = true;
+                            }
                         }
                         $acc->commit();
                     } catch (Throwable $ae) {
@@ -118,15 +129,17 @@ if ($token !== '' && $track_id > 0) {
                 }
 
                 // 2) Create Bookstore Order + 5-digit Pickup Code + Mattermost #bookstore alert (if books selected)
+                $books_failed = false;
                 if ($include_books && !empty($sess['books_json'])) {
                     $book_titles = json_decode((string)$sess['books_json'], true);
                     if (is_array($book_titles) && !empty($book_titles)) {
+                        $bookPhone = (string)($sess['record_phone_snapshot'] ?: $sess['entered_phone']);
                         $bsRes = bs_create_order($pdo, [
                             'source' => 'online',
                             'delivery_type' => 'pickup',
                             'student_code' => (string)$sess['student_code'],
                             'student_name' => (string)$sess['student_name'],
-                            'student_phone' => (string)$sess['entered_phone'],
+                            'student_phone' => $bookPhone,
                             'level_name' => (string)($sess['book_package_code'] ?: $sess['level_name']),
                             'books' => $book_titles,
                             'zibal_track_id' => $track_id,
@@ -137,15 +150,17 @@ if ($token !== '' && $track_id > 0) {
                         if (!empty($bsRes['ok'])) {
                             $bs_order_id = (int)($bsRes['order_id'] ?? 0);
                             $pickup_code = (string)($bsRes['pickup_code'] ?? '');
+                        } else {
+                            $books_failed = true;
                         }
                     }
                 }
 
-                // 3) Mark quick-pay session paid & applied
+                // 3) Mark quick-pay session paid & applied (R4: applied_to_acc = 1 ONLY if accounting row actually applied)
                 $pdo->prepare("
                     UPDATE zibal_quick_pay_sessions
                     SET status = 'paid',
-                        applied_to_acc = 1,
+                        applied_to_acc = ?,
                         track_id = ?,
                         ref_number = ?,
                         card_number = ?,
@@ -155,6 +170,7 @@ if ($token !== '' && $track_id > 0) {
                         paid_at = NOW()
                     WHERE id = ?
                 ")->execute([
+                    $acc_applied ? 1 : 0,
                     $track_id,
                     $ref_number,
                     $card_number,
@@ -168,24 +184,34 @@ if ($token !== '' && $track_id > 0) {
                 }
 
                 $ok = true;
-                $title = 'پرداخت با موفقیت انجام شد';
-                $message = $pickup_code !== ''
-                    ? 'شهریه و سفارش کتاب شما با موفقیت ثبت شد. کد ۵ رقمی تحویل کتاب را هنگام مراجعه به آموزشگاه ارائه دهید.'
-                    : 'شهریه شما با موفقیت تایید و در سیستم حسابداری آکادمی غزال ثبت شد.';
+                if (!$acc_applied) {
+                    $title = 'پرداخت توسط بانک تایید شد';
+                    $message = 'پرداخت بانکی شما انجام شد اما پرونده شما در حسابداری یافت نشد. لطفاً کد رهگیری زیر را به واحد حسابداری اعلام فرمایید.';
+                } elseif ($books_failed) {
+                    $title = 'پرداخت انجام شد — نیازمند پیگیری کد کتاب';
+                    $message = 'شهریه شما در حسابداری ثبت شد اما ثبت خودکار سفارش کتاب با خطا مواجه شد. لطفاً کد رهگیری زیر را به پذیرش آموزشگاه اعلام فرمایید.';
+                } else {
+                    $title = 'پرداخت با موفقیت انجام شد';
+                    $message = $pickup_code !== ''
+                        ? 'شهریه و سفارش کتاب شما با موفقیت ثبت شد. کد ۵ رقمی تحویل کتاب را هنگام مراجعه به آموزشگاه ارائه دهید.'
+                        : 'شهریه شما با موفقیت تایید و در سیستم حسابداری آکادمی غزال ثبت شد.';
+                }
 
-                // 4) Send Faraz Confirmation SMS (non-blocking)
-                try {
-                    $sess['track_id'] = $track_id;
-                    $smsRes = qp_send_confirmation_sms($sess, $ref_number, $pickup_code);
-                    $sms_ok = !empty($smsRes['ok']);
-                    $pdo->prepare("UPDATE zibal_quick_pay_sessions SET sms_sent = ?, sms_response = ? WHERE id = ?")
-                        ->execute([
-                            $sms_ok ? 1 : 0,
-                            mb_substr(json_encode($smsRes, JSON_UNESCAPED_UNICODE), 0, 1000, 'UTF-8'),
-                            (int)$sess['id'],
-                        ]);
-                } catch (Throwable $se) {
-                    // non-blocking
+                // 4) Send Faraz Confirmation SMS ONLY when settlement & book order succeeded (non-blocking)
+                if ($acc_applied && !$books_failed) {
+                    try {
+                        $sess['track_id'] = $track_id;
+                        $smsRes = qp_send_confirmation_sms($sess, $ref_number, $pickup_code);
+                        $sms_ok = !empty($smsRes['ok']);
+                        $pdo->prepare("UPDATE zibal_quick_pay_sessions SET sms_sent = ?, sms_response = ? WHERE id = ?")
+                            ->execute([
+                                $sms_ok ? 1 : 0,
+                                mb_substr(json_encode($smsRes, JSON_UNESCAPED_UNICODE), 0, 1000, 'UTF-8'),
+                                (int)$sess['id'],
+                            ]);
+                    } catch (Throwable $se) {
+                        // non-blocking
+                    }
                 }
 
                 // 5) Notify Mattermost Transaction Agent (non-blocking)
