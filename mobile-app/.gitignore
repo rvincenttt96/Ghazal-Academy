@@ -1,0 +1,23 @@
+# Dependencies & caches
+node_modules/
+.expo/
+.dart_tool/
+.pub-cache/
+
+# Build outputs
+dist/
+build/
+android/app/build/
+android/.gradle/
+*.apk
+*.aab
+*.ipa
+
+# Signing keys & secrets (NEVER commit)
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+.env
+.env.*
