@@ -71,6 +71,74 @@ try {
         exit;
     }
 
+    if ($action === 'save_interview_scores') {
+        $class_id = (int)($_POST['class_id'] ?? 0);
+        $mark_done = !empty($_POST['mark_done']) ? 1 : 0;
+        $raw_scores = $_POST['scores_json'] ?? '';
+        $scores = json_decode((string)$raw_scores, true);
+
+        if ($class_id <= 0 || !is_array($scores)) {
+            echo json_encode(['success' => false, 'message' => 'اطلاعات ارسالی نامعتبر است.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $st_chk = $pdo->prepare("SELECT user_id FROM class_students WHERE class_id = ?");
+        $st_chk->execute([$class_id]);
+        $valid_sids = array_flip(array_map('intval', $st_chk->fetchAll(PDO::FETCH_COLUMN)));
+
+        $upsert = $pdo->prepare("
+            INSERT INTO supervisor_scores (user_id, class_id, supervisor_score)
+            VALUES (?, ?, ?)
+            ON DUPLICATE KEY UPDATE supervisor_score = VALUES(supervisor_score)
+        ");
+
+        $saved_count = 0;
+        $filled_count = 0;
+        foreach ($scores as $sid_raw => $val_raw) {
+            $sid = (int)$sid_raw;
+            if (!isset($valid_sids[$sid])) {
+                continue;
+            }
+            $val_str = trim(interviews_en_digits((string)$val_raw));
+            if ($val_str === '') {
+                $upsert->execute([$sid, $class_id, null]);
+                $saved_count++;
+                continue;
+            }
+            if (!is_numeric($val_str)) {
+                echo json_encode(['success' => false, 'message' => 'لطفاً فقط عدد بین ۰ تا ۱۰۰ وارد کنید.'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $num = (float)$val_str;
+            if ($num < 0 || $num > 100) {
+                echo json_encode(['success' => false, 'message' => 'نمره مصاحبه باید بین ۰ تا ۱۰۰ باشد.'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $upsert->execute([$sid, $class_id, $num]);
+            $saved_count++;
+            $filled_count++;
+        }
+
+        if ($mark_done === 1) {
+            $st_eas = $pdo->prepare("SELECT class_id FROM eas_management WHERE class_id = ?");
+            $st_eas->execute([$class_id]);
+            if ($st_eas->fetch()) {
+                $pdo->prepare("UPDATE eas_management SET interview_status = 1 WHERE class_id = ?")->execute([$class_id]);
+            } else {
+                $pdo->prepare("INSERT INTO eas_management (class_id, has_interview, interview_status) VALUES (?, 1, 1)")->execute([$class_id]);
+            }
+        }
+
+        echo json_encode([
+            'success' => true,
+            'saved_count' => $saved_count,
+            'filled_count' => $filled_count,
+            'marked_done' => $mark_done === 1,
+            'message' => "نمرات مصاحبه ({$filled_count} نفر) با موفقیت در کارنامه ثبت شد.",
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'run_tomorrow_reminders') {
         $summary = interviews_send_tomorrow_reminders($pdo, false);
         echo json_encode([

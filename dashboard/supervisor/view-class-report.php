@@ -79,12 +79,29 @@ if (isset($_GET['ajax']) ||
             echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
             exit;
 
+        } elseif ($action === 'toggle_skip_interview') {
+            $skip = !empty($input['skip']) ? 1 : 0;
+            $pdo->prepare("UPDATE classes SET skip_interview_in_report = ? WHERE id = ?")
+                ->execute([$skip, $class_id]);
+            echo json_encode([
+                'success' => true,
+                'skip_interview' => $skip,
+                'message' => $skip
+                    ? 'نمره مصاحبه برای این کلاس در کارنامه بی‌اثر شد (نمره نهایی = ۱۰۰٪ نمره کلاسی).'
+                    : 'تأثیر نمره مصاحبه در کارنامه این کلاس مجدداً فعال شد.',
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+
         } elseif ($action === 'submit_score') {
             $student_id = (int)($input['student_id'] ?? 0);
 
             if (!$student_id) {
                 throw new Exception('اطلاعات نامعتبر است.');
             }
+
+            $st_skip = $pdo->prepare("SELECT IFNULL(skip_interview_in_report, 0) FROM classes WHERE id = ? LIMIT 1");
+            $st_skip->execute([$class_id]);
+            $skip_interview = (int)$st_skip->fetchColumn() === 1;
 
             $stmt = $pdo->prepare("
                 SELECT supervisor_score FROM supervisor_scores
@@ -93,16 +110,24 @@ if (isset($_GET['ajax']) ||
             $stmt->execute([$student_id, $class_id]);
             $score_data = $stmt->fetch();
 
-            if (!$score_data || $score_data['supervisor_score'] === null) {
+            if (!$skip_interview && (!$score_data || $score_data['supervisor_score'] === null)) {
                 throw new Exception('لطفاً ابتدا نمره مصاحبه (Interview Mark) را وارد کنید.');
             }
 
-            $stmt = $pdo->prepare("
-                UPDATE supervisor_scores
-                SET is_submitted = 1, submitted_at = NOW()
-                WHERE user_id = ? AND class_id = ?
-            ");
-            $stmt->execute([$student_id, $class_id]);
+            if ($score_data) {
+                $stmt = $pdo->prepare("
+                    UPDATE supervisor_scores
+                    SET is_submitted = 1, submitted_at = NOW()
+                    WHERE user_id = ? AND class_id = ?
+                ");
+                $stmt->execute([$student_id, $class_id]);
+            } else {
+                $stmt = $pdo->prepare("
+                    INSERT INTO supervisor_scores (user_id, class_id, supervisor_score, is_submitted, submitted_at)
+                    VALUES (?, ?, NULL, 1, NOW())
+                ");
+                $stmt->execute([$student_id, $class_id]);
+            }
 
             try {
                 require_once __DIR__ . '/../../includes/messages/messenger.php';
@@ -165,6 +190,7 @@ if (!$class_id) {
 
 $stmt = $pdo->prepare("
     SELECT c.id, c.title, c.term_id, c.schedule, c.schedule_type,
+           IFNULL(c.skip_interview_in_report, 0) AS skip_interview_in_report,
            u.full_name AS teacher_name,
            t.title AS term_title
     FROM classes c
@@ -217,7 +243,13 @@ $histories = report_card_load_student_histories($pdo, $student_ids);
                     <?php endif; ?>
                 </div>
             </div>
-            <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-light">بازگشت به لیست کلاس‌ها</a>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <label class="rc-skip-int-pill<?= !empty($class_info['skip_interview_in_report']) ? ' is-on' : '' ?>" id="rcSkipInterviewPill" style="display:inline-flex;align-items:center;gap:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.22);border-radius:11px;padding:7px 12px;cursor:pointer;font-size:0.8rem;font-weight:700;color:#f8fafc;user-select:none;margin:0;">
+                    <input type="checkbox" id="rcSkipInterviewToggle" <?= !empty($class_info['skip_interview_in_report']) ? 'checked' : '' ?> style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer;">
+                    <span>بدون مصاحبه (بی‌اثر در کارنامه)</span>
+                </label>
+                <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-light">بازگشت به لیست کلاس‌ها</a>
+            </div>
         </div>
         <div class="card-body text-center py-5">
             <h4>دانش‌آموزی در این کلاس یافت نشد</h4>
@@ -242,7 +274,13 @@ $histories = report_card_load_student_histories($pdo, $student_ids);
                     <span class="rc-class-head-chip"><?= count($students) ?> زبان‌آموز</span>
                 </div>
             </div>
-            <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-light">بازگشت به لیست کلاس‌ها</a>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <label class="rc-skip-int-pill<?= !empty($class_info['skip_interview_in_report']) ? ' is-on' : '' ?>" id="rcSkipInterviewPill" style="display:inline-flex;align-items:center;gap:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.22);border-radius:11px;padding:7px 12px;cursor:pointer;font-size:0.8rem;font-weight:700;color:#f8fafc;user-select:none;margin:0;">
+                    <input type="checkbox" id="rcSkipInterviewToggle" <?= !empty($class_info['skip_interview_in_report']) ? 'checked' : '' ?> style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer;">
+                    <span>بدون مصاحبه (بی‌اثر در کارنامه)</span>
+                </label>
+                <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-light">بازگشت به لیست کلاس‌ها</a>
+            </div>
         </div>
         <div class="card-body">
             <div class="table-responsive" style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
@@ -262,8 +300,11 @@ $histories = report_card_load_student_histories($pdo, $student_ids);
                         </tr>
                     </thead>
                     <tbody class="text-center">
-                        <?php foreach ($students as $student):
+                        <?php
+                        $class_skip_interview = !empty($class_info['skip_interview_in_report']);
+                        foreach ($students as $student):
                             $sid = (int)$student['id'];
+                            $student['skip_interview_in_report'] = $class_skip_interview ? 1 : 0;
                             $t = quizzes_grade_totals($student);
                             $progress_series = report_card_build_progress_series(
                                 $histories[$sid] ?? [],
@@ -307,7 +348,9 @@ $histories = report_card_load_student_histories($pdo, $student_ids);
                                        min="0"
                                        max="100"
                                        value="<?= $student['supervisor_score'] !== null ? number_format($student['supervisor_score'], 0) : '' ?>"
-                                       style="width: 72px;">
+                                       placeholder="<?= $class_skip_interview ? 'بدون مصاحبه' : '' ?>"
+                                       <?= $class_skip_interview ? 'disabled' : '' ?>
+                                       style="width: 72px;<?= $class_skip_interview ? ' opacity:0.45;' : '' ?>">
                             </td>
                             <td>
                                 <div class="rc-action-stack" data-action-cell="<?= $sid ?>">
@@ -367,6 +410,7 @@ $histories = report_card_load_student_histories($pdo, $student_ids);
     const TEACHER_NAME = <?= json_encode($class_info['teacher_name'], JSON_UNESCAPED_UNICODE) ?>;
     const TERM_TITLE = <?= json_encode($class_info['term_title'] ?? '', JSON_UNESCAPED_UNICODE) ?>;
     const CLASS_ID = <?= (int)$class_id ?>;
+    let SKIP_INTERVIEW = <?= !empty($class_info['skip_interview_in_report']) ? 'true' : 'false' ?>;
 
     let toastTimer = null;
     window.rcToast = function (msg, isError) {
@@ -437,7 +481,9 @@ $histories = report_card_load_student_histories($pdo, $student_ids);
         const supInp = row.querySelector('input.supervisor-input');
         const supRaw = supInp ? supInp.value.trim() : '';
         const supScore = supRaw !== '' ? Math.round(parseFloat(supRaw) || 0) : null;
-        const finalScore = Math.min(100, Math.round((classTotal + ((supScore || 0) * 2)) / 3));
+        const finalScore = SKIP_INTERVIEW
+            ? classTotal
+            : Math.min(100, Math.round((classTotal + ((supScore || 0) * 2)) / 3));
 
         return {
             any: any,
@@ -507,6 +553,36 @@ $histories = report_card_load_student_histories($pdo, $student_ids);
             });
         });
     });
+
+    const skipToggle = document.getElementById('rcSkipInterviewToggle');
+    if (skipToggle) {
+        skipToggle.addEventListener('change', function () {
+            const nextVal = this.checked ? 1 : 0;
+            const self = this;
+            self.disabled = true;
+            postAjax({ action: 'toggle_skip_interview', class_id: CLASS_ID, skip: nextVal })
+                .then(function (data) {
+                    self.disabled = false;
+                    if (data && data.success) {
+                        SKIP_INTERVIEW = nextVal === 1;
+                        document.querySelectorAll('input.supervisor-input').forEach(function (inp) {
+                            inp.disabled = SKIP_INTERVIEW;
+                            inp.style.opacity = SKIP_INTERVIEW ? '0.45' : '';
+                            inp.placeholder = SKIP_INTERVIEW ? 'بدون مصاحبه' : '';
+                        });
+                        rcToast(data.message || 'تنظیمات مصاحبه ذخیره شد', false);
+                    } else {
+                        self.checked = !self.checked;
+                        rcToast((data && data.message) || 'خطا در ذخیره تنظیمات', true);
+                    }
+                })
+                .catch(function () {
+                    self.disabled = false;
+                    self.checked = !self.checked;
+                    rcToast('خطا در ارتباط با سرور', true);
+                });
+        });
+    }
 
     document.querySelectorAll('.supervisor-input').forEach(function (input) {
         input.addEventListener('change', function () {
@@ -607,6 +683,7 @@ $histories = report_card_load_student_histories($pdo, $student_ids);
                 presence: m.presence,
                 bonus: m.bonus,
                 sup_score: m.supScore,
+                skip_interview: SKIP_INTERVIEW,
                 final_score: m.finalScore,
                 is_submitted: row.getAttribute('data-submitted') === '1',
                 progress: progress

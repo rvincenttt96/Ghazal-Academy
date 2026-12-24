@@ -217,6 +217,7 @@ try {
 
         $st = $pdo->prepare("
             SELECT c.id AS class_id, c.title AS class_title,
+                   IFNULL(c.skip_interview_in_report, 0) AS skip_interview_in_report,
                    u_teacher.full_name AS teacher_name,
                    t.title AS term_title, t.is_archived,
                    " . quizzes_sql_columns('sq') . ",
@@ -245,6 +246,7 @@ try {
                 'presence' => $t['presence'],
                 'bonus' => $t['bonus'],
                 'supervisor_score' => $t['supervisor_score'],
+                'skip_interview' => !empty($t['skip_interview']),
                 'final_score' => $t['final_score'],
                 'is_submitted' => (bool)$t['is_submitted'],
             ];

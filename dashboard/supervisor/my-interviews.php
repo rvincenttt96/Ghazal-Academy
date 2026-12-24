@@ -76,8 +76,9 @@ $stmt = $pdo->query("
 ");
 $all_interviews = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Load students for these classes
+// Load students for these classes + existing supervisor_scores (Interview Marks)
 $students_by_class = [];
+$scores_by_class_student = [];
 $cids = array_map(fn($r) => (int)$r['class_id'], $all_interviews);
 if ($cids) {
     $in = implode(',', array_fill(0, count($cids), '?'));
@@ -91,6 +92,18 @@ if ($cids) {
     $st_stu->execute($cids);
     while ($srow = $st_stu->fetch(PDO::FETCH_ASSOC)) {
         $students_by_class[(int)$srow['class_id']][] = $srow;
+    }
+
+    $st_sc = $pdo->prepare("
+        SELECT class_id, user_id, supervisor_score
+        FROM supervisor_scores
+        WHERE class_id IN ($in)
+    ");
+    $st_sc->execute($cids);
+    while ($scrow = $st_sc->fetch(PDO::FETCH_ASSOC)) {
+        if ($scrow['supervisor_score'] !== null && $scrow['supervisor_score'] !== '') {
+            $scores_by_class_student[(int)$scrow['class_id']][(int)$scrow['user_id']] = (float)$scrow['supervisor_score'];
+        }
     }
 }
 
@@ -587,6 +600,235 @@ require_once 'layout.php';
 .mi-toast.show { opacity: 1; transform: translateY(0); }
 .mi-toast.ok { border-right: 4px solid #22c55e; }
 .mi-toast.err { border-right: 4px solid #ef4444; }
+
+/* Quick Interview Score Modal & Card Controls */
+.mi-score-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+.mi-score-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+.mi-score-pill.is-all {
+    background: #dcfce7;
+    color: #166534;
+    border-color: #86efac;
+}
+.mi-score-pill.is-part {
+    background: #fef3c7;
+    color: #92400e;
+    border-color: #fcd34d;
+}
+.mi-score-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.mi-btn-grade {
+    background: linear-gradient(135deg, #be123c, #9f1239);
+    color: #fff;
+    border: none;
+    border-radius: 9px;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    touch-action: manipulation;
+    transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.mi-btn-grade:active { transform: scale(0.97); }
+.mi-btn-rc-link {
+    background: #f8fafc;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    padding: 5px 10px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    text-decoration: none;
+    transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.mi-btn-rc-link:active { transform: scale(0.97); }
+
+.mi-score-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.mi-score-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+}
+.mi-score-modal {
+    width: 100%;
+    max-width: 520px;
+    max-height: min(86dvh, 680px);
+    display: flex;
+    flex-direction: column;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    transform: scale(0.95);
+    opacity: 0;
+    transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.mi-score-backdrop.is-open .mi-score-modal {
+    transform: scale(1);
+    opacity: 1;
+}
+.mi-score-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.mi-score-modal-head h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: #f8fafc;
+}
+.mi-score-modal-close {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #cbd5e1;
+    font-size: 1.1rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.mi-score-modal-close:active { transform: scale(0.94); }
+.mi-score-modal-body {
+    padding: 14px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.mi-score-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: #0b0f19;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+}
+.mi-score-row-name {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #f1f5f9;
+}
+.mi-score-row-code {
+    font-size: 0.74rem;
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
+}
+.mi-score-input {
+    width: 86px;
+    min-height: 40px;
+    text-align: center;
+    direction: ltr;
+    font-size: 16px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    background: #162033;
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    padding: 6px 8px;
+}
+.mi-score-input:focus {
+    outline: none;
+    border-color: #f43f5e;
+    box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.22);
+}
+.mi-score-modal-foot {
+    padding: 14px 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.mi-score-done-chk {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #cbd5e1;
+    cursor: pointer;
+    user-select: none;
+}
+.mi-score-foot-btns {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.mi-score-cancel {
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 11px;
+    padding: 9px 16px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.mi-score-save {
+    background: linear-gradient(135deg, #e11d48, #be123c);
+    color: #fff;
+    border: none;
+    border-radius: 11px;
+    padding: 9px 20px;
+    font-size: 0.86rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.mi-score-save:active { transform: scale(0.97); }
+.mi-score-save:disabled { opacity: 0.6; cursor: wait; }
+@media (prefers-reduced-motion: reduce) {
+    .mi-score-backdrop, .mi-score-modal, .mi-btn-grade, .mi-score-save { transition: none; }
+}
 </style>
 
 <div id="myInterviewsApp">
@@ -764,6 +1006,45 @@ require_once 'layout.php';
                         <?php endif; ?>
                     </div>
 
+                    <?php
+                    $cls_scores = $scores_by_class_student[$cid] ?? [];
+                    $stu_total = count($students);
+                    $stu_graded = 0;
+                    $modal_students = [];
+                    foreach ($students as $st_u) {
+                        $sid_u = (int)$st_u['id'];
+                        $sc_u = array_key_exists($sid_u, $cls_scores) ? $cls_scores[$sid_u] : null;
+                        if ($sc_u !== null) $stu_graded++;
+                        $modal_students[] = [
+                            'id' => $sid_u,
+                            'name' => (string)$st_u['full_name'],
+                            'code' => (string)$st_u['username'],
+                            'score' => $sc_u,
+                        ];
+                    }
+                    $score_pill_cls = ($stu_total > 0 && $stu_graded >= $stu_total)
+                        ? 'is-all'
+                        : ($stu_graded > 0 ? 'is-part' : '');
+                    ?>
+                    <div class="mi-score-bar">
+                        <span class="mi-score-pill <?= $score_pill_cls ?>" id="mi-score-pill-<?= $cid ?>">
+                            نمرات مصاحبه: <span class="js-score-count"><?= $stu_graded ?> از <?= $stu_total ?></span>
+                        </span>
+                        <div class="mi-score-actions">
+                            <?php if ($stu_total > 0): ?>
+                                <button type="button"
+                                        class="mi-btn-grade"
+                                        data-class-id="<?= $cid ?>"
+                                        data-class-title="<?= htmlspecialchars($item['class_title'], ENT_QUOTES, 'UTF-8') ?>"
+                                        data-students="<?= htmlspecialchars(json_encode($modal_students, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+                                        onclick="openMiScoreModal(this)">
+                                    ثبت نمرات مصاحبه
+                                </button>
+                            <?php endif; ?>
+                            <a href="view-class-report.php?class_id=<?= $cid ?>" class="mi-btn-rc-link">کارنامه کلاس</a>
+                        </div>
+                    </div>
+
                     <div class="mi-students-box">
                         <div class="mi-students-label">
                             <span>👥 زبان‌آموزان کلاس (<?= count($students) ?> نفر)</span>
@@ -814,6 +1095,26 @@ require_once 'layout.php';
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
+</div>
+
+<div class="mi-score-backdrop" id="miScoreBackdrop" aria-hidden="true">
+    <div class="mi-score-modal" role="dialog" aria-modal="true" aria-labelledby="miScoreModalTitle">
+        <div class="mi-score-modal-head">
+            <h3 id="miScoreModalTitle">ثبت نمرات مصاحبه</h3>
+            <button type="button" class="mi-score-modal-close" onclick="closeMiScoreModal()" aria-label="بستن">×</button>
+        </div>
+        <div class="mi-score-modal-body" id="miScoreModalBody"></div>
+        <div class="mi-score-modal-foot">
+            <label class="mi-score-done-chk">
+                <input type="checkbox" id="miScoreMarkDone" checked style="width:16px;height:16px;accent-color:#22c55e;">
+                <span>هم‌زمان وضعیت مصاحبه این کلاس به «انجام شد» تغییر کند</span>
+            </label>
+            <div class="mi-score-foot-btns">
+                <button type="button" class="mi-score-cancel" onclick="closeMiScoreModal()">انصراف</button>
+                <button type="button" class="mi-score-save" id="miScoreSaveBtn" onclick="saveMiScores()">ذخیره نمرات در کارنامه</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <div class="mi-toast" id="miToast"></div>
@@ -968,6 +1269,137 @@ function filterMiCards() {
 
     const countEl = document.getElementById('miVisibleCount');
     if (countEl) countEl.textContent = 'نمایش ' + shown + ' مصاحبه';
+}
+
+let activeScoreBtn = null;
+let activeScoreClassId = 0;
+
+function miEscHtml(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function openMiScoreModal(btn) {
+    activeScoreBtn = btn;
+    activeScoreClassId = parseInt(btn.getAttribute('data-class-id'), 10) || 0;
+    const title = btn.getAttribute('data-class-title') || '';
+    let list = [];
+    try { list = JSON.parse(btn.getAttribute('data-students') || '[]'); } catch (_) { list = []; }
+
+    document.getElementById('miScoreModalTitle').textContent = 'ثبت نمرات مصاحبه — ' + title;
+    const body = document.getElementById('miScoreModalBody');
+    body.innerHTML = list.map(function (st) {
+        const val = (st.score !== null && st.score !== undefined && st.score !== '') ? String(Math.round(Number(st.score))) : '';
+        return '<div class="mi-score-row">'
+            + '<div>'
+            + '<div class="mi-score-row-name">' + miEscHtml(st.name) + '</div>'
+            + '<div class="mi-score-row-code">کد: <bdi dir="ltr">' + miEscHtml(st.code) + '</bdi></div>'
+            + '</div>'
+            + '<input type="number" inputmode="numeric" min="0" max="100" step="1" class="mi-score-input" data-sid="' + st.id + '" value="' + miEscHtml(val) + '" placeholder="0-100">'
+            + '</div>';
+    }).join('');
+
+    const bg = document.getElementById('miScoreBackdrop');
+    bg.classList.add('is-open');
+    bg.setAttribute('aria-hidden', 'false');
+}
+
+function closeMiScoreModal() {
+    const bg = document.getElementById('miScoreBackdrop');
+    bg.classList.remove('is-open');
+    bg.setAttribute('aria-hidden', 'true');
+}
+
+document.getElementById('miScoreBackdrop').addEventListener('click', function (e) {
+    if (e.target === this) closeMiScoreModal();
+});
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeMiScoreModal();
+});
+
+function saveMiScores() {
+    if (!activeScoreClassId) return;
+    const inputs = document.querySelectorAll('#miScoreModalBody .mi-score-input');
+    const scores = {};
+    let total = 0;
+    for (let i = 0; i < inputs.length; i++) {
+        const inp = inputs[i];
+        const sid = inp.getAttribute('data-sid');
+        const v = inp.value.trim();
+        if (v !== '') {
+            const n = Number(v);
+            if (isNaN(n) || n < 0 || n > 100) {
+                showMiToast('نمره مصاحبه باید بین ۰ تا ۱۰۰ باشد.', true);
+                inp.focus();
+                return;
+            }
+        }
+        scores[sid] = v;
+        total++;
+    }
+
+    const markDone = document.getElementById('miScoreMarkDone').checked ? 1 : 0;
+    const saveBtn = document.getElementById('miScoreSaveBtn');
+    const orig = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'در حال ذخیره...';
+
+    const fd = new FormData();
+    fd.append('action', 'save_interview_scores');
+    fd.append('class_id', String(activeScoreClassId));
+    fd.append('mark_done', String(markDone));
+    fd.append('scores_json', JSON.stringify(scores));
+
+    fetch('ajax_interviews.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            saveBtn.disabled = false;
+            saveBtn.textContent = orig;
+            if (res && res.success) {
+                const filled = Number(res.filled_count || 0);
+                const pill = document.getElementById('mi-score-pill-' + activeScoreClassId);
+                if (pill) {
+                    const cnt = pill.querySelector('.js-score-count');
+                    if (cnt) cnt.textContent = filled + ' از ' + total;
+                    pill.classList.remove('is-all', 'is-part');
+                    if (total > 0 && filled >= total) pill.classList.add('is-all');
+                    else if (filled > 0) pill.classList.add('is-part');
+                }
+                if (activeScoreBtn) {
+                    let list = [];
+                    try { list = JSON.parse(activeScoreBtn.getAttribute('data-students') || '[]'); } catch (_) {}
+                    list = list.map(function (st) {
+                        const v = scores[String(st.id)];
+                        st.score = (v !== undefined && v !== '') ? Number(v) : null;
+                        return st;
+                    });
+                    activeScoreBtn.setAttribute('data-students', JSON.stringify(list));
+                }
+                if (res.marked_done) {
+                    const card = document.getElementById('mi-card-' + activeScoreClassId);
+                    if (card) {
+                        card.classList.add('is-completed');
+                        card.setAttribute('data-status', 'done');
+                        const chk = card.querySelector('.mi-done-toggle input[type="checkbox"]');
+                        if (chk) chk.checked = true;
+                        const lbl = card.querySelector('.js-done-label');
+                        if (lbl) lbl.textContent = 'انجام شد';
+                    }
+                }
+                closeMiScoreModal();
+                showMiToast('✓ ' + res.message, false);
+            } else {
+                showMiToast((res && res.message) || 'خطا در ذخیره نمرات', true);
+            }
+        })
+        .catch(() => {
+            saveBtn.disabled = false;
+            saveBtn.textContent = orig;
+            showMiToast('خطا در ارتباط با سرور', true);
+        });
 }
 </script>
 

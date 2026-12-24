@@ -24,6 +24,7 @@ $stmt = $pdo->prepare("
         c.id AS class_id,
         c.title AS class_title,
         c.teacher_id,
+        IFNULL(c.skip_interview_in_report, 0) AS skip_interview_in_report,
         u_teacher.full_name AS teacher_name,
         t.title AS term_title,
         t.is_archived,
@@ -73,6 +74,7 @@ function student_rc_render_rows(array $rows, array $student_info, array $my_hist
             'presence' => $t['presence'],
             'bonus' => $t['bonus'],
             'sup_score' => $t['supervisor_score'],
+            'skip_interview' => !empty($t['skip_interview']),
             'final_score' => $t['final_score'],
             'is_submitted' => $is_submitted,
             'progress' => $progress,
@@ -88,7 +90,13 @@ function student_rc_render_rows(array $rows, array $student_info, array $my_hist
                 <td><?= quizzes_filled($quiz) ? number_format($quiz, 0) : '-' ?></td>
             <?php endforeach; ?>
             <td><?= number_format($t['class_total'], 0) ?></td>
-            <td><?= $t['supervisor_score'] !== null ? number_format($t['supervisor_score'], 0) : '-' ?></td>
+            <td>
+                <?php if (!empty($t['skip_interview'])): ?>
+                    <span class="badge bg-secondary">بدون مصاحبه</span>
+                <?php else: ?>
+                    <?= $t['supervisor_score'] !== null ? number_format($t['supervisor_score'], 0) : '-' ?>
+                <?php endif; ?>
+            </td>
             <td>
                 <?php if ($is_submitted): ?>
                     <span class="badge bg-success">تأیید شده</span>

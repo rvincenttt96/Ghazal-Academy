@@ -54,6 +54,14 @@ function quizzes_ensure_schema(PDO $pdo) {
     } catch (Exception $e) {
         error_log('student_quizzes quiz_10: ' . $e->getMessage());
     }
+    try {
+        $col2 = $pdo->query("SHOW COLUMNS FROM classes LIKE 'skip_interview_in_report'")->fetch();
+        if (!$col2) {
+            $pdo->exec("ALTER TABLE classes ADD COLUMN skip_interview_in_report TINYINT(1) NOT NULL DEFAULT 0");
+        }
+    } catch (Exception $e) {
+        error_log('classes skip_interview_in_report: ' . $e->getMessage());
+    }
 }
 
 function quizzes_filled($value) {
@@ -185,10 +193,13 @@ function quizzes_grade_totals(array $grade) {
         $quiz_total += (int)$quizzes[$i];
     }
     $class_total = min(100, $raw_total);
+    $skip_interview = !empty($grade['skip_interview_in_report']);
     $sup = quizzes_filled($grade['supervisor_score'] ?? null)
         ? (int)$grade['supervisor_score']
         : null;
-    $final = min(100, (int)round(($class_total + (((int)$sup) * 2)) / 3));
+    $final = $skip_interview
+        ? $class_total
+        : min(100, (int)round(($class_total + (((int)$sup) * 2)) / 3));
     $ml = 0;
     $has_ml = quizzes_filled($grade['communication_dev'] ?? null);
     if ($has_ml) {
@@ -203,6 +214,7 @@ function quizzes_grade_totals(array $grade) {
         'class_total' => $class_total,
         'bonus' => (int)$quizzes[10],
         'supervisor_score' => $sup,
+        'skip_interview' => $skip_interview,
         'final_score' => $final,
         'ml_score' => $ml,
         'has_mind_lingo' => $has_ml,

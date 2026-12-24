@@ -29,6 +29,7 @@ function report_card_load_student_histories(PDO $pdo, array $student_ids) {
             c.id AS class_id,
             c.title AS class_title,
             c.term_id,
+            IFNULL(c.skip_interview_in_report, 0) AS skip_interview_in_report,
             t.title AS term_title,
             t.starts_on,
             t.created_at AS term_created_at,
@@ -353,7 +354,7 @@ function report_card_render_modal() {
                                     <p>FINAL SCORE</p>
                                     <div class="rc-final-score" id="rc-final">0</div>
                                 </div>
-                                <div style="text-align: right;">
+                                <div id="rc-sup-wrap" style="text-align: right;">
                                     <p>INTERVIEW MARK</p>
                                     <h2 style="font-size: 1.7rem; margin: 0; font-weight: 800;" id="rc-sup">0 <span style="font-size: 0.95rem; color: #94a3b8; font-weight: 500;">/ 100</span></h2>
                                 </div>
@@ -425,6 +426,10 @@ function report_card_render_modal() {
             grid.classList.remove('has-bonus');
         }
 
+        const supWrap = document.getElementById('rc-sup-wrap');
+        if (supWrap) {
+            supWrap.hidden = !!data.skip_interview;
+        }
         const supVal = (data.sup_score === null || data.sup_score === undefined || data.sup_score === '')
             ? '—'
             : Number(data.sup_score);
