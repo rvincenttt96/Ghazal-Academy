@@ -528,6 +528,96 @@
     font-weight: 800;
 }
 
+/* Unpaid tuition alert badge + popup tooltip */
+.student-badge.eas-student.is-unpaid {
+    border-color: rgba(248, 113, 113, 0.42);
+}
+
+.eas-unpaid-flag {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgba(239, 68, 68, 0.22);
+    border: 1px solid rgba(248, 113, 113, 0.72);
+    color: #fca5a5;
+    flex-shrink: 0;
+    cursor: pointer;
+    outline: none;
+    transition: transform 130ms var(--eas-ease), background-color 150ms var(--eas-ease), border-color 150ms var(--eas-ease), color 150ms var(--eas-ease);
+}
+
+.eas-unpaid-flag svg {
+    width: 12px;
+    height: 12px;
+    display: block;
+}
+
+.eas-unpaid-flag:active {
+    transform: scale(0.92);
+}
+
+.eas-unpaid-tip {
+    position: absolute;
+    bottom: calc(100% + 9px);
+    left: 50%;
+    transform: translateX(-50%) translateY(4px) scale(0.95);
+    opacity: 0;
+    pointer-events: none;
+    white-space: nowrap;
+    background: #111827;
+    color: #fef2f2;
+    border: 1px solid rgba(248, 113, 113, 0.52);
+    border-radius: 10px;
+    padding: 6px 11px;
+    font-family: 'YekanBakhFaNum', Tahoma, Arial, sans-serif;
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.4;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    z-index: 80;
+    transition: opacity 180ms var(--eas-ease), transform 180ms var(--eas-ease);
+}
+
+.eas-unpaid-tip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border-width: 5px 5px 0 5px;
+    border-style: solid;
+    border-color: rgba(248, 113, 113, 0.52) transparent transparent transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .eas-unpaid-flag:hover {
+        background: rgba(239, 68, 68, 0.36);
+        border-color: #f87171;
+        color: #ffffff;
+    }
+    .eas-unpaid-flag:hover .eas-unpaid-tip {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0) scale(1);
+    }
+}
+
+.eas-unpaid-flag:focus-visible .eas-unpaid-tip,
+.eas-unpaid-flag.is-open .eas-unpaid-tip {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .eas-unpaid-flag,
+    .eas-unpaid-tip {
+        transition: none;
+    }
+}
+
 /* Sessions Grid */
 .sessions-head {
     display: flex;

@@ -7,6 +7,9 @@ require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
 require_once '../../includes/qc.php';
 require_once '../../includes/interviews.php';
+require_once '../../includes/rollcall.php';
+require_once '../../includes/alocom.php';
+require_once '../../includes/accounting.php';
 require_role('supervisor');
 interviews_ensure_schema($pdo);
 $interview_supervisors = interviews_supervisors_catalog($pdo); 
@@ -18,6 +21,7 @@ try {
     $stmt = $pdo->prepare("
         SELECT 
             c.id as main_class_id,
+            c.term_id,
             c.title as class_title,
             c.schedule_type,
             c.class_type,
@@ -58,7 +62,7 @@ try {
         $ids = array_values($class_ids);
         $place = implode(',', array_fill(0, count($ids), '?'));
         $st_students = $pdo->prepare("
-            SELECT u.id, u.full_name, u.username, cs.class_id
+            SELECT u.id, u.full_name, u.username, u.phone, cs.class_id
             FROM users u
             JOIN class_students cs ON u.id = cs.user_id
             WHERE cs.class_id IN ($place)
@@ -70,6 +74,48 @@ try {
         foreach ($st_students->fetchAll(PDO::FETCH_ASSOC) as $student_row) {
             $students_by_class[(int)$student_row['class_id']][] = $student_row;
         }
+    }
+
+    // Read-only batch tuition settlement check per class term from ghazali1_Acc
+    $unpaid_by_class_student = [];
+    try {
+        $acc_term_by_panel_term = [];
+        $acc_pool_by_term = [];
+        foreach ($classes as $cls_row) {
+            $cid = (int)($cls_row['main_class_id'] ?? 0);
+            $tid = (int)($cls_row['term_id'] ?? 0);
+            if ($cid <= 0 || $tid <= 0) {
+                continue;
+            }
+            if (!array_key_exists($tid, $acc_term_by_panel_term)) {
+                $t_obj = term_load($pdo, $tid);
+                $acc_term_by_panel_term[$tid] = $t_obj ? (string)term_find_accounting_id($t_obj) : '';
+            }
+            $acc_tid = $acc_term_by_panel_term[$tid];
+            if ($acc_tid === '') {
+                continue;
+            }
+            if (!array_key_exists($acc_tid, $acc_pool_by_term)) {
+                $acc_pool_by_term[$acc_tid] = accounting_students_for_term($acc_tid);
+            }
+            $base_pool = $acc_pool_by_term[$acc_tid];
+            $is_private = strtolower(trim((string)($cls_row['class_type'] ?? ''))) === 'private';
+            foreach ($students_by_class[$cid] ?? [] as $stu) {
+                $sid = (int)$stu['id'];
+                $pool_copy = $base_pool;
+                $hit = accounting_match_student($stu, $pool_copy);
+                if ($is_private) {
+                    $is_unpaid = ($hit !== null && empty($hit['settled']));
+                } else {
+                    $is_unpaid = (!$hit || empty($hit['settled']));
+                }
+                if ($is_unpaid) {
+                    $unpaid_by_class_student[$cid . ':' . $sid] = true;
+                }
+            }
+        }
+    } catch (Throwable $acc_e) {
+        error_log('eas tuition badge: ' . $acc_e->getMessage());
     }
 
 } catch (PDOException $e) {
@@ -89,7 +135,7 @@ function getDayBadgeClass($type) {
 require_once 'layout.php';
 ?>
 <link rel="stylesheet" href="../../assets/css/jalalidatepicker.min.css">
-<link rel="stylesheet" href="../../assets/css/supervisor/eas.css?v=eas2">
+<link rel="stylesheet" href="../../assets/css/supervisor/eas.css?v=eas3">
 
 <div class="eas-shell" id="easShell">
     <div class="dashboard-header">
@@ -283,14 +329,28 @@ require_once 'layout.php';
                     <?php if(empty($students)): ?>
                         <span class="student-badge student-badge-empty">ثبت نشده</span>
                     <?php else: ?>
-                        <?php foreach($students as $student): ?>
-                            <span class="student-badge eas-student"
+                        <?php foreach($students as $student):
+                            $stu_unpaid = !empty($unpaid_by_class_student[(int)$class['main_class_id'] . ':' . (int)$student['id']]);
+                        ?>
+                            <span class="student-badge eas-student<?= $stu_unpaid ? ' is-unpaid' : '' ?>"
                                   data-student-id="<?= (int)$student['id'] ?>"
                                   title="دبل‌کلیک: Students' Information"
                                   ondblclick="openStudentProfile(<?= (int)$student['id'] ?>)">
                                 <?= htmlspecialchars($student['full_name']) ?>
                                 <?php if (trim((string)($student['username'] ?? '')) !== ''): ?>
                                     <span class="student-file"><?= htmlspecialchars($student['username']) ?></span>
+                                <?php endif; ?>
+                                <?php if ($stu_unpaid): ?>
+                                    <span class="eas-unpaid-flag"
+                                          tabindex="0"
+                                          role="button"
+                                          title=""
+                                          aria-label="شهریه این ترم هنوز پرداخت نشده"
+                                          onclick="event.stopPropagation(); this.classList.toggle('is-open');"
+                                          ondblclick="event.stopPropagation();">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="7" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
+                                        <span class="eas-unpaid-tip" role="tooltip">شهریه این ترم هنوز پرداخت نشده</span>
+                                    </span>
                                 <?php endif; ?>
                             </span>
                         <?php endforeach; ?>
@@ -1003,6 +1063,13 @@ require_once 'layout.php';
             document.getElementById('placeholder-' + currentZoomClassId).appendChild(grid); 
             currentZoomClassId = null;
         }
+    });
+
+    document.addEventListener('click', function (e) {
+        const clickedFlag = e.target && e.target.closest ? e.target.closest('.eas-unpaid-flag') : null;
+        document.querySelectorAll('.eas-unpaid-flag.is-open').forEach(function (el) {
+            if (el !== clickedFlag) el.classList.remove('is-open');
+        });
     });
 
 </script>
