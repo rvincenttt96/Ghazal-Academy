@@ -31,6 +31,7 @@ require_once __DIR__ . '/jalali.php';
 require_once __DIR__ . '/class-live.php';
 require_once __DIR__ . '/quizzes.php';
 require_once __DIR__ . '/term-plan.php';
+require_once __DIR__ . '/holidays.php';
 
 function qc_ensure_schema(PDO $pdo) {
     static $done = false;
@@ -478,7 +479,7 @@ function qc_calculate_class(PDO $pdo, array $class) {
 
     for ($i = 1; $i <= $total_sessions; $i++) {
         $sess = $sessions[$i];
-        if ($sess['is_cancelled']) {
+        if ($sess['is_cancelled'] || ghazal_is_holiday((string)$sess['date_ymd'], $pdo)) {
             continue;
         }
         $deadline_ts = $sess['start_ts'] + 30 * 60;
@@ -1225,6 +1226,9 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
     }
 
     $today_ymd = date('Y-m-d');
+    if (ghazal_is_holiday($today_ymd, $pdo)) {
+        return ['skipped' => 'official_holiday', 'date' => $today_ymd, 'label' => ghazal_holiday_label($today_ymd, $pdo), 'sent' => 0];
+    }
     $now = time();
 
     // Load active teaching classes with teacher phone

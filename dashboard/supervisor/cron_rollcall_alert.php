@@ -15,6 +15,7 @@ require_once __DIR__ . '/../../includes/alocom-access.php';
 require_once __DIR__ . '/../../includes/sms.php';
 require_once __DIR__ . '/../../includes/qc.php';
 require_once __DIR__ . '/../../includes/interviews.php';
+require_once __DIR__ . '/../../includes/holidays.php';
 
 // ارسال خودکار پیامک یادآوری مصاحبه‌های فردا (هر روز از ساعت 10 صبح به بعد، با جلوگیری از ارسال تکراری)
 $current_hour_tehran = (int)date('H');
@@ -58,6 +59,15 @@ if ($today_eng_weekday == 5) {
 $today_type = in_array($today_eng_weekday, [6, 1, 3]) ? 'even' : 'odd';
 $today_date = date('Y-m-d');
 $now = time();
+
+if (ghazal_is_holiday($today_date, $pdo)) {
+    try {
+        alocom_sync_class_access($pdo, false, false);
+    } catch (Exception $e) {
+        error_log(date('[Y-m-d H:i:s] ') . "AloCom access sync (holiday): " . $e->getMessage() . "\n", 3, __DIR__ . '/cron_error_log.txt');
+    }
+    exit("Today ($today_date) is an official holiday. Skipping Roll Call alerts.");
+}
 
 try {
     // 2. پیدا کردن تمام کلاس‌های فعال امروز که حذف یا آرشیو نشده‌اند

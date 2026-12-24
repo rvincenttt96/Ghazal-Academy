@@ -9,6 +9,9 @@ if (!function_exists('jalali_parse_any_date')) {
 if (!function_exists('class_live_today_type')) {
     require_once __DIR__ . '/class-live.php';
 }
+if (!function_exists('ghazal_is_holiday')) {
+    require_once __DIR__ . '/holidays.php';
+}
 
 function term_plan_methods() {
     return [
@@ -281,8 +284,10 @@ function term_plan_generate_session_ymd_list(array $class, $start, $end_ymd, $co
             $w = (int)date('w', $ts);
             if (in_array($w, $allowed, true)) {
                 $ymd = date('Y-m-d', $ts);
-                for ($r = 0; $r < $per_day && count($out) < $count; $r++) {
-                    $out[] = $ymd;
+                if (!ghazal_is_holiday($ymd)) {
+                    for ($r = 0; $r < $per_day && count($out) < $count; $r++) {
+                        $out[] = $ymd;
+                    }
                 }
             }
             $ts = strtotime('+1 day', $ts);
@@ -297,7 +302,10 @@ function term_plan_generate_session_ymd_list(array $class, $start, $end_ymd, $co
             break;
         }
         if (term_plan_day_matches($class, $ts)) {
-            $out[] = date('Y-m-d', $ts);
+            $ymd = date('Y-m-d', $ts);
+            if (!ghazal_is_holiday($ymd)) {
+                $out[] = $ymd;
+            }
         }
         $ts = strtotime('+1 day', $ts);
     }
