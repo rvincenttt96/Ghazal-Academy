@@ -20,10 +20,6 @@ function storage_cleanup_class_status(PDO $pdo, array $c, string $today_ymd): ar
     if ($term_starts === '0000-00-00') $term_starts = '';
     if ($term_ends === '0000-00-00') $term_ends = '';
 
-    if ($is_deleted) {
-        return ['ended' => true, 'reason' => 'class_deleted', 'end_ymd' => $term_ends];
-    }
-
     if ($is_offcal) {
         $sessions = eas_compute_class_session_dates($pdo, $c);
         $last_ymd = '';
@@ -43,15 +39,15 @@ function storage_cleanup_class_status(PDO $pdo, array $c, string $today_ymd): ar
         return ['ended' => false, 'reason' => 'offcal_active', 'end_ymd' => $last_ymd];
     }
 
-    // Normal on-calendar class: protect upcoming or currently running terms
-    if ($term_starts !== '' && $term_starts > $today_ymd && !$term_archived && !$class_archived) {
+    // Normal on-calendar class: NEVER delete files while parent term is active or upcoming
+    if ($term_starts !== '' && $term_starts > $today_ymd && !$term_archived) {
         return ['ended' => false, 'reason' => 'term_upcoming', 'end_ymd' => $term_ends];
     }
-    if ($term_archived || $class_archived) {
-        return ['ended' => true, 'reason' => 'archived', 'end_ymd' => $term_ends];
+    if (!$term_archived && ($term_ends === '' || $term_ends >= $today_ymd)) {
+        return ['ended' => false, 'reason' => 'term_active', 'end_ymd' => $term_ends];
     }
-    if ($term_ends !== '' && $term_ends < $today_ymd) {
-        return ['ended' => true, 'reason' => 'term_ended', 'end_ymd' => $term_ends];
+    if ($is_deleted || $term_archived || $class_archived || ($term_ends !== '' && $term_ends < $today_ymd)) {
+        return ['ended' => true, 'reason' => $term_archived ? 'archived' : 'term_ended', 'end_ymd' => $term_ends];
     }
     return ['ended' => false, 'reason' => 'term_active', 'end_ymd' => $term_ends];
 }
@@ -283,6 +279,7 @@ function storage_cleanup_scan(PDO $pdo): array {
             'term_id' => $row['term_id'],
             'term_title' => $row['term_title'],
             'class_count' => count($row['classes']),
+            'classes' => array_values($row['classes']),
             'files' => $row['files'],
             'mb' => round($row['bytes'] / 1048576, 2),
         ];
