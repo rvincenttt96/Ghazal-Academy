@@ -76,11 +76,14 @@ try {
         }
     }
 
-    // Read-only batch tuition settlement check per class term from ghazali1_Acc
+    // Read-only batch tuition settlement + teacher payroll sync per class term from ghazali1_Acc
     $unpaid_by_class_student = [];
+    $salary_sync_by_class = [];
     try {
         $acc_term_by_panel_term = [];
         $acc_pool_by_term = [];
+        $acc_salaries_by_term = [];
+        $apdo_eas = accounting_pdo();
         foreach ($classes as $cls_row) {
             $cid = (int)($cls_row['main_class_id'] ?? 0);
             $tid = (int)($cls_row['term_id'] ?? 0);
@@ -98,6 +101,66 @@ try {
             if (!array_key_exists($acc_tid, $acc_pool_by_term)) {
                 $acc_pool_by_term[$acc_tid] = accounting_students_for_term($acc_tid);
             }
+            if (!array_key_exists($acc_tid, $acc_salaries_by_term)) {
+                $st_sal = $apdo_eas->prepare("
+                    SELECT teacherName, status
+                    FROM salaries
+                    WHERE termId = ? AND kind = 'teacher'
+                ");
+                $st_sal->execute([$acc_tid]);
+                $sal_map = [];
+                foreach ($st_sal->fetchAll(PDO::FETCH_ASSOC) as $srow) {
+                    $tnorm = mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)($srow['teacherName'] ?? ''))), 'UTF-8');
+                    if ($tnorm === '') continue;
+                    $is_p = strtolower(trim((string)($srow['status'] ?? ''))) === 'paid';
+                    if (!isset($sal_map[$tnorm])) {
+                        $sal_map[$tnorm] = ['calculated' => true, 'paid' => $is_p, 'raw' => (string)$srow['teacherName']];
+                    } else {
+                        if ($is_p) $sal_map[$tnorm]['paid'] = true;
+                    }
+                }
+                $acc_salaries_by_term[$acc_tid] = $sal_map;
+            }
+
+            // Match teacher salary for this class
+            $t_raw = trim((string)($cls_row['teacher_name'] ?? ''));
+            $t_norm = mb_strtolower(preg_replace('/\s+/u', ' ', $t_raw), 'UTF-8');
+            $sal_hit = null;
+            if ($t_norm !== '') {
+                if (isset($acc_salaries_by_term[$acc_tid][$t_norm])) {
+                    $sal_hit = $acc_salaries_by_term[$acc_tid][$t_norm];
+                } elseif (function_exists('alocom_names_similar')) {
+                    foreach ($acc_salaries_by_term[$acc_tid] as $cand) {
+                        if (alocom_names_similar($t_raw, $cand['raw'])) {
+                            $sal_hit = $cand;
+                            break;
+                        }
+                    }
+                }
+            }
+            if ($sal_hit) {
+                $salary_sync_by_class[$cid] = $sal_hit;
+                $need_calc = !empty($sal_hit['calculated']) && empty($cls_row['salary_calculated']);
+                $need_paid = !empty($sal_hit['paid']) && empty($cls_row['salary_paid']);
+                if ($need_calc || $need_paid) {
+                    try {
+                        $st_ex = $pdo->prepare("SELECT class_id FROM eas_management WHERE class_id = ?");
+                        $st_ex->execute([$cid]);
+                        $set_calc = (!empty($cls_row['salary_calculated']) || !empty($sal_hit['calculated'])) ? 1 : 0;
+                        $set_paid = (!empty($cls_row['salary_paid']) || !empty($sal_hit['paid'])) ? 1 : 0;
+                        if ($st_ex->fetch()) {
+                            $pdo->prepare("UPDATE eas_management SET salary_calculated = ?, salary_paid = ? WHERE class_id = ?")
+                                ->execute([$set_calc, $set_paid, $cid]);
+                        } else {
+                            $pdo->prepare("INSERT INTO eas_management (class_id, salary_calculated, salary_paid) VALUES (?, ?, ?)")
+                                ->execute([$cid, $set_calc, $set_paid]);
+                        }
+                    } catch (Throwable $sync_e) {
+                        error_log('eas salary sync write: ' . $sync_e->getMessage());
+                    }
+                }
+            }
+
             $base_pool = $acc_pool_by_term[$acc_tid];
             $is_private = strtolower(trim((string)($cls_row['class_type'] ?? ''))) === 'private';
             foreach ($students_by_class[$cid] ?? [] as $stu) {
@@ -115,7 +178,7 @@ try {
             }
         }
     } catch (Throwable $acc_e) {
-        error_log('eas tuition badge: ' . $acc_e->getMessage());
+        error_log('eas tuition/salary badge: ' . $acc_e->getMessage());
     }
 
 } catch (PDOException $e) {
@@ -408,14 +471,19 @@ require_once 'layout.php';
                         <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'observation_status', this.checked ? 1 : 0)" <?= (isset($class['observation_status']) && $class['observation_status'] == 1) ? 'checked' : '' ?>>
                     </div>
                 </div>
+                <?php
+                $sal_sync = $salary_sync_by_class[(int)$class['main_class_id']] ?? null;
+                $is_sal_calc = (isset($class['salary_calculated']) && $class['salary_calculated'] == 1) || !empty($sal_sync['calculated']);
+                $is_sal_paid = (isset($class['salary_paid']) && $class['salary_paid'] == 1) || !empty($sal_sync['paid']);
+                ?>
                 <div class="action-row">
-                    <div class="action-box">
+                    <div class="action-box"<?= !empty($sal_sync['calculated']) ? ' title="تیک خورده به‌صورت خودکار از پنل حسابداری"' : '' ?>>
                         <span>محاسبه حقوق</span>
-                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'salary_calculated', this.checked ? 1 : 0)" <?= (isset($class['salary_calculated']) && $class['salary_calculated'] == 1) ? 'checked' : '' ?>>
+                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'salary_calculated', this.checked ? 1 : 0)" <?= $is_sal_calc ? 'checked' : '' ?>>
                     </div>
-                    <div class="action-box">
+                    <div class="action-box"<?= !empty($sal_sync['paid']) ? ' title="پرداخت‌شده در پنل حسابداری"' : '' ?>>
                         <span>پرداخت حقوق</span>
-                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'salary_paid', this.checked ? 1 : 0)" <?= (isset($class['salary_paid']) && $class['salary_paid'] == 1) ? 'checked' : '' ?>>
+                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'salary_paid', this.checked ? 1 : 0)" <?= $is_sal_paid ? 'checked' : '' ?>>
                     </div>
                 </div>
             </div>
