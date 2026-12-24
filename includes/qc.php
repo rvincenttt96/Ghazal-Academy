@@ -308,6 +308,25 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
 }
 
 /**
+ * Find the next session strictly on a later calendar day (handles 2-sessions-per-day off-calendar classes).
+ */
+function qc_next_day_session(array $sessions, int $from_session, int $total_sessions): ?array {
+    if (!isset($sessions[$from_session])) {
+        return null;
+    }
+    $cur_ymd = (string)($sessions[$from_session]['date_ymd'] ?? '');
+    for ($j = $from_session + 1; $j <= $total_sessions; $j++) {
+        if (!isset($sessions[$j]) || !empty($sessions[$j]['is_cancelled'])) {
+            continue;
+        }
+        if ((string)($sessions[$j]['date_ymd'] ?? '') !== $cur_ymd) {
+            return $sessions[$j];
+        }
+    }
+    return null;
+}
+
+/**
  * Retrieve list of exempted parameter keys for a given class
  * @return array list of keys e.g. ['error_gravity', 'voice_plan']
  */
@@ -572,10 +591,14 @@ function qc_calculate_class(PDO $pdo, array $class) {
     ];
 
     foreach ($quiz_milestones as $m_session => $m_info) {
-        if (!isset($sessions[$m_session]) || !isset($sessions[$m_info['next']])) {
+        if (!isset($sessions[$m_session])) {
             continue;
         }
-        $next_start = $sessions[$m_info['next']]['start_ts'];
+        $next_sess = qc_next_day_session($sessions, $m_session, $total_sessions);
+        if (!$next_sess) {
+            continue;
+        }
+        $next_start = $next_sess['start_ts'];
         if ($now < $next_start) {
             continue; // Not due yet
         }
@@ -665,12 +688,11 @@ function qc_calculate_class(PDO $pdo, array $class) {
     }
 
     for ($i = 1; $i <= $total_sessions; $i++) {
-        if (!isset($sessions[$i])) {
+        if (!isset($sessions[$i]) || !empty($sessions[$i]['is_cancelled'])) {
             continue;
         }
-        $deadline_ts = ($i < $total_sessions && isset($sessions[$i + 1]))
-            ? $sessions[$i + 1]['start_ts']
-            : $sessions[$i]['end_ts'];
+        $next_sess = qc_next_day_session($sessions, $i, $total_sessions);
+        $deadline_ts = $next_sess ? $next_sess['start_ts'] : $sessions[$i]['end_ts'];
 
         if ($now < $deadline_ts) {
             continue; // Not due yet
@@ -761,12 +783,13 @@ function qc_calculate_class(PDO $pdo, array $class) {
 
     foreach ($submissions as $sub) {
         $sess_n = (int)$sub['session_no'];
-        $next_n = $sess_n + 1;
-        if (!isset($sessions[$next_n])) {
+        $next_sess = qc_next_day_session($sessions, $sess_n, $total_sessions);
+        if (!$next_sess) {
             continue;
         }
-        $next_start = $sessions[$next_n]['start_ts'];
-        $next_end = $sessions[$next_n]['end_ts'];
+        $next_n = (int)$next_sess['session_no'];
+        $next_start = $next_sess['start_ts'];
+        $next_end = $next_sess['end_ts'];
 
         $sub_at = strtotime($sub['submitted_at'] ?? 'now');
         // Only evaluate if student uploaded before Session N+1 start
@@ -1244,23 +1267,32 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
             : ((strtolower(trim((string)($cl['class_type'] ?? ''))) === 'private') ? 10 : 13);
         $sessions = eas_compute_class_session_dates($pdo, $cl, $total_sessions);
 
-        // Find which session is scheduled for TODAY (if any)
-        $today_session_no = null;
+        // Find ALL non-cancelled sessions scheduled for TODAY (handles 2-sessions-per-day off-calendar classes)
+        $today_sessions = [];
         for ($i = 1; $i <= $total_sessions; $i++) {
             if (isset($sessions[$i]) && $sessions[$i]['date_ymd'] === $today_ymd && empty($sessions[$i]['is_cancelled'])) {
-                $today_session_no = $i;
-                break;
+                $today_sessions[] = $i;
             }
         }
 
         // If no session scheduled for today, skip this class entirely!
-        if ($today_session_no === null) {
+        if (empty($today_sessions)) {
             continue;
         }
 
+        $today_session_no = $today_sessions[0];
         $sess = $sessions[$today_session_no];
         $sess_start = $sess['start_ts'];
         $sess_end = $sess['end_ts'];
+
+        // Find the previous session strictly on an earlier day (for Session Plan & Assignments)
+        $prev_day_sno = null;
+        for ($p = $today_session_no - 1; $p >= 1; $p--) {
+            if (isset($sessions[$p]) && empty($sessions[$p]['is_cancelled']) && $sessions[$p]['date_ymd'] !== $today_ymd) {
+                $prev_day_sno = $p;
+                break;
+            }
+        }
 
         // -----------------------------------------------------------------
         // 1. ROLL CALL (رول‌کال)
@@ -1284,11 +1316,11 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
 
         // -----------------------------------------------------------------
         // 2. SESSION PLAN (سشن‌پلن)
-        // Session plan for session (today_session_no - 1) was due before today's session starts.
+        // Session plan for previous day's session was due before today's session starts.
         // Alert window: 45 min before today's session starts until 20 min after start.
         // -----------------------------------------------------------------
-        if (!in_array('session_plan', $exemptions, true) && $today_session_no > 1) {
-            $prev_sno = $today_session_no - 1;
+        if (!in_array('session_plan', $exemptions, true) && $prev_day_sno !== null) {
+            $prev_sno = $prev_day_sno;
             if ($now >= ($sess_start - 45 * 60) && $now <= ($sess_start + 20 * 60)) {
                 $st_sp = $pdo->prepare("
                     SELECT t.id, c.status
@@ -1318,11 +1350,9 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
         }
 
         // -----------------------------------------------------------------
-        // 3. VOICE PLAN (ویس‌پلن کلی ترم)
-        // Due before Session 3 starts.
-        // Alert window: on the day of Session 3, from 1 hour before start until 20 min after start.
+        // 3. VOICE PLAN (ویس‌پلن کلی ترم) — due before Session 3 starts
         // -----------------------------------------------------------------
-        if (!in_array('voice_plan', $exemptions, true) && $today_session_no === 3) {
+        if (!in_array('voice_plan', $exemptions, true) && in_array(3, $today_sessions, true)) {
             if ($now >= ($sess_start - 60 * 60) && $now <= ($sess_start + 20 * 60)) {
                 $st_v = $pdo->prepare("
                     SELECT id FROM term_plan_voice
@@ -1338,11 +1368,9 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
         }
 
         // -----------------------------------------------------------------
-        // 4. ERROR GRAVITY (ارور گرویتی)
-        // Due before Session 8 starts.
-        // Alert window: on the day of Session 8, from 1 hour before start until 20 min after start.
+        // 4. ERROR GRAVITY (ارور گرویتی) — due before Session 8 starts
         // -----------------------------------------------------------------
-        if (!in_array('error_gravity', $exemptions, true) && $today_session_no === 8) {
+        if (!in_array('error_gravity', $exemptions, true) && in_array(8, $today_sessions, true)) {
             if ($now >= ($sess_start - 60 * 60) && $now <= ($sess_start + 20 * 60)) {
                 $st_eg = $pdo->prepare("
                     SELECT id FROM error_gravity
@@ -1359,29 +1387,29 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
 
         // -----------------------------------------------------------------
         // 5. QUIZZES & FINAL MARKS (کوییزها و نمرات)
-        // Milestones due before next session start:
-        // S.4 -> next S.5 (Quiz 1)
-        // S.6 -> next S.7 (Quiz 2)
-        // S.7 -> next S.8 (R/W 1)
-        // S.8 -> next S.9 (Quiz 3)
-        // S.11 -> next S.12 (Quiz 4)
         // -----------------------------------------------------------------
         if (!in_array('quizzes', $exemptions, true)) {
             $quiz_targets = [
-                5  => ['col' => 'quiz_1', 'label' => 'کوییز ۱'],
-                7  => ['col' => 'quiz_2', 'label' => 'کوییز ۲'],
-                8  => ['col' => 'quiz_3', 'label' => 'R/W ۱'],
-                9  => ['col' => 'quiz_4', 'label' => 'کوییز ۳'],
-                12 => ['col' => 'quiz_5', 'label' => 'کوییز ۴'],
+                5  => ['col' => 'quiz_1', 'src' => 4,  'label' => 'کوییز ۱'],
+                7  => ['col' => 'quiz_2', 'src' => 6,  'label' => 'کوییز ۲'],
+                8  => ['col' => 'quiz_3', 'src' => 7,  'label' => 'R/W ۱'],
+                9  => ['col' => 'quiz_4', 'src' => 8,  'label' => 'کوییز ۳'],
+                12 => ['col' => 'quiz_5', 'src' => 11, 'label' => 'کوییز ۴'],
             ];
 
-            if (isset($quiz_targets[$today_session_no])) {
-                $col_name = $quiz_targets[$today_session_no]['col'];
-                $quiz_label = $quiz_targets[$today_session_no]['label'];
+            foreach ($today_sessions as $tsno) {
+                if (!isset($quiz_targets[$tsno])) {
+                    continue;
+                }
+                // Skip if source quiz session is on the exact same day as today
+                $src_sno = $quiz_targets[$tsno]['src'];
+                if (isset($sessions[$src_sno]) && $sessions[$src_sno]['date_ymd'] === $today_ymd) {
+                    continue;
+                }
+                $col_name = $quiz_targets[$tsno]['col'];
+                $quiz_label = $quiz_targets[$tsno]['label'];
 
-                // Window: 1 hour before today's session starts until 20 min after start
                 if ($now >= ($sess_start - 60 * 60) && $now <= ($sess_start + 20 * 60)) {
-                    // Check if marks exist for active students
                     $st_qm = $pdo->prepare("
                         SELECT COUNT(*)
                         FROM class_students cs
@@ -1391,9 +1419,7 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
                           AND (sq.{$col_name} IS NULL OR sq.{$col_name} = '')
                     ");
                     $st_qm->execute([$cid]);
-                    $missing_students = (int)$st_qm->fetchColumn();
-
-                    if ($missing_students > 0) {
+                    if ((int)$st_qm->fetchColumn() > 0) {
                         $item_key = "quiz_{$col_name}";
                         $ok = qc_send_sms_alert($pdo, $tid, $cid, $item_key, $tname, $ctitle, "نمرات {$quiz_label}", $phone);
                         if ($ok) $sent_count++;
@@ -1401,9 +1427,8 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
                 }
             }
 
-            // Session 13 final marks (due at the end of Session 13)
-            if ($today_session_no === $total_sessions) {
-                // Window: from 15 min after class ends until 45 min after end (15 min buffer after class)
+            // Session 13 final marks (due at the end of final session)
+            if (in_array($total_sessions, $today_sessions, true) && $total_sessions >= 13) {
                 if ($now >= ($sess_end + 15 * 60) && $now <= ($sess_end + 45 * 60)) {
                     $st_fin = $pdo->prepare("
                         SELECT COUNT(*)
@@ -1425,11 +1450,10 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
 
         // -----------------------------------------------------------------
         // 6. ASSIGNMENTS REVIEW (بررسی تکالیف)
-        // Submissions for session (today_session_no - 1) due before today's session ends.
-        // Window: from 10 min before today's session ends until 30 min after end.
+        // Submissions for previous day's session due before today's session ends.
         // -----------------------------------------------------------------
-        if (!in_array('assignments', $exemptions, true) && $today_session_no > 1) {
-            $prev_sno = $today_session_no - 1;
+        if (!in_array('assignments', $exemptions, true) && $prev_day_sno !== null) {
+            $prev_sno = $prev_day_sno;
             if ($now >= ($sess_end - 10 * 60) && $now <= ($sess_end + 30 * 60)) {
                 $st_asg = $pdo->prepare("
                     SELECT sub.id
