@@ -1411,7 +1411,7 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
                         JOIN users u ON cs.user_id = u.id
                         LEFT JOIN student_quizzes sq ON cs.class_id = sq.class_id AND cs.user_id = sq.user_id
                         WHERE cs.class_id = ? AND u.role = 'student' AND IFNULL(u.is_deleted, 0) = 0
-                          AND (sq.quiz_5 IS NULL OR sq.quiz_6 IS NULL OR sq.quiz_7 IS NULL OR sq.quiz_8 IS NULL)
+                          AND (sq.quiz_6 IS NULL OR sq.quiz_7 IS NULL OR sq.quiz_8 IS NULL OR sq.quiz_9 IS NULL)
                     ");
                     $st_fin->execute([$cid]);
                     if ((int)$st_fin->fetchColumn() > 0) {
