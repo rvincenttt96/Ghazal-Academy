@@ -257,6 +257,49 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
     .tuition-card { padding: 16px; }
     .tuition-pay-btn { width: 100%; }
 }
+.tuition-mlist {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.tuition-mcard {
+    background: #0b0f19;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+}
+.tuition-mcard-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.tuition-mcard-title {
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: #f8fafc;
+}
+.tuition-mrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.84rem;
+}
+.tuition-mrow-label {
+    color: #94a3b8;
+}
+.tuition-mrow-val {
+    color: #f8fafc;
+    font-weight: 700;
+}
 </style>
 
 <div class="tuition-wrap">
@@ -469,7 +512,33 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
         <?php if (!empty($settled_rows)): ?>
             <div class="tuition-card">
                 <h5 class="mb-3">سوابق شهریه ثبت‌شده در حسابداری</h5>
-                <div class="table-responsive">
+                <div class="tuition-mlist d-lg-none">
+                    <?php foreach ($settled_rows as $r): ?>
+                        <article class="tuition-mcard">
+                            <div class="tuition-mcard-head">
+                                <span class="tuition-mcard-title"><bdi dir="ltr"><?= htmlspecialchars((string)($r['term_name'] ?: ('ترم ' . $r['termId'])), ENT_QUOTES, 'UTF-8') ?></bdi></span>
+                                <?php if (strtolower(trim((string)$r['status'])) === 'paid' || (int)$r['debt'] <= 0): ?>
+                                    <span class="tuition-badge is-paid">تسویه شده</span>
+                                <?php else: ?>
+                                    <span class="tuition-badge is-info">ثبت اولیه</span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="tuition-mrow">
+                                <span class="tuition-mrow-label">سطح / نوع کلاس</span>
+                                <span class="tuition-mrow-val"><bdi dir="ltr"><?= htmlspecialchars((string)$r['level'], ENT_QUOTES, 'UTF-8') ?></bdi> · <?= htmlspecialchars((string)$r['classType'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                            <div class="tuition-mrow">
+                                <span class="tuition-mrow-label">جمع شهریه</span>
+                                <span class="tuition-mrow-val"><?= htmlspecialchars(zibal_format_toman((int)$r['totalPayable']), ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                            <div class="tuition-mrow">
+                                <span class="tuition-mrow-label">پرداخت‌شده</span>
+                                <span class="tuition-mrow-val" style="color:#6ee7b7;"><?= htmlspecialchars(zibal_format_toman((int)$r['amountPaid']), ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+                <div class="table-responsive d-none d-lg-block">
                     <table class="tuition-table">
                         <thead>
                             <tr>
@@ -484,8 +553,8 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                         <tbody>
                             <?php foreach ($settled_rows as $r): ?>
                                 <tr>
-                                    <td><?= htmlspecialchars((string)($r['term_name'] ?: ('ترم ' . $r['termId'])), ENT_QUOTES, 'UTF-8') ?></td>
-                                    <td><?= htmlspecialchars((string)$r['level'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><bdi dir="ltr"><?= htmlspecialchars((string)($r['term_name'] ?: ('ترم ' . $r['termId'])), ENT_QUOTES, 'UTF-8') ?></bdi></td>
+                                    <td><bdi dir="ltr"><?= htmlspecialchars((string)$r['level'], ENT_QUOTES, 'UTF-8') ?></bdi></td>
                                     <td><?= htmlspecialchars((string)$r['classType'], ENT_QUOTES, 'UTF-8') ?></td>
                                     <td><?= htmlspecialchars(zibal_format_toman((int)$r['totalPayable']), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td><?= htmlspecialchars(zibal_format_toman((int)$r['amountPaid']), ENT_QUOTES, 'UTF-8') ?></td>
@@ -508,7 +577,37 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
         <?php if (!empty($payment_history)): ?>
             <div class="tuition-card">
                 <h5 class="mb-3">تراکنش‌های پرداخت آنلاین (زیبال)</h5>
-                <div class="table-responsive">
+                <div class="tuition-mlist d-lg-none">
+                    <?php foreach ($payment_history as $h): ?>
+                        <article class="tuition-mcard">
+                            <div class="tuition-mcard-head">
+                                <span class="tuition-mcard-title"><?= htmlspecialchars(zibal_format_toman((int)$h['amount_toman']), ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php if ($h['status'] === 'verified'): ?>
+                                    <span class="tuition-badge is-paid">موفق و ثبت‌شده</span>
+                                <?php elseif ($h['status'] === 'initiated'): ?>
+                                    <span class="tuition-badge" style="background: rgba(148,163,184,0.18); border: 1px solid rgba(148,163,184,0.4); color: #cbd5e1;">ناتمام (پرداخت نشده)</span>
+                                <?php else: ?>
+                                    <span class="tuition-badge is-debt">ناموفق / لغوشده</span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="tuition-mrow">
+                                <span class="tuition-mrow-label">تاریخ</span>
+                                <span class="tuition-mrow-val"><bdi dir="ltr"><?= htmlspecialchars(zibal_format_datetime_jalali((string)$h['created_at']), ENT_QUOTES, 'UTF-8') ?></bdi></span>
+                            </div>
+                            <div class="tuition-mrow">
+                                <span class="tuition-mrow-label">کد پیگیری</span>
+                                <span class="tuition-mrow-val"><bdi dir="ltr"><?= htmlspecialchars((string)($h['track_id'] ?: '—'), ENT_QUOTES, 'UTF-8') ?></bdi></span>
+                            </div>
+                            <?php if (!empty($h['ref_number'])): ?>
+                                <div class="tuition-mrow">
+                                    <span class="tuition-mrow-label">کد مرجع بانکی</span>
+                                    <span class="tuition-mrow-val"><bdi dir="ltr"><?= htmlspecialchars((string)$h['ref_number'], ENT_QUOTES, 'UTF-8') ?></bdi></span>
+                                </div>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+                <div class="table-responsive d-none d-lg-block">
                     <table class="tuition-table">
                         <thead>
                             <tr>

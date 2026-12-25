@@ -126,6 +126,114 @@ function student_rc_render_rows(array $rows, array $student_info, array $my_hist
     <?php
     endforeach;
 }
+
+function student_rc_render_mobile_cards(array $rows, array $student_info, array $my_history, $show_term = false) {
+    $q_cfg = quizzes_config();
+    foreach ($rows as $grade):
+        $t = quizzes_grade_totals($grade);
+        $quizzes = $t['quizzes'];
+        $has_quiz_scores = $t['has_quiz_scores'];
+        $is_submitted = $t['is_submitted'];
+        $progress = report_card_build_progress_series(
+            $my_history,
+            (int)$grade['class_id'],
+            (string)$grade['class_title'],
+            (int)$t['final_score']
+        );
+        $gen_data = htmlspecialchars(json_encode([
+            'student_name' => $student_info['full_name'],
+            'student_id' => $student_info['username'],
+            'class_name' => $grade['class_title'],
+            'teacher_name' => $grade['teacher_name'] ?? 'N/A',
+            'term_title' => $grade['term_title'] ?? '',
+            'quiz_total' => $t['quiz_total'],
+            'class_activity' => $t['activity'],
+            'presence' => $t['presence'],
+            'bonus' => $t['bonus'],
+            'sup_score' => $t['supervisor_score'],
+            'skip_interview' => !empty($t['skip_interview']),
+            'final_score' => $t['final_score'],
+            'is_submitted' => $is_submitted,
+            'progress' => $progress,
+        ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
+    ?>
+    <article class="rc-mcard">
+        <div class="rc-mcard-head">
+            <div class="rc-mcard-ident">
+                <h3 class="rc-mcard-class"><bdi dir="ltr"><?= htmlspecialchars($grade['class_title'], ENT_QUOTES, 'UTF-8') ?></bdi></h3>
+                <?php if ($show_term && !empty($grade['term_title'])): ?>
+                    <span class="rc-mcard-term"><bdi dir="ltr"><?= htmlspecialchars($grade['term_title'], ENT_QUOTES, 'UTF-8') ?></bdi></span>
+                <?php endif; ?>
+            </div>
+            <?php if ($has_quiz_scores): ?>
+                <?php if ($is_submitted): ?>
+                    <span class="badge bg-success">تأیید شده</span>
+                <?php else: ?>
+                    <span class="badge bg-warning">در انتظار تأیید</span>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($has_quiz_scores): ?>
+            <div class="rc-mcard-kpis">
+                <div class="rc-mkpi">
+                    <span class="rc-mkpi-label">جمع نمرات کلاس</span>
+                    <strong class="rc-mkpi-val"><bdi dir="ltr"><?= number_format($t['class_total'], 0) ?> / 100</bdi></strong>
+                </div>
+                <div class="rc-mkpi">
+                    <span class="rc-mkpi-label">نمره سوپروایزر</span>
+                    <?php if (!empty($t['skip_interview'])): ?>
+                        <span class="badge bg-secondary mt-1">بدون مصاحبه</span>
+                    <?php else: ?>
+                        <strong class="rc-mkpi-val"><bdi dir="ltr"><?= $t['supervisor_score'] !== null ? number_format($t['supervisor_score'], 0) : '—' ?></bdi></strong>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <details class="rc-mcard-details">
+                <summary class="rc-mcard-summary">
+                    <span>مشاهده ریزنمرات کوییزها</span>
+                    <svg class="rc-mcard-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </summary>
+                <div class="rc-mcard-scores">
+                    <?php
+                    $idx = 0;
+                    foreach ($quizzes as $quiz):
+                        $cfg = $q_cfg[$idx] ?? ['report' => 'Quiz ' . ($idx + 1), 'max' => 10];
+                        $idx++;
+                    ?>
+                        <div class="rc-mscore-item">
+                            <span class="rc-mscore-name"><?= htmlspecialchars($cfg['report'], ENT_QUOTES, 'UTF-8') ?></span>
+                            <span class="rc-mscore-val">
+                                <bdi dir="ltr"><?= quizzes_filled($quiz) ? number_format($quiz, 0) : '—' ?> / <?= (int)$cfg['max'] ?></bdi>
+                            </span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </details>
+
+            <div class="rc-mcard-actions">
+                <?php if ($is_submitted): ?>
+                    <button type="button" class="btn btn-primary rc-st-gen-btn w-100" onclick="openReportModal(<?= $gen_data ?>)">
+                        مشاهده و دانلود کارنامه
+                    </button>
+                <?php else: ?>
+                    <button type="button" class="btn btn-secondary rc-st-locked-btn w-100 justify-content-center" disabled>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                        <span>در انتظار تأیید سوپروایزر</span>
+                    </button>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <p class="rc-mcard-empty mb-0">هنوز نمره‌ای برای این کلاس ثبت نشده است.</p>
+        <?php endif; ?>
+    </article>
+    <?php
+    endforeach;
+}
 ?>
 
 <link href="../../assets/css/student/student-report-card.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/student/student-report-card.css') ?: 3 ?>" rel="stylesheet">
@@ -201,7 +309,10 @@ function student_rc_render_rows(array $rows, array $student_info, array $my_hist
                     </div>
                 </div>
             <?php else: ?>
-                <div class="card">
+                <div class="rc-mobile-list d-lg-none">
+                    <?php student_rc_render_mobile_cards($active_grades, $student_info, $my_history, false); ?>
+                </div>
+                <div class="card d-none d-lg-block">
                     <div class="card-body">
                         <div class="table-responsive">
                             <table class="table table-bordered">
@@ -241,7 +352,10 @@ function student_rc_render_rows(array $rows, array $student_info, array $my_hist
                     </div>
                 </div>
             <?php else: ?>
-                <div class="card">
+                <div class="rc-mobile-list d-lg-none">
+                    <?php student_rc_render_mobile_cards($archived_grades, $student_info, $my_history, true); ?>
+                </div>
+                <div class="card d-none d-lg-block">
                     <div class="card-body">
                         <div class="table-responsive">
                             <table class="table table-bordered">
