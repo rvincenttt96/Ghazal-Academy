@@ -1,257 +1,172 @@
-/* ============= صفحه کارنامه دانش‌آموز - Glassmorphism Red Theme ============= */
-
-/* متغیرهای رنگ */
+/* ============= Student Report Card — Obsidian-Slate Unified Theme ============= */
 :root {
-    --red-primary: #d32f2f;
-    --red-dark: #b71c1c;
-    --red-light: #ffcdd2;
-    --card-bg: rgba(12, 10, 31, 0.85);
-    --card-border: rgba(211, 47, 47, 0.3);
-    --text-primary: #ffd1d1;
-    --text-light: rgba(255, 255, 255, 0.7);
+    --rc-bg: #0f172a;
+    --rc-surface: #162033;
+    --rc-border: rgba(255, 255, 255, 0.08);
+    --rc-border-strong: rgba(255, 255, 255, 0.14);
+    --rc-text: #f8fafc;
+    --rc-text-2: #cbd5e1;
+    --rc-muted: #94a3b8;
+    --rc-accent: #e11d48;
+    --rc-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* هدر صفحه */
-.dashboard-header h1,
-.card .card-header h1 {
-    font-weight: 800;
-    font-size: 2.2rem;
-    color: var(--text-primary) !important;
-    margin-bottom: 2rem;
-}
-
-/* کارت‌ها */
 .card {
-    background: var(--card-bg) !important;
-    backdrop-filter: blur(15px) !important;
-    -webkit-backdrop-filter: blur(15px) !important;
-    border: 2px solid var(--card-border) !important;
-    border-radius: 16px !important;
-    box-shadow: 
-        0 8px 25px rgba(211, 47, 47, 0.3),
-        inset 0 0 20px rgba(255, 255, 255, 0.08) !important;
+    background: var(--rc-bg) !important;
+    border: 1px solid var(--rc-border) !important;
+    border-radius: 20px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 28px rgba(0, 0, 0, 0.28) !important;
     overflow: hidden;
-    margin-bottom: 24px;
-    color: var(--text-primary) !important;
+    margin-bottom: 18px;
+    color: var(--rc-text) !important;
 }
 
 .card-header {
-    background: linear-gradient(135deg, var(--red-dark), var(--red-primary)) !important;
-    border: none !important;
-    padding: 1.25rem 1.5rem !important;
-    border-radius: 16px 16px 0 0 !important;
+    background: var(--rc-surface) !important;
+    border-bottom: 1px solid var(--rc-border) !important;
+    padding: 16px 20px !important;
+}
+
+.card .card-header h1 {
+    font-weight: 800;
+    font-size: clamp(1.2rem, 3.6vw, 1.45rem);
+    color: var(--rc-text) !important;
+    margin: 0;
 }
 
 .card-body {
-    padding: 1.5rem !important;
+    padding: 18px 20px !important;
 }
 
-/* تب‌ها */
+.card .card {
+    background: #0b0f19 !important;
+    border-radius: 16px !important;
+    box-shadow: none !important;
+    margin-bottom: 0;
+}
+
+/* Tabs */
 .nav-tabs {
-    background: rgba(25, 20, 50, 0.6) !important;
-    border: 1px solid var(--card-border) !important;
-    border-radius: 12px !important;
-    padding: 8px !important;
-    margin-bottom: 24px !important;
+    background: #0b0f19 !important;
+    border: 1px solid var(--rc-border-strong) !important;
+    border-radius: 14px !important;
+    padding: 4px !important;
+    margin-bottom: 18px !important;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
 }
 
-.nav-link {
-    color: var(--text-light) !important;
-    padding: 10px 20px !important;
-    margin: 0 4px !important;
+.nav-tabs .nav-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--rc-muted) !important;
+    padding: 8px 18px !important;
+    margin: 0 !important;
     border: none !important;
-    border-radius: 8px !important;
-    background: rgba(0, 0, 0, 0.2) !important;
-    transition: all 0.2s ease;
+    border-radius: 10px !important;
+    background: transparent !important;
+    font-weight: 700;
+    font-size: 0.88rem;
+    transition: background-color 150ms var(--rc-ease), color 150ms var(--rc-ease), transform 120ms var(--rc-ease);
 }
 
-.nav-link:hover {
-    background: rgba(211, 47, 47, 0.2) !important;
-    color: var(--text-primary) !important;
+.nav-tabs .nav-link:active {
+    transform: scale(0.97);
 }
 
-.nav-link.active {
-    background: var(--red-primary) !important;
-    color: white !important;
+@media (hover: hover) and (pointer: fine) {
+    .nav-tabs .nav-link:hover {
+        background: rgba(255, 255, 255, 0.06) !important;
+        color: var(--rc-text) !important;
+    }
 }
 
-/* جدول با اسکرول */
+.nav-tabs .nav-link.active {
+    background: var(--rc-accent) !important;
+    color: #fff !important;
+}
+
+/* Responsive Scrollable Table */
 .table-responsive {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    margin: 0 -1.5rem;
-    padding: 0 1.5rem;
+    border-radius: 12px;
 }
 
-.table-responsive::-webkit-scrollbar {
-    height: 8px;
-}
-
-.table-responsive::-webkit-scrollbar-track {
-    background: rgba(0, 0, 0, 0.2);
-    border-radius: 4px;
-}
-
-.table-responsive::-webkit-scrollbar-thumb {
-    background: linear-gradient(90deg, var(--red-dark), var(--red-primary));
-    border-radius: 4px;
-}
-
-.table-responsive::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(90deg, var(--red-primary), #ff5252);
-}
-
-/* جدول کارنامه */
 .table {
     margin: 0;
-    min-width: 1400px;
+    min-width: 820px;
     white-space: nowrap;
     border-collapse: collapse;
-    background: rgba(25, 20, 50, 0.6) !important;
-    border: 1px solid var(--card-border) !important;
+    background: transparent !important;
+    border-color: var(--rc-border) !important;
+    font-variant-numeric: tabular-nums;
 }
 
 .table thead th {
-    background: rgba(211, 47, 47, 0.3) !important;
-    color: var(--text-primary) !important;
-    font-weight: 600;
-    padding: 0.75rem;
+    background: var(--rc-surface) !important;
+    color: var(--rc-text) !important;
+    font-weight: 700;
+    font-size: 0.82rem;
+    padding: 12px 10px;
     text-align: center;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    border: 1px solid var(--rc-border) !important;
     vertical-align: middle;
 }
 
 .table tbody td {
-    padding: 0.75rem;
+    padding: 12px 10px;
     vertical-align: middle;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
-    min-width: 60px;
-    color: var(--text-light) !important;
+    text-align: center;
+    border: 1px solid var(--rc-border) !important;
+    min-width: 56px;
+    color: var(--rc-text-2) !important;
+    background: transparent !important;
 }
 
-/* استایل سلول‌های وضعیت */
 .bg-success {
-    background: rgba(76, 175, 80, 0.2) !important;
-    color: #a5d6a7 !important;
-    border: 1px solid rgba(76, 175, 80, 0.4) !important;
+    background: rgba(16, 185, 129, 0.16) !important;
+    color: #6ee7b7 !important;
+    border: 1px solid rgba(52, 211, 153, 0.38) !important;
 }
 
 .bg-warning {
-    background: rgba(255, 152, 0, 0.2) !important;
-    color: #ffe082 !important;
-    border: 1px solid rgba(255, 152, 0, 0.4) !important;
+    background: rgba(245, 158, 11, 0.16) !important;
+    color: #fcd34d !important;
+    border: 1px solid rgba(251, 191, 36, 0.38) !important;
 }
 
 .bg-danger {
-    background: rgba(244, 67, 54, 0.2) !important;
-    color: #ffcccb !important;
-    border: 1px solid rgba(244, 67, 54, 0.4) !important;
+    background: rgba(225, 29, 72, 0.16) !important;
+    color: #fda4af !important;
+    border: 1px solid rgba(251, 113, 133, 0.38) !important;
 }
 
 .bg-secondary {
-    background: rgba(108, 117, 125, 0.2) !important;
-    color: #cfd8dc !important;
-    border: 1px solid rgba(108, 117, 125, 0.4) !important;
+    background: rgba(148, 163, 184, 0.16) !important;
+    color: #cbd5e1 !important;
+    border: 1px solid rgba(148, 163, 184, 0.34) !important;
 }
 
-/* حالت خالی */
 .text-muted {
-    color: rgba(255, 255, 255, 0.3) !important;
-}
-
-/* ریسپانسیو */
-@media (max-width: 1200px) {
-    .table {
-        min-width: 1200px;
-    }
-    
-    .dashboard-header h1,
-    .card .card-header h1 {
-        font-size: 2rem;
-    }
-}
-
-@media (max-width: 992px) {
-    .card {
-        margin: 0 10px;
-    }
-    
-    .card-body {
-        padding: 1.25rem !important;
-    }
-    
-    .table-responsive {
-        margin: 0 -1.25rem;
-        padding: 0 1.25rem;
-    }
-    
-    .table {
-        min-width: 1000px;
-        font-size: 0.9rem;
-    }
+    color: var(--rc-muted) !important;
 }
 
 @media (max-width: 768px) {
-    .dashboard-header h1,
-    .card .card-header h1 {
-        font-size: 1.8rem;
-    }
-    
     .card-header {
-        padding: 1rem 1.25rem !important;
+        padding: 14px 16px !important;
     }
-    
     .card-body {
-        padding: 1rem !important;
+        padding: 14px !important;
     }
-    
-    .table-responsive {
-        margin: 0 -1rem;
-        padding: 0 1rem;
-    }
-    
     .table {
-        min-width: 800px;
-        font-size: 0.85rem;
+        font-size: 0.84rem;
     }
-    
     .table td,
     .table thead th {
-        padding: 0.5rem;
-    }
-}
-
-@media (max-width: 576px) {
-    .dashboard-header h1,
-    .card .card-header h1 {
-        font-size: 1.5rem;
-    }
-    
-    .card {
-        margin: 0 5px;
-        border-radius: 12px !important;
-    }
-    
-    .card-header {
-        padding: 0.75rem 1rem !important;
-    }
-    
-    .card-body {
-        padding: 0.75rem !important;
-    }
-    
-    .table-responsive {
-        margin: 0 -0.75rem;
-        padding: 0 0.75rem;
-    }
-    
-    .table {
-        min-width: 600px;
-        font-size: 0.8rem;
-    }
-    
-    .table td,
-    .table thead th {
-        padding: 0.4rem;
+        padding: 9px 8px;
     }
 }

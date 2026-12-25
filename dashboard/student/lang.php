@@ -53,7 +53,7 @@ function st_lang_url(string $lang): string {
     $params = $_GET;
     $params['lang'] = $lang;
     $url = strtok($_SERVER['REQUEST_URI'], '?');
-    return htmlspecialchars($url . '?' . http_build_query($params));
+    return htmlspecialchars($url . '?' . http_build_query($params), ENT_QUOTES, 'UTF-8');
 }
 
 // 4. Translation Dictionary
@@ -75,7 +75,9 @@ $GLOBALS['st_translations'] = [
     'nav_quizzes'        => ['fa' => 'آزمون‌ها', 'en' => 'Quizzes'],
     'nav_psych_tests'    => ['fa' => 'آزمون روانشناسی', 'en' => 'Psychological Tests'],
     'nav_report_card'    => ['fa' => 'کارنامه', 'en' => 'Report Card'],
+    'nav_tuition'        => ['fa' => 'ثبت‌نام و شهریه', 'en' => 'Tuition & Registration'],
     'nav_bookstore'      => ['fa' => 'سفارش کتاب', 'en' => 'Bookstore'],
+    'nav_messages'       => ['fa' => 'پیام‌رسان و اطلاعیه‌ها', 'en' => 'Messages & Notices'],
     'nav_announcements'  => ['fa' => 'اطلاعیه‌ها', 'en' => 'Announcements'],
     'nav_profile'        => ['fa' => 'پروفایل', 'en' => 'Profile'],
 
@@ -88,11 +90,16 @@ $GLOBALS['st_translations'] = [
     'page_quizzes'       => ['fa' => 'آزمون‌ها', 'en' => 'Quizzes'],
     'page_psych_tests'   => ['fa' => 'آزمون روانشناسی', 'en' => 'Psychological Tests'],
     'page_report_card'   => ['fa' => 'کارنامه عملکرد', 'en' => 'Term Performance Report'],
+    'page_tuition'       => ['fa' => 'ثبت‌نام و شهریه', 'en' => 'Tuition & Registration'],
+    'page_tuition_callback' => ['fa' => 'نتیجه پرداخت شهریه', 'en' => 'Tuition Payment Result'],
     'page_bookstore'     => ['fa' => 'سفارش کتاب', 'en' => 'Book Store'],
+    'page_messages'      => ['fa' => 'پیام‌رسان و اطلاعیه‌ها', 'en' => 'Messages & Notices'],
     'page_profile'       => ['fa' => 'پروفایل من', 'en' => 'My Profile'],
     'page_announcements' => ['fa' => 'اطلاعیه‌ها', 'en' => 'Announcements'],
 
     // Dashboard Cards (index.php)
+    'card_tuition'       => ['fa' => 'ثبت‌نام و شهریه', 'en' => 'Tuition & Registration'],
+    'card_tuition_sub'   => ['fa' => 'وضعیت مالی و پرداخت آنلاین', 'en' => 'Financial Status & Payment'],
     'card_bookstore'     => ['fa' => 'سفارش کتاب', 'en' => 'Book Store'],
     'card_bookstore_sub' => ['fa' => 'کتاب‌های درسی و منابع', 'en' => 'Textbooks & Materials'],
     'card_classes'       => ['fa' => 'کلاس‌های من', 'en' => 'My Classes'],
@@ -109,18 +116,20 @@ $GLOBALS['st_translations'] = [
     'card_psych_sub'     => ['fa' => 'NEO-60 و Big Five', 'en' => 'NEO-60 & Big Five'],
     'card_report_card'   => ['fa' => 'کارنامه', 'en' => 'Report Card'],
     'card_report_card_sub'=> ['fa' => 'عملکرد و نمرات ترمی', 'en' => 'Term Scores & Progress'],
+    'card_messages'      => ['fa' => 'پیام‌رسان و اطلاعیه‌ها', 'en' => 'Messages & Notices'],
+    'card_messages_sub'  => ['fa' => 'گفت‌وگو با استاد و اخبار کلاس', 'en' => 'Class Chat & Notices'],
     'card_announcements' => ['fa' => 'اطلاعیه‌ها', 'en' => 'Announcements'],
     'card_announcements_sub'=> ['fa' => 'پیام‌ها و اخبار آموزشی', 'en' => 'News & Notices'],
     'card_profile'       => ['fa' => 'پروفایل', 'en' => 'Profile'],
-    'card_profile_sub'   => ['fa' => 'مشخصات و تغییر رمز', 'en' => 'Settings & Information'],
+    'card_profile_sub'   => ['fa' => 'مشخصات و عکس پروفایل', 'en' => 'Profile & Photo'],
 
     // Classes & Sessions
     'term'               => ['fa' => 'ترم', 'en' => 'Term'],
     'teacher'            => ['fa' => 'معلم', 'en' => 'Instructor'],
     'schedule'           => ['fa' => 'زمان', 'en' => 'Schedule'],
     'day'                => ['fa' => 'روز', 'en' => 'Days'],
-    'odd_days'           => ['fa' => '(یکشنبه/سه‌شنبه/پنجشنبه) روز فرد ', 'en' => 'Odd Days (Sun / Tue / Thu)'],
-    'even_days'          => ['fa' => 'روز زوج (شنبه/دوشنبه/چهارشنبه) ', 'en' => 'Even Days (Sat / Mon / Wed)'],
+    'odd_days'           => ['fa' => 'روز فرد (یکشنبه/سه‌شنبه/پنجشنبه)', 'en' => 'Odd Days (Sun / Tue / Thu)'],
+    'even_days'          => ['fa' => 'روز زوج (شنبه/دوشنبه/چهارشنبه)', 'en' => 'Even Days (Sat / Mon / Wed)'],
     'no_classes_found'   => ['fa' => 'کلاسی برای شما ثبت نشده است', 'en' => 'No classes registered for you'],
     'online_class'       => ['fa' => 'کلاس آنلاین', 'en' => 'Online Class'],
     'private_class'      => ['fa' => 'کلاس خصوصی', 'en' => 'Private Class'],

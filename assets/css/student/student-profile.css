@@ -1,164 +1,133 @@
-/* ============= صفحه پروفایل دانش‌آموز - Glassmorphism Red Theme ============= */
-
-/* متغیرهای رنگ */
+/* ============= Student Profile — Obsidian-Slate Unified Theme ============= */
 :root {
-    --red-primary: #d32f2f;
-    --red-dark: #b71c1c;
-    --red-light: #ffcdd2;
-    --card-bg: rgba(12, 10, 31, 0.85);
-    --card-border: rgba(211, 47, 47, 0.3);
-    --text-primary: #ffd1d1;
-    --text-light: rgba(255, 255, 255, 0.7);
+    --pr-bg: #0f172a;
+    --pr-surface: #162033;
+    --pr-border: rgba(255, 255, 255, 0.08);
+    --pr-border-strong: rgba(255, 255, 255, 0.14);
+    --pr-text: #f8fafc;
+    --pr-text-2: #cbd5e1;
+    --pr-muted: #94a3b8;
+    --pr-accent: #e11d48;
+    --pr-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* کارت‌ها */
 .card {
-    background: var(--card-bg) !important;
-    backdrop-filter: blur(15px) !important;
-    -webkit-backdrop-filter: blur(15px) !important;
-    border: 2px solid var(--card-border) !important;
-    border-radius: 16px !important;
-    box-shadow: 
-        0 8px 25px rgba(211, 47, 47, 0.3),
-        inset 0 0 20px rgba(255, 255, 255, 0.08) !important;
-    margin-bottom: 24px;
-    color: var(--text-primary) !important;
+    background: var(--pr-bg) !important;
+    border: 1px solid var(--pr-border) !important;
+    border-radius: 20px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 26px rgba(0, 0, 0, 0.24) !important;
+    color: var(--pr-text) !important;
+    overflow: hidden;
 }
 
-.card-header.bg-danger {
-    background: linear-gradient(135deg, var(--red-dark), var(--red-primary)) !important;
-    border: none !important;
-    border-radius: 16px 16px 0 0 !important;
-    padding: 1.25rem 1.5rem !important;
-    font-weight: 600;
-    color: white !important;
+.card-header {
+    background: var(--pr-surface) !important;
+    border-bottom: 1px solid var(--pr-border) !important;
+    padding: 15px 18px !important;
+    font-weight: 800;
+    color: var(--pr-text) !important;
 }
 
 .card-body {
-    padding: 1.5rem !important;
+    padding: 18px !important;
 }
 
-/* فرم‌ها */
 .form-label {
-    font-weight: 500;
-    color: var(--text-light) !important;
-    margin-bottom: 8px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: var(--pr-text-2) !important;
+    margin-bottom: 7px;
 }
 
 .form-control {
-    background: rgba(0, 0, 0, 0.3) !important;
-    border: 1px solid var(--card-border) !important;
-    color: white !important;
-    border-radius: 8px !important;
+    min-height: 46px;
+    background: var(--pr-surface) !important;
+    border: 1px solid var(--pr-border-strong) !important;
+    color: var(--pr-text) !important;
+    border-radius: 12px !important;
     padding: 10px 14px !important;
-    font-size: 1rem;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+}
+
+.form-control:disabled {
+    opacity: 0.72;
+    background: #0b0f19 !important;
 }
 
 .form-control:focus {
-    border-color: var(--red-primary) !important;
-    box-shadow: 0 0 0 3px rgba(211, 47, 47, 0.2) !important;
+    border-color: rgba(251, 113, 133, 0.6) !important;
+    box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.2) !important;
 }
 
 .form-text {
-    color: var(--text-light) !important;
-    font-size: 0.85rem;
-    opacity: 0.8;
+    color: var(--pr-muted) !important;
+    font-size: 0.82rem;
 }
 
-/* دکمه‌ها */
 .btn-success {
-    background: rgba(76, 175, 80, 0.3) !important;
-    border: 1px solid rgba(76, 175, 80, 0.4) !important;
-    color: #a5d6a7 !important;
+    min-height: 46px;
+    min-width: 156px;
+    background: #10b981 !important;
+    border: 1px solid rgba(52, 211, 153, 0.4) !important;
+    color: #fff !important;
     padding: 10px 20px;
-    border-radius: 8px;
-    font-weight: 500;
-    transition: all 0.2s ease;
-    min-width: 140px;
+    border-radius: 12px;
+    font-weight: 800;
+    transition: transform 130ms var(--pr-ease), background-color 150ms var(--pr-ease);
 }
 
-.btn-success:hover {
-    background: rgba(76, 175, 80, 0.4) !important;
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(76, 175, 80, 0.3) !important;
+.btn-success:active {
+    transform: scale(0.97);
 }
 
-/* آواتار */
+@media (hover: hover) and (pointer: fine) {
+    .btn-success:hover {
+        background: #059669 !important;
+    }
+}
+
 .profile-avatar-container {
     display: flex;
     justify-content: center;
-    margin-bottom: 24px;
 }
 
 .profile-avatar {
-    width: 150px !important;
-    height: 150px !important;
+    width: 132px !important;
+    height: 132px !important;
     border-radius: 50% !important;
     object-fit: cover !important;
-    border: 3px solid var(--card-border) !important;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+    border: 2px solid var(--pr-border-strong) !important;
+    background: #0b0f19;
 }
 
-/* هشدارها */
 .alert {
     border-radius: 12px !important;
-    padding: 16px !important;
-    margin-bottom: 20px !important;
-    border: none !important;
+    padding: 12px 14px !important;
+    margin-bottom: 16px !important;
+    border: 1px solid transparent !important;
+    font-size: 0.88rem;
 }
 
 .alert-success {
-    background: rgba(76, 175, 80, 0.2) !important;
-    color: #a5d6a7 !important;
-    border-left: 3px solid #4caf50 !important;
+    background: rgba(16, 185, 129, 0.14) !important;
+    color: #6ee7b7 !important;
+    border-color: rgba(52, 211, 153, 0.35) !important;
+    border-inline-start: 3px solid #10b981 !important;
 }
 
 .alert-danger {
-    background: rgba(244, 67, 54, 0.2) !important;
-    color: #ffcccb !important;
-    border-left: 3px solid #f44336 !important;
-}
-
-/* ریسپانسیو */
-@media (max-width: 992px) {
-    .row > [class*="col-"] {
-        margin-bottom: 24px;
-    }
-    
-    .profile-avatar {
-        width: 120px !important;
-        height: 120px !important;
-    }
+    background: rgba(225, 29, 72, 0.14) !important;
+    color: #fda4af !important;
+    border-color: rgba(251, 113, 133, 0.35) !important;
+    border-inline-start: 3px solid #e11d48 !important;
 }
 
 @media (max-width: 768px) {
-    .card-header {
-        padding: 1rem !important;
-        font-size: 1.1rem;
-    }
-    
-    .card-body {
-        padding: 1rem !important;
-    }
-    
-    .btn-success {
-        width: 100%;
-        margin-bottom: 8px;
-    }
-    
+    .card-body { padding: 15px !important; }
+    .btn-success { width: 100%; }
     .profile-avatar {
-        width: 100px !important;
-        height: 100px !important;
-    }
-}
-
-@media (max-width: 576px) {
-    .form-control {
-        font-size: 1.1rem;
-    }
-    
-    .profile-avatar {
-        width: 80px !important;
-        height: 80px !important;
+        width: 108px !important;
+        height: 108px !important;
     }
 }

@@ -82,7 +82,7 @@ function student_rc_render_rows(array $rows, array $student_info, array $my_hist
     ?>
     <tr>
         <?php if ($show_term_col): ?>
-            <td><?= htmlspecialchars($grade['term_title'], ENT_QUOTES, 'UTF-8') ?></td>
+            <td><bdi dir="ltr"><?= htmlspecialchars($grade['term_title'], ENT_QUOTES, 'UTF-8') ?></bdi></td>
         <?php endif; ?>
         <td><bdi><?= htmlspecialchars($grade['class_title'], ENT_QUOTES, 'UTF-8') ?></bdi></td>
         <?php if ($has_quiz_scores): ?>
@@ -107,7 +107,7 @@ function student_rc_render_rows(array $rows, array $student_info, array $my_hist
             <td>
                 <?php if ($is_submitted): ?>
                     <button type="button" class="btn btn-sm btn-primary rc-st-gen-btn" onclick="openReportModal(<?= $gen_data ?>)">
-                        Generate ReportCard
+                        مشاهده و دانلود کارنامه
                     </button>
                 <?php else: ?>
                     <button type="button" class="btn btn-sm btn-secondary rc-st-locked-btn" disabled title="پس از تأیید سوپروایزر فعال می‌شود">
@@ -128,26 +128,32 @@ function student_rc_render_rows(array $rows, array $student_info, array $my_hist
 }
 ?>
 
-<link href="../../assets/css/student/student-report-card.css?v=rc2" rel="stylesheet">
+<link href="../../assets/css/student/student-report-card.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/student/student-report-card.css') ?: 3 ?>" rel="stylesheet">
 <style>
     .table { font-variant-numeric: tabular-nums; }
     .rc-st-gen-btn {
+        min-height: 40px;
+        padding: 6px 14px;
         font-weight: 700;
-        border-radius: 8px;
-        transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+        border-radius: 10px;
+        background: #e11d48;
+        border-color: rgba(251, 113, 133, 0.4);
+        transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
     }
     .rc-st-gen-btn:active { transform: scale(0.97); }
     .rc-st-locked-btn {
+        min-height: 40px;
+        padding: 6px 12px;
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        opacity: 0.72;
+        opacity: 0.78;
         cursor: not-allowed;
-        border-radius: 8px;
-        font-size: 0.78rem;
+        border-radius: 10px;
+        font-size: 0.8rem;
     }
     .rc-toast {
-        position: fixed; left: 50%; bottom: 22px; z-index: 10060;
+        position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 10060;
         max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 12px;
         border: 1px solid rgba(255,255,255,0.15); background: rgba(15,23,42,0.96);
         color: #f8fafc; font-size: 0.86rem; font-weight: 700;

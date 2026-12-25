@@ -147,6 +147,7 @@ $student_exit_icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 6
     <link href="../../assets/css/dashboard-style.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/dashboard-style.css') ?: 1 ?>" rel="stylesheet">
     <link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
     <link href="/assets/css/pwa-native.css?v=pwa5" rel="stylesheet">
+    <link href="../../assets/css/student/student-redesign.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/student/student-redesign.css') ?: 1 ?>" rel="stylesheet">
 <link rel="manifest" href="manifest.json?v=pwa4" crossorigin="use-credentials">
 <meta name="theme-color" content="#0b0f19">
 <script>
@@ -405,114 +406,82 @@ if ('serviceWorker' in navigator) {
     }
 </style>
 </head>
-<body class="lg-app">
-    <div class="lg-orbs" aria-hidden="true">
-        <span class="lg-orb lg-orb-a"></span>
-        <span class="lg-orb lg-orb-b"></span>
-        <span class="lg-orb lg-orb-c"></span>
-        <span class="lg-orb lg-orb-d"></span>
-        <span class="lg-orb lg-orb-e"></span>
-        <div class="lg-grid-floor"></div>
-    </div>
+<body class="lg-app st-panel-body">
     <?php require_once __DIR__ . '/../../includes/welcome-overlay.php'; ?>
-    <nav class="mobile-navbar d-lg-none">
-        <div class="container-fluid">
-            <div class="d-flex justify-content-between align-items-center w-100">
-				<div class="col-auto">             
-				   <button class="btn btn-menu" id="mobileMenuToggle">
-                    ☰
-                </button>
-				</div>
-				<div class="col text-center px-1" style="font-size:13px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><?= htmlspecialchars($page_title_display) ?></div>
-				<div class="col-auto d-flex align-items-center gap-2">
-                    <a href="<?= st_lang_url(st_is_en() ? 'fa' : 'en') ?>" class="btn-lang-mobile" title="<?= st_t('select_language', 'انتخاب زبان') ?>">
-                        <span><?= st_is_en() ? 'FA 🇮🇷' : 'EN 🇬🇧' ?></span>
-                    </a>
-                    <img class="float-end" width="36" height="36" src="../../assets/icons/android-chrome-192x192.png">
-				</div>
+    <nav class="mobile-navbar d-lg-none" aria-label="<?= st_t('nav_dashboard', 'منوی اصلی') ?>">
+        <div class="st-topbar-inner">
+            <button type="button" class="btn-menu" id="mobileMenuToggle" aria-label="<?= st_is_en() ? 'Open menu' : 'باز کردن منو' ?>" aria-expanded="false" aria-controls="mobileSidebar">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            </button>
+            <div class="st-topbar-title"><?= htmlspecialchars($page_title_display, ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <a href="<?= st_lang_url(st_is_en() ? 'fa' : 'en') ?>" class="btn-lang-mobile" title="<?= st_t('select_language', 'انتخاب زبان') ?>">
+                    <span><?= st_is_en() ? 'FA' : 'EN' ?></span>
+                </a>
+                <img class="st-topbar-logo" width="34" height="34" src="../../assets/icons/android-chrome-192x192.png" alt="Ghazal Academy">
             </div>
         </div>
     </nav>
 
     <div class="dashboard-layout">
-        <div class="sidebar" id="sidebar">
-<div class="sidebar-header text-center py-4 px-2">
-    <div class="position-relative d-inline-block mb-2">
-        <img src="<?= $avatar_url ? htmlspecialchars($avatar_url) : '../../uploads/avatars/daweid-icon-7797704_640.png' ?>" 
-             alt="عکس دانش‌آموز" 
-             class="rounded-circle" 
-             width="80" height="80"
-             style="object-fit: cover;">
-    </div>
-    <div class="text-white mt-1">
-        <div class="fw-bold fs-6"><?= htmlspecialchars($display_name) ?></div>
-        <small class="opacity-90"><?= st_t('role_student', 'Student') ?></small>
-    </div>
-    <div class="st-lang-box">
-        <a href="<?= st_lang_url('fa') ?>" class="st-lang-btn <?= st_lang() === 'fa' ? 'active' : '' ?>" title="فارسی">
-            <span>🇮🇷</span> فارسی
-        </a>
-        <a href="<?= st_lang_url('en') ?>" class="st-lang-btn <?= st_lang() === 'en' ? 'active' : '' ?>" title="English">
-            <span>🇬🇧</span> English
-        </a>
-    </div>
-</div>
-           
-<div class="sidebar-nav">
-<?php foreach ($student_nav_items as $item): ?>
-    <a href="<?= htmlspecialchars($item['url']) ?>" class="nav-item <?= $item['active'] ? 'active' : '' ?>">
-        <span class="nav-icon"><?= $item['icon'] ?></span> <?= htmlspecialchars($item['title']) ?>
-    </a>
-<?php endforeach; ?>
-    <hr class="my-2 mx-3">
-    <a href="../../logout.php" class="nav-item">
-        <span class="nav-icon"><?= $student_exit_icon ?></span> <?= st_t('logout', 'خروج') ?>
-    </a>
-</div>
-        </div>
-
-<!--منو موبایل-->
-        <div class="mobile-sidebar d-lg-none" id="mobileSidebar">
-            <div class="sidebar-header text-center py-4 px-2">
-                <div class="position-relative d-inline-block mb-2">
-                    <img src="<?= $avatar_url ? htmlspecialchars($avatar_url) : '../../uploads/avatars/daweid-icon-7797704_640.png' ?>" 
-                         alt="عکس دانش‌آموز" 
-                         class="rounded-circle" 
-                         width="60" height="60" 
-                         style="object-fit: cover;">
+        <aside class="sidebar" id="sidebar" aria-label="<?= st_t('nav_dashboard', 'منوی دانش‌آموز') ?>">
+            <div class="sidebar-header text-center">
+                <div class="st-avatar-ring">
+                    <img src="<?= ($avatar_url && trim((string)$avatar_url) !== '') ? htmlspecialchars($avatar_url, ENT_QUOTES, 'UTF-8') : '../../uploads/avatars/daweid-icon-7797704_640.png' ?>"
+                         alt="<?= htmlspecialchars($display_name, ENT_QUOTES, 'UTF-8') ?>"
+                         width="68" height="68">
                 </div>
-                <div class="text-white mt-1">
-                    <div class="fw-bold fs-6"><?= htmlspecialchars($display_name) ?></div>
-                    <small class="opacity-90"><?= st_t('role_student', 'دانش‌آموز') ?></small>
-                </div>
-                <div class="st-lang-box">
-                    <a href="<?= st_lang_url('fa') ?>" class="st-lang-btn <?= st_lang() === 'fa' ? 'active' : '' ?>">
-                        <span>🇮🇷</span> فارسی
-                    </a>
-                    <a href="<?= st_lang_url('en') ?>" class="st-lang-btn <?= st_lang() === 'en' ? 'active' : '' ?>">
-                        <span>🇬🇧</span> English
-                    </a>
+                <div class="st-user-name"><bdi><?= htmlspecialchars($display_name, ENT_QUOTES, 'UTF-8') ?></bdi></div>
+                <div class="st-user-role"><?= st_t('role_student', 'دانش‌آموز') ?></div>
+                <div class="st-lang-box" role="group" aria-label="<?= st_t('select_language', 'انتخاب زبان') ?>">
+                    <a href="<?= st_lang_url('fa') ?>" class="st-lang-btn <?= st_lang() === 'fa' ? 'active' : '' ?>">فارسی</a>
+                    <a href="<?= st_lang_url('en') ?>" class="st-lang-btn <?= st_lang() === 'en' ? 'active' : '' ?>">English</a>
                 </div>
             </div>
-            
-<div class="sidebar-nav">
-<?php foreach ($student_nav_items as $item): ?>
-    <a href="<?= htmlspecialchars($item['url']) ?>" class="nav-item <?= $item['active'] ? 'active' : '' ?>">
-        <span class="nav-icon"><?= $item['icon'] ?></span> <?= htmlspecialchars($item['title']) ?>
-    </a>
-<?php endforeach; ?>
-    <hr class="my-2 mx-3">
-    <a href="../../logout.php" class="nav-item">
-        <span class="nav-icon"><?= $student_exit_icon ?></span> <?= st_t('logout', 'خروج') ?>
-    </a>
-</div>
-        </div>
-        
-        <script src="../../assets/js/bootstrap.min.js"></script>
-	<div class="main-content-wrapper lg-stage">
-        <div class="main-content student-main-content">
-            <?php if (!empty($title)): ?>
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                   
+            <nav class="sidebar-nav">
+                <?php foreach ($student_nav_items as $item): ?>
+                    <a href="<?= htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') ?>" class="nav-item <?= $item['active'] ? 'active' : '' ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?>>
+                        <span class="nav-icon" aria-hidden="true"><?= $item['icon'] ?></span>
+                        <span><?= htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') ?></span>
+                    </a>
+                <?php endforeach; ?>
+                <hr>
+                <a href="../../logout.php" class="nav-item is-logout">
+                    <span class="nav-icon" aria-hidden="true"><?= $student_exit_icon ?></span>
+                    <span><?= st_t('logout', 'خروج') ?></span>
+                </a>
+            </nav>
+        </aside>
+
+        <aside class="mobile-sidebar d-lg-none" id="mobileSidebar" aria-hidden="true" aria-label="<?= st_t('nav_dashboard', 'منوی موبایل') ?>">
+            <div class="sidebar-header text-center">
+                <div class="st-avatar-ring">
+                    <img src="<?= ($avatar_url && trim((string)$avatar_url) !== '') ? htmlspecialchars($avatar_url, ENT_QUOTES, 'UTF-8') : '../../uploads/avatars/daweid-icon-7797704_640.png' ?>"
+                         alt="<?= htmlspecialchars($display_name, ENT_QUOTES, 'UTF-8') ?>"
+                         width="68" height="68">
                 </div>
-            <?php endif; ?>
+                <div class="st-user-name"><bdi><?= htmlspecialchars($display_name, ENT_QUOTES, 'UTF-8') ?></bdi></div>
+                <div class="st-user-role"><?= st_t('role_student', 'دانش‌آموز') ?></div>
+                <div class="st-lang-box" role="group" aria-label="<?= st_t('select_language', 'انتخاب زبان') ?>">
+                    <a href="<?= st_lang_url('fa') ?>" class="st-lang-btn <?= st_lang() === 'fa' ? 'active' : '' ?>">فارسی</a>
+                    <a href="<?= st_lang_url('en') ?>" class="st-lang-btn <?= st_lang() === 'en' ? 'active' : '' ?>">English</a>
+                </div>
+            </div>
+            <nav class="sidebar-nav">
+                <?php foreach ($student_nav_items as $item): ?>
+                    <a href="<?= htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') ?>" class="nav-item <?= $item['active'] ? 'active' : '' ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?>>
+                        <span class="nav-icon" aria-hidden="true"><?= $item['icon'] ?></span>
+                        <span><?= htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') ?></span>
+                    </a>
+                <?php endforeach; ?>
+                <hr>
+                <a href="../../logout.php" class="nav-item is-logout">
+                    <span class="nav-icon" aria-hidden="true"><?= $student_exit_icon ?></span>
+                    <span><?= st_t('logout', 'خروج') ?></span>
+                </a>
+            </nav>
+        </aside>
+
+        <script src="../../assets/js/bootstrap.min.js"></script>
+        <div class="main-content-wrapper lg-stage">
+            <main class="main-content student-main-content">

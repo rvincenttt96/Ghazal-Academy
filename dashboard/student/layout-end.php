@@ -1,44 +1,59 @@
-        </div> <!-- .main-content -->
+            </main> <!-- .main-content -->
         </div> <!-- .main-content-wrapper -->
-    </div> <!-- .dashboard-layout --> 
+    </div> <!-- .dashboard-layout -->
 
-<link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
 <script src="/assets/js/liquid-glass.js?v=lg23"></script>
 <script src="/assets/js/messenger-global.js?v=mg10"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const mobileMenuToggle = document.getElementById('mobileMenuToggle');
     const mobileSidebar = document.getElementById('mobileSidebar');
-    
+
     if (mobileMenuToggle && mobileSidebar) {
         const sidebarBackdrop = document.createElement('div');
         sidebarBackdrop.className = 'sidebar-backdrop';
         document.body.appendChild(sidebarBackdrop);
-        
-        mobileMenuToggle.addEventListener('click', function(e) {
-            e.preventDefault();
+
+        function openDrawer() {
             mobileSidebar.classList.add('show');
             sidebarBackdrop.classList.add('show');
+            mobileMenuToggle.setAttribute('aria-expanded', 'true');
+            mobileSidebar.setAttribute('aria-hidden', 'false');
+            document.documentElement.style.overflow = 'hidden';
             document.body.style.overflow = 'hidden';
-        });
-        
-        sidebarBackdrop.addEventListener('click', function() {
+        }
+
+        function closeDrawer() {
             mobileSidebar.classList.remove('show');
             sidebarBackdrop.classList.remove('show');
+            mobileMenuToggle.setAttribute('aria-expanded', 'false');
+            mobileSidebar.setAttribute('aria-hidden', 'true');
+            document.documentElement.style.overflow = '';
             document.body.style.overflow = '';
+        }
+
+        mobileMenuToggle.addEventListener('click', function(e) {
+            e.preventDefault();
+            if (mobileSidebar.classList.contains('show')) {
+                closeDrawer();
+            } else {
+                openDrawer();
+            }
         });
-        
-        const navItems = mobileSidebar.querySelectorAll('.nav-item');
-        navItems.forEach(item => {
-            item.addEventListener('click', function() {
-                mobileSidebar.classList.remove('show');
-                sidebarBackdrop.classList.remove('show');
-                document.body.style.overflow = '';
-            });
+
+        sidebarBackdrop.addEventListener('click', closeDrawer);
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && mobileSidebar.classList.contains('show')) {
+                closeDrawer();
+            }
+        });
+
+        mobileSidebar.querySelectorAll('.nav-item').forEach(function(item) {
+            item.addEventListener('click', closeDrawer);
         });
     }
 });
 </script>
 </body>
 </html>
-

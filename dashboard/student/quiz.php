@@ -24,7 +24,7 @@ try {
 }
 if (!$exam || !is_array($pub)) {
     echo '<link href="../../assets/css/quiz-builder.css?v=qb9" rel="stylesheet">';
-    echo '<div class="qb-page"><div class="qb-empty"><h5>آزمون پیدا نشد</h5><p>یا هنوز ارسال نشده یا برای کلاس شما نیست.</p><p><a class="qb-btn qb-btn-ghost" href="quizzes.php">بازگشت به Quizzes</a></p></div></div>';
+    echo '<div class="qb-page"><div class="qb-empty"><h5>آزمون پیدا نشد</h5><p>یا هنوز ارسال نشده یا برای کلاس شما نیست.</p><p><a class="qb-btn qb-btn-ghost" href="quizzes.php">بازگشت به آزمون‌ها</a></p></div></div>';
     require_once 'layout-end.php';
     exit;
 }
@@ -37,13 +37,13 @@ $boot = [
 <div class="qb-page qb-take-page" data-qb-student data-boot="<?= quiz_builder_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>
-            <h1><span><?= quiz_builder_h($pub['template_label']) ?></span></h1>
-            <p><?= quiz_builder_h($exam['class_title'] ?? '') ?> · Session <?= (int)$pub['session_no'] ?> · <?= (int)$pub['minutes'] ?> دقیقه · نمره <?= (int)$pub['mark'] ?><?= !empty($pub['is_writing']) ? ' · چند خط درباره تاپیک بنویسید' : '' ?></p>
+            <h1><span><bdi dir="ltr"><?= quiz_builder_h($pub['template_label']) ?></bdi></span></h1>
+            <p><bdi dir="ltr"><?= quiz_builder_h($exam['class_title'] ?? '') ?></bdi> · جلسه <?= (int)$pub['session_no'] ?> · <?= (int)$pub['minutes'] ?> دقیقه · نمره <?= (int)$pub['mark'] ?><?= !empty($pub['is_writing']) ? ' · چند خط درباره تاپیک بنویسید' : '' ?></p>
         </div>
         <a class="qb-btn qb-btn-ghost" href="quizzes.php">همه آزمون‌ها</a>
     </div>
     <div class="qb-timer" id="qbTimer" hidden>
-        <strong id="qbTimerText">--:--</strong>
+        <strong id="qbTimerText" dir="ltr">--:--</strong>
         <span id="qbTimerHint">زمان باقی‌مانده</span>
     </div>
     <div class="qb-alert" id="qbAlert" hidden></div>
@@ -54,5 +54,5 @@ $boot = [
     </div>
     <div id="qbTake" hidden></div>
 </div>
-<script src="../../assets/js/student-quiz.js?v=sq4"></script>
+<script src="../../assets/js/student-quiz.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/student-quiz.js') ?: 5 ?>"></script>
 <?php require_once 'layout-end.php'; ?>

@@ -50,38 +50,42 @@ $pill = $item ? ($item['status_key'] === 'submitted' ? 'ready' : ($item['status_
 <div class="qb-page asg-page asg-student-detail" data-asg-student data-boot="<?= assignments_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>
-            <h1><span>Assignment</span></h1>
-            <p>تا حداکثر <?= (int)$maxImages ?> عکس، فایل ویس یا فایل پاسخ را همین‌جا بفرستید. در صورت افزودن یا حذف فایل، نمره قبلی ریست می‌شود تا معلم دوباره بررسی کند.</p>
+            <h1><span>جزئیات تکلیف</span></h1>
+            <p>تا حداکثر <?= (int)$maxImages ?> عکس، فایل ویس یا فایل پاسخ را همین‌جا بفرستید. در صورت افزودن یا حذف فایل، وضعیت بررسی معلم ریست می‌شود تا معلم دوباره بررسی کند.</p>
         </div>
         <a class="qb-btn qb-btn-ghost" href="assignments.php">همه تکلیف‌ها</a>
     </div>
 
     <?php if ($page_error): ?>
         <div class="qb-empty">
-            <div class="qb-empty-icon">⏳</div>
+            <div class="qb-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
             <h5>تکلیف لود نشد</h5>
             <p><?= assignments_h($page_error) ?></p>
         </div>
     <?php elseif (!$item): ?>
         <div class="qb-empty">
-            <div class="qb-empty-icon">📎</div>
+            <div class="qb-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </div>
             <h5>این تکلیف برای شما نیست</h5>
             <p>یا حذف شده، یا متعلق به کلاس دیگری است.</p>
         </div>
     <?php else: ?>
         <div class="qb-class-bar">
             <div>
-                <strong><?= assignments_h($item['class_title']) ?></strong>
+                <strong><bdi dir="ltr"><?= assignments_h($item['class_title']) ?></bdi></strong>
                 <span class="qb-pill qb-pill-<?= assignments_h($pill) ?>" id="asgStatusPill"><?= assignments_h($item['status_label']) ?></span>
             </div>
             <span>جلسه <?= (int)$item['session_no'] ?></span>
         </div>
 
         <article class="qb-exam-view asg-prompt">
-            <h2><?= assignments_h($item['title']) ?></h2>
+            <h2><bdi><?= assignments_h($item['title']) ?></bdi></h2>
             <div class="qb-card-meta">
                 <?php if ($item['due_label'] !== ''): ?>
-                    <span>مهلت <?= assignments_h($item['due_label']) ?></span>
+                    <span>مهلت <bdi dir="ltr"><?= assignments_h($item['due_label']) ?></bdi></span>
                 <?php else: ?>
                     <span>بدون مهلت مشخص</span>
                 <?php endif; ?>
@@ -153,10 +157,16 @@ $pill = $item ? ($item['status_key'] === 'submitted' ? 'ready' : ($item['status_
                     <span class="qb-hint">می‌توانید ویس را مستقیم همین‌جا ضبط و ارسال کنید یا فایل صوتی آماده انتخاب کنید.</span>
                 </div>
                 <div class="asg-recorder-controls">
-                    <button type="button" class="qb-btn" id="asgRecStartBtn">🎙️ شروع ضبط ویس</button>
-                    <button type="button" class="qb-btn qb-btn-red" id="asgRecStopBtn" hidden>⏹ پایان ضبط</button>
+                    <button type="button" class="qb-btn" id="asgRecStartBtn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                        <span>شروع ضبط ویس</span>
+                    </button>
+                    <button type="button" class="qb-btn qb-btn-red" id="asgRecStopBtn" hidden>
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                        <span>پایان ضبط</span>
+                    </button>
                     <button type="button" class="qb-btn qb-btn-ghost" id="asgRecCancelBtn" hidden>انصراف</button>
-                    <span class="asg-rec-live" id="asgRecLive" hidden><i class="asg-rec-dot"></i> <b id="asgRecTimer">00:00</b></span>
+                    <span class="asg-rec-live" id="asgRecLive" hidden><i class="asg-rec-dot"></i> <b id="asgRecTimer" dir="ltr">00:00</b></span>
                 </div>
                 <div class="asg-recorder-preview" id="asgRecPreview" hidden>
                     <audio class="asg-audio-player" id="asgRecAudio" controls></audio>

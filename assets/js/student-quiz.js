@@ -24,6 +24,7 @@
     let tick = null;
     let saving = false;
     let dirty = false;
+    let pendingAutoSubmit = false;
     let utterance = null;
 
     function esc(s) {
@@ -170,13 +171,15 @@
         utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = 'en-US';
         utterance.rate = 0.92;
-        utterance.onend = function () {
+        const resetPlayBtn = function () {
             if (btn) {
                 btn.setAttribute('data-playing', '0');
                 btn.textContent = 'پخش لیسنینگ';
             }
             utterance = null;
         };
+        utterance.onend = resetPlayBtn;
+        utterance.onerror = resetPlayBtn;
         if (btn) {
             btn.setAttribute('data-playing', '1');
             btn.textContent = 'توقف';
@@ -329,12 +332,21 @@
         }
         if (subBtn) {
             subBtn.addEventListener('click', function () {
-                if (!window.confirm(isWriting()
-                    ? 'رایتینگ تحویل شود؟ بعد از تحویل دیگر نمی‌توانید عوض کنید.'
-                    : 'آزمون تحویل شود؟ بعد از تحویل دیگر نمی‌توانید عوض کنید.')) {
-                    return;
+                const msg = isWriting()
+                    ? 'رایتینگ تحویل شود؟ بعد از تحویل دیگر نمی‌توانید آن را ویرایش کنید.'
+                    : 'آزمون تحویل شود؟ بعد از تحویل دیگر نمی‌توانید پاسخ‌ها را تغییر دهید.';
+                const title = isWriting() ? 'تحویل رایتینگ' : 'تحویل نهایی آزمون';
+                if (typeof window.ghazalConfirm === 'function') {
+                    window.ghazalConfirm(msg, {
+                        title: title,
+                        confirmText: isWriting() ? 'تحویل رایتینگ' : 'تحویل آزمون',
+                        cancelText: 'انصراف'
+                    }).then(function (ok) {
+                        if (ok) submitQuiz(false);
+                    });
+                } else {
+                    submitQuiz(false);
                 }
-                submitQuiz(false);
             });
         }
         if (!review) {
@@ -371,13 +383,24 @@
             showAlert(err.message, false);
         }).then(function () {
             saving = false;
+            if (pendingAutoSubmit && !done()) {
+                pendingAutoSubmit = false;
+                submitQuiz(true);
+            }
         });
     }
 
     function submitQuiz(auto) {
-        if (done() || saving) {
+        if (done()) {
             return;
         }
+        if (saving) {
+            if (auto) {
+                pendingAutoSubmit = true;
+            }
+            return;
+        }
+        pendingAutoSubmit = false;
         saving = true;
         if (timerHint && auto) {
             timerHint.textContent = 'زمان تمام شد؛ در حال ثبت…';

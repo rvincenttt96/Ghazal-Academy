@@ -42,7 +42,7 @@ $is_sup = ($msg_role === 'supervisor');
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
             <button type="button" class="gzm-btn gzm-btn-primary" id="gzmQuickEnablePushBtn" style="padding:7px 14px;font-size:.8rem;">فعال‌سازی فوری اعلان</button>
-            <button type="button" class="gzm-icon-btn" id="gzmDismissPushBarBtn" aria-label="بستن" style="width:32px;height:32px;">×</button>
+            <button type="button" class="gzm-icon-btn" id="gzmDismissPushBarBtn" aria-label="بستن">×</button>
         </div>
     </div>
 
@@ -76,7 +76,7 @@ $is_sup = ($msg_role === 'supervisor');
 
             <div class="gzm-search-wrap">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="search" id="gzmSearchInput" class="gzm-search-input" enterkeyhint="search" placeholder="جستجو در چت‌ها و پیام‌ها... (Ctrl+K)" autocomplete="off">
+                <input type="search" id="gzmSearchInput" class="gzm-search-input" enterkeyhint="search" placeholder="جستجو در چت‌ها و پیام‌ها…" autocomplete="off">
             </div>
 
             <div class="gzm-filters" id="gzmFilters" role="tablist">

@@ -99,7 +99,7 @@ function student_att_render_cards(array $list, array $att_by_class, array $late_
                 <div class="src-class-title">
                     <bdi><?= htmlspecialchars($class['title'], ENT_QUOTES, 'UTF-8') ?></bdi><?= class_live_dot($class) ?>
                     <?php if ($show_term && !empty($class['term_title'])): ?>
-                        <span class="src-term-chip"><?= htmlspecialchars($class['term_title'], ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="src-term-chip"><bdi dir="ltr"><?= htmlspecialchars($class['term_title'], ENT_QUOTES, 'UTF-8') ?></bdi></span>
                     <?php endif; ?>
                 </div>
                 <?php if (!empty($class['teacher_name'])): ?>
@@ -126,7 +126,7 @@ function student_att_render_cards(array $list, array $att_by_class, array $late_
                     $is_late = !empty($late_set[$cid . '|' . $s['date']]);
                     $date_lbl = st_is_en() ? date('M d', strtotime($s['date'])) : jdate('m/d', strtotime($s['date']));
             ?>
-                <div class="src-tile <?= $is_present ? 'is-present' : 'is-absent' ?>" title="<?= $s['reason'] !== '' ? htmlspecialchars($s['reason'], ENT_QUOTES, 'UTF-8') : '' ?>">
+                <div class="src-tile <?= $is_present ? 'is-present' : 'is-absent' ?><?= (!$is_present && $s['reason'] !== '') ? ' has-reason' : '' ?>" <?= (!$is_present && $s['reason'] !== '') ? 'tabindex="0" role="button" data-reason="' . htmlspecialchars($s['reason'], ENT_QUOTES, 'UTF-8') . '"' : '' ?> title="<?= $s['reason'] !== '' ? htmlspecialchars($s['reason'], ENT_QUOTES, 'UTF-8') : '' ?>">
                     <?php if ($is_late): ?>
                         <span class="src-tile-late">تأخیر</span>
                     <?php endif; ?>
@@ -155,16 +155,16 @@ function student_att_render_cards(array $list, array $att_by_class, array $late_
 <div class="src-shell">
     <section class="src-head-bar">
         <div class="src-title-wrap">
-            <span class="src-eyebrow">Roll Call</span>
+            <span class="src-eyebrow"><?= st_is_en() ? 'Session History' : 'سوابق جلسات' ?></span>
             <h1><?= st_t('nav_attendance', 'حضور و غیاب من') ?></h1>
         </div>
         <div class="src-tabs" role="tablist" id="srcTabs">
-            <button type="button" role="tab" class="src-tab-btn is-on" data-tab="active" aria-selected="true">ترم جاری</button>
-            <button type="button" role="tab" class="src-tab-btn" data-tab="archived" aria-selected="false">ترم‌های قبلی</button>
+            <button type="button" role="tab" id="srcTabActive" aria-controls="srcPanelActive" class="src-tab-btn is-on" data-tab="active" aria-selected="true">ترم جاری</button>
+            <button type="button" role="tab" id="srcTabArchived" aria-controls="srcPanelArchived" class="src-tab-btn" data-tab="archived" aria-selected="false">ترم‌های قبلی</button>
         </div>
     </section>
 
-    <div id="srcPanelActive" style="display:flex;flex-direction:column;gap:16px;">
+    <div id="srcPanelActive" class="src-panel" role="tabpanel" aria-labelledby="srcTabActive">
         <?php if (empty($active_classes)): ?>
             <div class="src-empty">
                 <h4><?= st_t('no_classes_found', 'کلاسی برای ترم جاری ثبت نشده است') ?></h4>
@@ -175,7 +175,7 @@ function student_att_render_cards(array $list, array $att_by_class, array $late_
         <?php endif; ?>
     </div>
 
-    <div id="srcPanelArchived" style="display:flex;flex-direction:column;gap:16px;" hidden>
+    <div id="srcPanelArchived" class="src-panel" role="tabpanel" aria-labelledby="srcTabArchived" hidden>
         <?php if (empty($archived_classes)): ?>
             <div class="src-empty">
                 <h4>سابقه‌ای از ترم‌های قبلی ثبت نشده است</h4>
@@ -192,19 +192,27 @@ function student_att_render_cards(array $list, array $att_by_class, array $late_
     const tabs = document.getElementById('srcTabs');
     const pActive = document.getElementById('srcPanelActive');
     const pArchived = document.getElementById('srcPanelArchived');
-    if (!tabs || !pActive || !pArchived) return;
-
-    tabs.addEventListener('click', function (e) {
-        const btn = e.target.closest('[data-tab]');
-        if (!btn) return;
-        const target = btn.getAttribute('data-tab');
-        tabs.querySelectorAll('[data-tab]').forEach(function (b) {
-            const on = b === btn;
-            b.classList.toggle('is-on', on);
-            b.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (tabs && pActive && pArchived) {
+        tabs.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-tab]');
+            if (!btn) return;
+            const target = btn.getAttribute('data-tab');
+            tabs.querySelectorAll('[data-tab]').forEach(function (b) {
+                const on = b === btn;
+                b.classList.toggle('is-on', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            pActive.hidden = (target !== 'active');
+            pArchived.hidden = (target !== 'archived');
         });
-        pActive.hidden = (target !== 'active');
-        pArchived.hidden = (target !== 'archived');
+    }
+    document.addEventListener('click', function (e) {
+        const tile = e.target.closest('.src-tile[data-reason]');
+        if (!tile) return;
+        const reason = tile.getAttribute('data-reason') || '';
+        if (reason && window.ghazalToast) {
+            window.ghazalToast('توضیح غیبت: ' + reason, 'info');
+        }
     });
 })();
 </script>

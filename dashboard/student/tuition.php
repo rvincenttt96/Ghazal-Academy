@@ -120,17 +120,16 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
 .tuition-wrap {
     max-width: 980px;
     margin: 0 auto;
-    padding: 8px 4px 40px;
+    padding: 4px 0 32px;
 }
 .tuition-card {
-    background: rgba(255, 255, 255, 0.07);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 26px rgba(0, 0, 0, 0.24);
     border-radius: 20px;
-    padding: 22px;
-    color: #fff;
-    margin-bottom: 20px;
+    padding: 20px;
+    color: #f8fafc;
+    margin-bottom: 16px;
 }
 .tuition-card-head {
     display: flex;
@@ -144,114 +143,126 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 14px;
+    padding: 6px 12px;
     border-radius: 999px;
-    font-size: 0.85rem;
-    font-weight: 600;
+    font-size: 0.82rem;
+    font-weight: 700;
 }
 .tuition-badge.is-paid {
-    background: rgba(16, 185, 129, 0.2);
-    border: 1px solid rgba(16, 185, 129, 0.55);
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.42);
     color: #6ee7b7;
 }
 .tuition-badge.is-debt {
-    background: rgba(245, 158, 11, 0.2);
-    border: 1px solid rgba(245, 158, 11, 0.6);
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(251, 191, 36, 0.42);
     color: #fcd34d;
 }
 .tuition-badge.is-overdue {
-    background: rgba(239, 68, 68, 0.2);
-    border: 1px solid rgba(239, 68, 68, 0.6);
-    color: #fca5a5;
+    background: rgba(225, 29, 72, 0.16);
+    border: 1px solid rgba(251, 113, 133, 0.45);
+    color: #fda4af;
 }
 .tuition-card.is-overdue-card {
-    border-color: rgba(239, 68, 68, 0.35);
-    background: rgba(239, 68, 68, 0.06);
+    border-color: rgba(251, 113, 133, 0.36);
 }
 .tuition-pay-btn.is-overdue-btn {
-    background: linear-gradient(135deg, #dc2626, #e11d48);
+    background: #e11d48;
 }
 .tuition-badge.is-info {
-    background: rgba(59, 130, 246, 0.2);
-    border: 1px solid rgba(59, 130, 246, 0.55);
-    color: #93c5fd;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: #7dd3fc;
 }
 .tuition-metrics {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
     margin-bottom: 16px;
 }
 .tuition-metric {
-    background: rgba(0, 0, 0, 0.22);
+    background: #0b0f19;
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 14px;
     padding: 12px 14px;
 }
 .tuition-metric-label {
-    font-size: 0.8rem;
-    color: rgba(255, 255, 255, 0.68);
+    font-size: 0.78rem;
+    color: #94a3b8;
     margin-bottom: 4px;
 }
 .tuition-metric-val {
-    font-size: 1.05rem;
-    font-weight: 700;
+    font-size: 1.02rem;
+    font-weight: 800;
     font-variant-numeric: tabular-nums;
 }
 .tuition-pay-btn {
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-    background: linear-gradient(135deg, #2563eb, #4f46e5);
-    border: none;
+    min-height: 46px;
+    background: #2563eb;
+    border: 1px solid rgba(147, 197, 253, 0.25);
     color: #fff;
-    font-weight: 700;
-    padding: 11px 22px;
+    font-weight: 800;
+    padding: 10px 22px;
     border-radius: 12px;
     cursor: pointer;
-    transition: transform 160ms var(--ease-out), opacity 150ms ease;
+    transition: transform 140ms var(--ease-out), opacity 150ms var(--ease-out);
 }
-.tuition-pay-btn:hover {
-    opacity: 0.94;
-    color: #fff;
+@media (hover: hover) and (pointer: fine) {
+    .tuition-pay-btn:hover {
+        opacity: 0.92;
+        color: #fff;
+    }
 }
 .tuition-pay-btn:active {
     transform: scale(0.97);
 }
-@media (prefers-reduced-motion: reduce) {
-    .tuition-pay-btn { transition: none; }
+.tuition-pay-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
 }
 .tuition-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
+    font-variant-numeric: tabular-nums;
 }
 .tuition-table th,
 .tuition-table td {
     padding: 10px 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     text-align: right;
+    white-space: nowrap;
 }
 .tuition-table th {
-    color: rgba(255, 255, 255, 0.7);
-    font-weight: 600;
+    color: #94a3b8;
+    font-weight: 700;
 }
 .tuition-select,
 .tuition-input {
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: #fff;
-    border-radius: 10px;
+    min-height: 46px;
+    background: #162033;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f8fafc;
+    border-radius: 12px;
     padding: 10px 12px;
     width: 100%;
+    font-variant-numeric: tabular-nums;
 }
 .tuition-select option {
-    background: #141824;
-    color: #fff;
+    background: #0f172a;
+    color: #f8fafc;
+}
+@media (max-width: 576px) {
+    .tuition-card { padding: 16px; }
+    .tuition-pay-btn { width: 100%; }
 }
 </style>
 
 <div class="tuition-wrap">
     <?php if ($zibal_cfg['sandbox']): ?>
         <div class="alert alert-warning" role="alert" style="border-radius: 14px;">
-            <strong>حالت تست درگاه زیبال:</strong> کد مرچنت واقعی هنوز در تنظیمات سرور قرار نگرفته است و درگاه روی حالت تستی (<code>merchant: zibal</code>) قرار دارد.
+            <strong>حالت آزمایشی درگاه:</strong> پرداخت در این حالت صرفاً جهت تست بوده و مبلغ واقعی کسر نمی‌شود.
         </div>
     <?php endif; ?>
 
@@ -307,10 +318,10 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                     <div class="tuition-card-head">
                         <div>
                             <h5 class="mb-1">
-                                <?= $is_overdue ? 'بدهی معوقه ترم گذشته' : 'پرداخت مانده شهریه' ?> — <?= htmlspecialchars($row_term_name, ENT_QUOTES, 'UTF-8') ?>
+                                <?= $is_overdue ? 'بدهی معوقه ترم گذشته' : 'پرداخت مانده شهریه' ?> — <bdi dir="ltr"><?= htmlspecialchars($row_term_name, ENT_QUOTES, 'UTF-8') ?></bdi>
                             </h5>
-                            <small style="color: rgba(255,255,255,0.72);">
-                                سطح: <strong><?= htmlspecialchars((string)$row['level'], ENT_QUOTES, 'UTF-8') ?></strong>
+                            <small style="color: #94a3b8;">
+                                سطح: <strong><bdi dir="ltr"><?= htmlspecialchars((string)$row['level'], ENT_QUOTES, 'UTF-8') ?></bdi></strong>
                                 &nbsp;|&nbsp;
                                 نوع کلاس: <strong><?= htmlspecialchars((string)$row['classType'], ENT_QUOTES, 'UTF-8') ?></strong>
                             </small>
@@ -349,8 +360,8 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                             <label class="form-label mb-1" style="font-size: 0.85rem; color: rgba(255,255,255,0.8);">
                                 مبلغ پرداختی به تومان (پیش‌فرض: کل مانده)
                             </label>
-                            <input type="number" name="custom_amount" class="tuition-input"
-                                   min="10000" max="<?= $row_debt ?>" step="1000"
+                            <input type="number" name="custom_amount" class="tuition-input" dir="ltr" inputmode="numeric"
+                                   min="<?= min(10000, $row_debt) ?>" max="<?= $row_debt ?>" step="1000"
                                    value="<?= $row_debt ?>" required data-fee-input>
                         </div>
 
@@ -380,7 +391,10 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                             </p>
                         <?php endif; ?>
                     </div>
-                    <span class="tuition-badge is-paid">✓ بدون بدهی</span>
+                    <span class="tuition-badge is-paid">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                        <span>بدون بدهی</span>
+                    </span>
                 </div>
             </div>
         <?php endif; ?>
@@ -500,7 +514,7 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
                             <tr>
                                 <th>تاریخ</th>
                                 <th>مبلغ</th>
-                                <th>کد پیگیری (trackId)</th>
+                                <th>کد پیگیری</th>
                                 <th>کد مرجع بانکی</th>
                                 <th>وضعیت</th>
                             </tr>
@@ -576,6 +590,15 @@ $err_banner = trim((string)($_GET['err'] ?? ''));
         }
         sel.addEventListener('change', refresh);
         refresh();
+    });
+    document.querySelectorAll('form[action="tuition-pay.php"]').forEach(function (form) {
+        form.addEventListener('submit', function () {
+            var btn = form.querySelector('button[type="submit"]');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'در حال انتقال به درگاه…';
+            }
+        });
     });
 })();
 </script>

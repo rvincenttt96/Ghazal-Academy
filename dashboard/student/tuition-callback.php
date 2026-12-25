@@ -233,74 +233,94 @@ if ($track_id > 0) {
 
 <style>
 .zibal-receipt-wrap {
-    max-width: 620px;
-    margin: 24px auto;
+    max-width: 600px;
+    margin: 18px auto;
 }
 .zibal-receipt-card {
-    background: rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 32px rgba(0, 0, 0, 0.34);
     border-radius: 22px;
-    padding: 28px 24px;
-    color: #fff;
+    padding: 26px 20px;
+    color: #f8fafc;
     text-align: center;
 }
 .zibal-status-icon {
-    width: 72px;
-    height: 72px;
+    width: 68px;
+    height: 68px;
     border-radius: 50%;
     margin: 0 auto 16px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 2rem;
-    font-weight: 700;
 }
 .zibal-status-icon.is-ok {
-    background: rgba(16, 185, 129, 0.22);
-    border: 2px solid rgba(16, 185, 129, 0.7);
+    background: rgba(16, 185, 129, 0.16);
+    border: 2px solid rgba(52, 211, 153, 0.55);
     color: #34d399;
 }
 .zibal-status-icon.is-fail {
-    background: rgba(239, 68, 68, 0.2);
-    border: 2px solid rgba(239, 68, 68, 0.65);
-    color: #f87171;
+    background: rgba(225, 29, 72, 0.16);
+    border: 2px solid rgba(251, 113, 133, 0.55);
+    color: #fb7185;
 }
 .zibal-receipt-rows {
-    margin: 22px 0;
-    background: rgba(0, 0, 0, 0.22);
+    margin: 20px 0;
+    background: #0b0f19;
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 14px;
-    padding: 14px 18px;
+    padding: 12px 16px;
     text-align: right;
+    font-variant-numeric: tabular-nums;
 }
 .zibal-receipt-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 9px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    font-size: 0.95rem;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 0.9rem;
 }
 .zibal-receipt-row:last-child {
     border-bottom: none;
 }
 .zibal-receipt-label {
-    color: rgba(255, 255, 255, 0.72);
+    color: #94a3b8;
 }
 .zibal-receipt-val {
-    font-weight: 600;
-    color: #fff;
+    font-weight: 700;
+    color: #f8fafc;
+}
+.zibal-cb-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 18px;
+}
+.zibal-cb-actions .btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    font-weight: 700;
 }
 </style>
 
 <div class="zibal-receipt-wrap">
     <div class="zibal-receipt-card">
-        <div class="zibal-status-icon <?= $view['ok'] ? 'is-ok' : 'is-fail' ?>">
-            <?= $view['ok'] ? '✓' : '✕' ?>
+        <div class="zibal-status-icon <?= $view['ok'] ? 'is-ok' : 'is-fail' ?>" aria-hidden="true">
+            <?php if ($view['ok']): ?>
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            <?php else: ?>
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <?php endif; ?>
         </div>
         <h4 class="mb-2"><?= htmlspecialchars($view['title'], ENT_QUOTES, 'UTF-8') ?></h4>
-        <p class="mb-3" style="color: rgba(255,255,255,0.82); line-height: 1.8;">
+        <p class="mb-3" style="color: #cbd5e1; line-height: 1.8;">
             <?= htmlspecialchars($view['message'], ENT_QUOTES, 'UTF-8') ?>
         </p>
 
@@ -311,19 +331,19 @@ if ($track_id > 0) {
                     <span class="zibal-receipt-val"><?= htmlspecialchars(zibal_format_toman((int)$view['tx']['amount_toman']), ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
                 <div class="zibal-receipt-row">
-                    <span class="zibal-receipt-label">شناسه پیگیری زیبال (trackId)</span>
-                    <span class="zibal-receipt-val" dir="ltr"><?= htmlspecialchars((string)$track_id, ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="zibal-receipt-label">شناسه پیگیری درگاه</span>
+                    <span class="zibal-receipt-val"><bdi dir="ltr"><?= htmlspecialchars((string)$track_id, ENT_QUOTES, 'UTF-8') ?></bdi></span>
                 </div>
                 <?php if ($view['ref_number'] !== ''): ?>
                     <div class="zibal-receipt-row">
-                        <span class="zibal-receipt-label">شماره مرجع بانکی (RefNumber)</span>
-                        <span class="zibal-receipt-val" dir="ltr"><?= htmlspecialchars($view['ref_number'], ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="zibal-receipt-label">شماره مرجع بانکی</span>
+                        <span class="zibal-receipt-val"><bdi dir="ltr"><?= htmlspecialchars($view['ref_number'], ENT_QUOTES, 'UTF-8') ?></bdi></span>
                     </div>
                 <?php endif; ?>
                 <?php if ($view['card_number'] !== ''): ?>
                     <div class="zibal-receipt-row">
                         <span class="zibal-receipt-label">شماره کارت</span>
-                        <span class="zibal-receipt-val" dir="ltr"><?= htmlspecialchars($view['card_number'], ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="zibal-receipt-val"><bdi dir="ltr"><?= htmlspecialchars($view['card_number'], ENT_QUOTES, 'UTF-8') ?></bdi></span>
                     </div>
                 <?php endif; ?>
                 <?php if ($view['new_debt'] !== null): ?>
@@ -337,7 +357,7 @@ if ($track_id > 0) {
             </div>
         <?php endif; ?>
 
-        <div class="d-flex gap-2 justify-content-center flex-wrap mt-3">
+        <div class="zibal-cb-actions">
             <a href="tuition.php" class="btn btn-primary px-4">بازگشت به صفحه ثبت‌نام و شهریه</a>
             <a href="index.php" class="btn btn-outline-light px-4">داشبورد</a>
         </div>

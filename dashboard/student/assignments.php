@@ -26,42 +26,46 @@ try {
 <div class="qb-page asg-page">
     <div class="qb-head">
         <div>
-            <h1><span>Assignments</span></h1>
+            <h1><span><?= st_t('nav_assignments', 'تکالیف من') ?></span></h1>
             <p>تکلیفی که معلم برای جلسه کلاس گذاشته اینجا می‌آید. تا ۵ عکس و ویس می‌توانید آپلود کنید. وضعیت بررسی معلم (کامل، ناقص یا عدم تحویل) همین‌جا دیده می‌شود.</p>
         </div>
     </div>
 
     <?php if ($list_error): ?>
         <div class="qb-empty">
-            <div class="qb-empty-icon">⏳</div>
+            <div class="qb-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
             <h5>لیست تکلیف لود نشد</h5>
             <p><?= assignments_h($list_error) ?></p>
         </div>
     <?php elseif (!$groups): ?>
         <div class="qb-empty">
-            <div class="qb-empty-icon">📎</div>
+            <div class="qb-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </div>
             <h5>هنوز تکلیفی گذاشته نشده</h5>
-            <p>وقتی معلم برای جلسه‌ای Assignment تعریف کند، اینجا دیده می‌شود.</p>
+            <p>وقتی معلم برای جلسه‌ای تکلیف تعریف کند، اینجا نمایش داده می‌شود.</p>
         </div>
     <?php else: ?>
         <?php foreach ($groups as $class_title => $items): ?>
             <section class="qb-exams">
-                <h2><?= assignments_h($class_title) ?></h2>
+                <h2><bdi dir="ltr"><?= assignments_h($class_title) ?></bdi></h2>
                 <div class="qb-cards">
                     <?php foreach ($items as $item):
                         $pill = $item['status_key'] === 'submitted' ? 'ready' : ($item['status_key'] === 'late' ? 'draft' : ($item['status_key'] === 'overdue' ? 'failed' : 'pending'));
                     ?>
                         <a class="qb-card" href="assignment.php?id=<?= (int)$item['id'] ?>">
                             <div>
-                                <h2><?= assignments_h($item['title']) ?></h2>
+                                <h2><bdi><?= assignments_h($item['title']) ?></bdi></h2>
                                 <div class="qb-card-meta">
                                     <span class="qb-pill qb-pill-<?= assignments_h($pill) ?>"><?= assignments_h($item['status_label']) ?></span>
-                                    <span>S.<?= (int)$item['session_no'] ?></span>
+                                    <span><bdi dir="ltr">S.<?= (int)$item['session_no'] ?></bdi></span>
                                     <?php if (!empty($item['file_count'])): ?>
                                         <span><?= (int)$item['file_count'] ?> فایل</span>
                                     <?php endif; ?>
                                     <?php if ($item['due_label'] !== ''): ?>
-                                        <span>مهلت <?= assignments_h($item['due_label']) ?></span>
+                                        <span>مهلت <bdi dir="ltr"><?= assignments_h($item['due_label']) ?></bdi></span>
                                     <?php endif; ?>
                                     <?php if ($item['has_teacher_file']): ?>
                                         <span>پیوست معلم</span>

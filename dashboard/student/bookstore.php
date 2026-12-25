@@ -85,7 +85,7 @@ function student_bookstore_render_order(array $order): void
     <?php
 }
 ?>
-<link href="../../assets/css/student/student-bookstore.css?v=bs5" rel="stylesheet">
+<link href="../../assets/css/student/student-bookstore.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/student/student-bookstore.css') ?: 6 ?>" rel="stylesheet">
 <style>
 .bs-num { font-variant-numeric: tabular-nums; }
 .bs-pickup-box {
@@ -177,7 +177,7 @@ function student_bookstore_render_order(array $order): void
                 <span class="bookstore-books-label">چطور تحویل بگیرید؟</span>
                 <div class="bookstore-mode">
                     <button type="button" class="bookstore-mode-btn is-active" data-delivery="pickup" id="bookstoreDeliveryPickup">تحویل از آموزشگاه</button>
-                    <button type="button" class="bookstore-mode-btn" data-delivery="post" id="bookstoreDeliveryPost">ارسال با پست (+ ۲۰۰٬۰۰۰ تومان)</button>
+                    <button type="button" class="bookstore-mode-btn" data-delivery="post" id="bookstoreDeliveryPost">ارسال با پست (+ <?= htmlspecialchars(bookstore_format_toman($postage_fee), ENT_QUOTES, 'UTF-8') ?>)</button>
                 </div>
             </div>
             <div class="bookstore-post-fields" id="bookstorePostFields" hidden>

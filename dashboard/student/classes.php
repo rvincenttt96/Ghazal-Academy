@@ -34,38 +34,43 @@ $schedule_types = [
 
 
 <?php if (empty($classes)): ?>
-    <div class="card">
-        <div class="card-body text-center py-5">
-            <div style="font-size: 3rem; margin-bottom: 20px;">📚</div>
-            <h4><?= st_t('no_classes_found', 'کلاسی برای شما ثبت نشده است') ?></h4>
+    <div class="qb-empty">
+        <div class="qb-empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
         </div>
+        <h5><?= st_t('no_classes_found', 'کلاسی برای شما ثبت نشده است') ?></h5>
     </div>
 <?php else: ?>
-    <div class="row g-4">
+    <div class="st-page-head">
+        <div>
+            <h1><?= st_t('nav_classes', 'کلاس‌های من') ?></h1>
+            <p><?= st_is_en() ? 'Active classes, schedule, and online classroom credentials.' : 'لیست کلاس‌های فعال، برنامه زمانی و اطلاعات ورود به کلاس آنلاین' ?></p>
+        </div>
+    </div>
+    <div class="row g-3">
         <?php foreach ($classes as $class): ?>
-        <div class="col-12 col-md-12 col-lg-12">
+        <div class="col-12">
             <div class="card class-card h-100">
-                <div class="card-header bg-danger text-white">
-                    <h5 class="mb-0"><?= htmlspecialchars($class['title']) ?><?= class_live_dot($class) ?></h5>
-                </div>
-                <div class="card-body">
-                    <div class="class-info mb-3">
-                        <p><strong><?= st_t('term', 'ترم') ?>:</strong> <?= htmlspecialchars($class['term_title']) ?></p>
-                        <p><strong><?= st_t('teacher', 'معلم') ?>:</strong> <?= htmlspecialchars($class['teacher_name']) ?></p>
-                        <p><strong><?= st_t('schedule', 'زمان') ?>:</strong> <?= htmlspecialchars($class['schedule'] ?? st_t('not_set', 'تعیین نشده')) ?></p>
-                        <p><strong><?= st_t('day', 'روز') ?>:</strong> <?= $schedule_types[$class['schedule_type']] ?? st_t('unknown', 'نامشخص') ?></p>
-                    </div>
-                    
-                    <div class="class-type mb-3">
+                <div class="card-header">
+                    <h5 class="mb-0"><bdi dir="ltr"><?= htmlspecialchars($class['title'], ENT_QUOTES, 'UTF-8') ?></bdi><?= class_live_dot($class) ?></h5>
+                    <div>
                         <?php if ($class['class_type'] == 'online'): ?>
                             <span class="badge bg-success"><?= st_t('class_online', 'کلاس آنلاین') ?></span>
                         <?php elseif ($class['class_type'] == 'private'): ?>
-                            <span class="badge" style="background-color:#9b59b6;"><?= st_t('class_private', 'کلاس خصوصی') ?></span>
+                            <span class="badge" style="background-color:#7c3aed;"><?= st_t('class_private', 'کلاس خصوصی') ?></span>
                         <?php else: ?>
                             <span class="badge bg-secondary"><?= st_t('class_in_person', 'کلاس حضوری') ?></span>
                         <?php endif; ?>
                     </div>
-                    
+                </div>
+                <div class="card-body">
+                    <div class="class-info mb-3">
+                        <p><strong><?= st_t('term', 'ترم') ?>:</strong> <bdi dir="ltr"><?= htmlspecialchars($class['term_title'], ENT_QUOTES, 'UTF-8') ?></bdi></p>
+                        <p><strong><?= st_t('teacher', 'معلم') ?>:</strong> <bdi><?= htmlspecialchars($class['teacher_name'], ENT_QUOTES, 'UTF-8') ?></bdi></p>
+                        <p><strong><?= st_t('schedule', 'زمان') ?>:</strong> <bdi dir="ltr"><?= htmlspecialchars($class['schedule'] ?? st_t('not_set', 'تعیین نشده'), ENT_QUOTES, 'UTF-8') ?></bdi></p>
+                        <p><strong><?= st_t('day', 'روز') ?>:</strong> <?= htmlspecialchars($schedule_types[$class['schedule_type']] ?? st_t('unknown', 'نامشخص'), ENT_QUOTES, 'UTF-8') ?></p>
+                    </div>
+
                     <?php
                     $class_type = strtolower((string)($class['class_type'] ?? ''));
                     $has_online_link = trim((string)($class['online_link'] ?? '')) !== '';
@@ -81,17 +86,18 @@ $schedule_types = [
                                 <div class="alocom-login-item">
                                     <span class="alocom-login-label"><?= st_t('username', 'نام کاربری') ?></span>
                                     <span class="alocom-login-value" dir="ltr"><?= htmlspecialchars($alocom_login['username'], ENT_QUOTES, 'UTF-8') ?></span>
-                                    <button type="button" class="alocom-login-copy" data-copy="<?= htmlspecialchars($alocom_login['username'], ENT_QUOTES, 'UTF-8') ?>"><?= st_t('copy_username', 'کپی نام کاربری') ?></button>
+                                    <button type="button" class="alocom-login-copy" data-copy="<?= htmlspecialchars($alocom_login['username'], ENT_QUOTES, 'UTF-8') ?>" data-orig-label="<?= htmlspecialchars(st_t('copy_username', 'کپی نام کاربری'), ENT_QUOTES, 'UTF-8') ?>"><?= st_t('copy_username', 'کپی نام کاربری') ?></button>
                                 </div>
                                 <div class="alocom-login-item">
                                     <span class="alocom-login-label"><?= st_t('password', 'رمز عبور') ?></span>
                                     <span class="alocom-login-value" dir="ltr"><?= htmlspecialchars($alocom_login['password'], ENT_QUOTES, 'UTF-8') ?></span>
-                                    <button type="button" class="alocom-login-copy" data-copy="<?= htmlspecialchars($alocom_login['password'], ENT_QUOTES, 'UTF-8') ?>"><?= st_t('copy_password', 'کپی رمز') ?></button>
+                                    <button type="button" class="alocom-login-copy" data-copy="<?= htmlspecialchars($alocom_login['password'], ENT_QUOTES, 'UTF-8') ?>" data-orig-label="<?= htmlspecialchars(st_t('copy_password', 'کپی رمز'), ENT_QUOTES, 'UTF-8') ?>"><?= st_t('copy_password', 'کپی رمز') ?></button>
                                 </div>
                             </div>
                             <a href="join-online.php?class_id=<?= (int)$class['id'] ?>"
                                class="btn btn-success w-100 alocom-join-btn">
-                                <i class="fas fa-video me-2"></i><?= htmlspecialchars($join_label) ?>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+                                <span><?= htmlspecialchars($join_label, ENT_QUOTES, 'UTF-8') ?></span>
                             </a>
                         </div>
                     <?php endif; ?>
@@ -104,25 +110,54 @@ $schedule_types = [
 
 <script>
 (function () {
+    var copiedText = <?= json_encode(st_is_en() ? 'Copied' : 'کپی شد', JSON_UNESCAPED_UNICODE) ?>;
+    var failedText = <?= json_encode(st_is_en() ? 'Copy failed — please select and copy manually.' : 'کپی خودکار انجام نشد؛ متن را دستی کپی کنید.', JSON_UNESCAPED_UNICODE) ?>;
+
+    function fallbackCopy(val) {
+        try {
+            var ta = document.createElement('textarea');
+            ta.value = val;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            ta.style.pointerEvents = 'none';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, val.length);
+            var ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return !!ok;
+        } catch (e) {
+            return false;
+        }
+    }
+
     document.querySelectorAll('.alocom-login-copy').forEach(function (btn) {
         btn.addEventListener('click', function () {
             var value = btn.getAttribute('data-copy') || '';
+            var orig = btn.getAttribute('data-orig-label') || btn.textContent;
             var done = function () {
-                var prev = btn.textContent;
+                if (btn._copyTimer) clearTimeout(btn._copyTimer);
                 btn.classList.add('is-copied');
-                btn.textContent = 'کپی شد';
-                setTimeout(function () {
+                btn.textContent = copiedText;
+                if (window.ghazalToast) window.ghazalToast(copiedText, 'success');
+                btn._copyTimer = setTimeout(function () {
                     btn.classList.remove('is-copied');
-                    btn.textContent = prev;
-                }, 1400);
+                    btn.textContent = orig;
+                }, 1500);
+            };
+            var fail = function () {
+                if (fallbackCopy(value)) {
+                    done();
+                } else if (window.ghazalToast) {
+                    window.ghazalToast(failedText, 'error');
+                }
             };
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(value).then(done).catch(function () {
-                    window.prompt('کپی کنید', value);
-                });
+                navigator.clipboard.writeText(value).then(done).catch(fail);
                 return;
             }
-            window.prompt('کپی کنید', value);
+            fail();
         });
     });
 })();

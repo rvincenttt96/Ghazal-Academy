@@ -31,27 +31,31 @@ try {
 <div class="qb-page">
     <div class="qb-head">
         <div>
-            <h1><span>Quizzes</span></h1>
-            <p>آزمون‌هایی که معلم برای کلاس شما ارسال کرده اینجاست. زمان هر کوییز روی کارت نوشته شده؛ وقتی شروع کنید تایمر می‌افتد. Quiz 7 تاپیک رایتینگ است و چند خط می‌نویسید.</p>
+            <h1><span><?= st_t('nav_quizzes', 'آزمون‌های من') ?></span></h1>
+            <p>آزمون‌هایی که معلم برای کلاس شما ارسال کرده اینجاست. زمان هر کوییز روی کارت نوشته شده؛ وقتی شروع کنید تایمر فعال می‌شود. <bdi dir="ltr">Quiz 7</bdi> تاپیک رایتینگ است و چند خط می‌نویسید.</p>
         </div>
     </div>
 
     <?php if ($list_error): ?>
         <div class="qb-empty">
-            <div class="qb-empty-icon">⏳</div>
+            <div class="qb-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
             <h5>لیست آزمون لود نشد</h5>
             <p><?= quiz_builder_h($list_error) ?></p>
         </div>
     <?php elseif (!$groups): ?>
         <div class="qb-empty">
-            <div class="qb-empty-icon">📝</div>
+            <div class="qb-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </div>
             <h5>هنوز آزمونی باز نشده</h5>
-            <p>وقتی معلم از Quiz Builder آزمون را «ارسال به کلاس» کند، اینجا می‌آید.</p>
+            <p>وقتی معلم آزمون کلاس را منتشر کند، اینجا نمایش داده می‌شود.</p>
         </div>
     <?php else: ?>
         <?php foreach ($groups as $class_title => $exams): ?>
             <section class="qb-exams">
-                <h2><?= quiz_builder_h($class_title) ?></h2>
+                <h2><bdi dir="ltr"><?= quiz_builder_h($class_title) ?></bdi></h2>
                 <div class="qb-cards">
                     <?php foreach ($exams as $exam):
                         $st = (string)$exam['attempt_status'];
@@ -59,15 +63,15 @@ try {
                     ?>
                         <a class="qb-card" href="quiz.php?id=<?= (int)$exam['id'] ?>">
                             <div>
-                                <h2><?= quiz_builder_h($exam['template_label']) ?></h2>
+                                <h2><bdi dir="ltr"><?= quiz_builder_h($exam['template_label']) ?></bdi></h2>
                                 <div class="qb-card-meta">
                                     <span class="qb-pill qb-pill-<?= quiz_builder_h($pill) ?>"><?= quiz_builder_h($exam['attempt_status_label']) ?></span>
-                                    <span>S.<?= (int)$exam['session_no'] ?></span>
+                                    <span><bdi dir="ltr">S.<?= (int)$exam['session_no'] ?></bdi></span>
                                     <span><?= (int)$exam['minutes'] ?> دقیقه</span>
                                     <span>نمره <?= (int)$exam['mark'] ?></span>
                                     <span><?= !empty($exam['is_writing']) ? 'تاپیک رایتینگ' : ((int)$exam['question_count'] . ' سؤال') ?></span>
                                     <?php if ($exam['score_total'] !== null): ?>
-                                        <span><?= (int)$exam['score_total'] ?> / <?= (int)$exam['score_max'] ?></span>
+                                        <span><bdi dir="ltr"><?= (int)$exam['score_total'] ?> / <?= (int)$exam['score_max'] ?></bdi></span>
                                     <?php elseif ((int)$exam['pending_count'] > 0): ?>
                                         <span>منتظر نمره معلم</span>
                                     <?php endif; ?>
