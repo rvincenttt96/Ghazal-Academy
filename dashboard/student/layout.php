@@ -440,7 +440,7 @@ if ('serviceWorker' in navigator) {
             </div>
             <nav class="sidebar-nav">
                 <?php foreach ($student_nav_items as $item): ?>
-                    <a href="<?= htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') ?>" class="nav-item <?= $item['active'] ? 'active' : '' ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?>>
+                    <a href="<?= htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') ?>" class="nav-item <?= $item['active'] ? 'active' : '' ?>" data-nav-id="<?= htmlspecialchars($item['id'], ENT_QUOTES, 'UTF-8') ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?>>
                         <span class="nav-icon" aria-hidden="true"><?= $item['icon'] ?></span>
                         <span><?= htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') ?></span>
                     </a>
@@ -469,7 +469,7 @@ if ('serviceWorker' in navigator) {
             </div>
             <nav class="sidebar-nav">
                 <?php foreach ($student_nav_items as $item): ?>
-                    <a href="<?= htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') ?>" class="nav-item <?= $item['active'] ? 'active' : '' ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?>>
+                    <a href="<?= htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') ?>" class="nav-item <?= $item['active'] ? 'active' : '' ?>" data-nav-id="<?= htmlspecialchars($item['id'], ENT_QUOTES, 'UTF-8') ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?>>
                         <span class="nav-icon" aria-hidden="true"><?= $item['icon'] ?></span>
                         <span><?= htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') ?></span>
                     </a>

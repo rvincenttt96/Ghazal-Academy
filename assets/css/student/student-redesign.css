@@ -379,33 +379,88 @@ body.st-panel-body .sidebar-nav .nav-item::before {
 }
 
 body.st-panel-body .sidebar-nav .nav-item .nav-icon {
-    width: 32px !important;
-    height: 32px !important;
-    border-radius: 9px !important;
-    background: rgba(255, 255, 255, 0.05) !important;
-    border: 1px solid var(--st-border) !important;
-    color: var(--st-muted) !important;
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    color: #fff !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
     flex-shrink: 0;
-    box-shadow: none !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+    transition: transform 150ms var(--st-ease) !important;
 }
 
 body.st-panel-body .sidebar-nav .nav-item .nav-icon svg {
-    width: 17px !important;
-    height: 17px !important;
+    width: 18px !important;
+    height: 18px !important;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22));
+}
+
+/* Vibrant Sporty Youthful Icon Badges (Sidebar) */
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="dashboard"] .nav-icon {
+    background: linear-gradient(135deg, #ff3366 0%, #e11d48 100%) !important;
+    border-color: rgba(255, 130, 160, 0.45) !important;
+    box-shadow: 0 4px 12px rgba(225, 29, 72, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="classes"] .nav-icon {
+    background: linear-gradient(135deg, #ff4d6d 0%, #f97316 100%) !important;
+    border-color: rgba(253, 186, 116, 0.45) !important;
+    box-shadow: 0 4px 12px rgba(249, 115, 22, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="attendance"] .nav-icon {
+    background: linear-gradient(135deg, #facc15 0%, #f59e0b 100%) !important;
+    border-color: rgba(254, 240, 138, 0.5) !important;
+    color: #1e1b0a !important;
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="assignments"] .nav-icon {
+    background: linear-gradient(135deg, #22d3ee 0%, #0284c7 100%) !important;
+    border-color: rgba(125, 211, 252, 0.48) !important;
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="quizzes"] .nav-icon {
+    background: linear-gradient(135deg, #a855f7 0%, #6366f1 100%) !important;
+    border-color: rgba(196, 181, 253, 0.48) !important;
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="report-card"] .nav-icon {
+    background: linear-gradient(135deg, #4ade80 0%, #10b981 100%) !important;
+    border-color: rgba(134, 239, 172, 0.48) !important;
+    color: #052e16 !important;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="tuition"] .nav-icon {
+    background: linear-gradient(135deg, #2dd4bf 0%, #0d9488 100%) !important;
+    border-color: rgba(153, 246, 228, 0.48) !important;
+    color: #042f2e !important;
+    box-shadow: 0 4px 12px rgba(20, 184, 166, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="bookstore"] .nav-icon {
+    background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%) !important;
+    border-color: rgba(253, 186, 116, 0.48) !important;
+    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="messages"] .nav-icon {
+    background: linear-gradient(135deg, #60a5fa 0%, #2563eb 100%) !important;
+    border-color: rgba(147, 197, 253, 0.48) !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+}
+body.st-panel-body .sidebar-nav .nav-item[data-nav-id="profile"] .nav-icon {
+    background: linear-gradient(135deg, #f472b6 0%, #db2777 100%) !important;
+    border-color: rgba(249, 168, 212, 0.48) !important;
+    box-shadow: 0 4px 12px rgba(219, 39, 119, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
 }
 
 body.st-panel-body .sidebar-nav .nav-item.active {
-    background: var(--st-accent-soft) !important;
-    border-color: var(--st-accent-border) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
     color: #fff !important;
 }
 body.st-panel-body .sidebar-nav .nav-item.active .nav-icon {
-    background: var(--st-accent) !important;
-    border-color: transparent !important;
-    color: #fff !important;
+    transform: scale(1.06);
 }
 
 body.st-panel-body .sidebar-nav .nav-item.is-logout {
@@ -588,30 +643,108 @@ body.st-panel-body .sidebar-nav hr {
     }
 }
 .st-dash-tile-icon {
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--st-border-strong);
-    color: #f1f5f9;
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #fff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    transition: transform 160ms var(--st-ease);
+}
+.st-dash-tile:active .st-dash-tile-icon {
+    transform: scale(0.93);
+}
+@media (hover: hover) and (pointer: fine) {
+    .st-dash-tile:hover .st-dash-tile-icon {
+        transform: translateY(-2px) scale(1.04);
+    }
 }
 .st-dash-tile-icon svg {
-    width: 21px;
-    height: 21px;
+    width: 24px;
+    height: 24px;
     display: block;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.2));
 }
-.st-dash-tile.is-primary .st-dash-tile-icon {
-    background: var(--st-accent-soft);
-    border-color: var(--st-accent-border);
-    color: #fda4af;
+
+/* Vibrant Sporty Youthful Tile Palette (Dashboard) */
+.st-dash-tile[data-tile="classes"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #ff4d6d 0%, #f97316 100%);
+    border-color: rgba(253, 186, 116, 0.48);
+    box-shadow: 0 8px 18px rgba(249, 115, 22, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.38);
 }
-.st-dash-tile.is-emerald .st-dash-tile-icon {
-    background: var(--st-emerald-soft);
-    border-color: var(--st-emerald-border);
-    color: #6ee7b7;
+.st-dash-tile[data-tile="classes"] {
+    border-color: rgba(251, 113, 133, 0.22);
+}
+.st-dash-tile[data-tile="attendance"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #facc15 0%, #f59e0b 100%);
+    border-color: rgba(254, 240, 138, 0.55);
+    color: #1e1b0a;
+    box-shadow: 0 8px 18px rgba(245, 158, 11, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
+.st-dash-tile[data-tile="attendance"] {
+    border-color: rgba(250, 204, 21, 0.2);
+}
+.st-dash-tile[data-tile="assignments"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #22d3ee 0%, #0284c7 100%);
+    border-color: rgba(125, 211, 252, 0.52);
+    box-shadow: 0 8px 18px rgba(14, 165, 233, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+.st-dash-tile[data-tile="assignments"] {
+    border-color: rgba(34, 211, 238, 0.2);
+}
+.st-dash-tile[data-tile="quizzes"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #a855f7 0%, #6366f1 100%);
+    border-color: rgba(196, 181, 253, 0.52);
+    box-shadow: 0 8px 18px rgba(139, 92, 246, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+.st-dash-tile[data-tile="quizzes"] {
+    border-color: rgba(168, 85, 247, 0.22);
+}
+.st-dash-tile[data-tile="report-card"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #4ade80 0%, #10b981 100%);
+    border-color: rgba(134, 239, 172, 0.52);
+    color: #052e16;
+    box-shadow: 0 8px 18px rgba(16, 185, 129, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.44);
+}
+.st-dash-tile[data-tile="report-card"] {
+    border-color: rgba(74, 222, 128, 0.2);
+}
+.st-dash-tile[data-tile="tuition"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #2dd4bf 0%, #0d9488 100%);
+    border-color: rgba(153, 246, 228, 0.52);
+    color: #042f2e;
+    box-shadow: 0 8px 18px rgba(20, 184, 166, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.44);
+}
+.st-dash-tile[data-tile="tuition"] {
+    border-color: rgba(45, 212, 191, 0.22);
+}
+.st-dash-tile[data-tile="bookstore"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%);
+    border-color: rgba(253, 186, 116, 0.52);
+    box-shadow: 0 8px 18px rgba(234, 88, 12, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+.st-dash-tile[data-tile="bookstore"] {
+    border-color: rgba(251, 146, 60, 0.22);
+}
+.st-dash-tile[data-tile="messages"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #60a5fa 0%, #2563eb 100%);
+    border-color: rgba(147, 197, 253, 0.52);
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+.st-dash-tile[data-tile="messages"] {
+    border-color: rgba(96, 165, 250, 0.22);
+}
+.st-dash-tile[data-tile="profile"] .st-dash-tile-icon {
+    background: linear-gradient(135deg, #f472b6 0%, #db2777 100%);
+    border-color: rgba(249, 168, 212, 0.52);
+    box-shadow: 0 8px 18px rgba(219, 39, 119, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+.st-dash-tile[data-tile="profile"] {
+    border-color: rgba(244, 114, 182, 0.22);
 }
 .st-dash-tile h2 {
     margin: 0 0 3px;
