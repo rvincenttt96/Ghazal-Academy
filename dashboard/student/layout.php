@@ -142,7 +142,7 @@ $student_exit_icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 6
     <style>
         html, body { background: #0b0f19; color: #f1f5f9; }
         @media (max-width: 991.98px) {
-            .sidebar { display: none !important; }
+            #sidebar, .sidebar { display: none !important; }
             .mobile-sidebar:not(.show) { visibility: hidden !important; pointer-events: none !important; }
         }
     </style>

@@ -902,6 +902,14 @@ body.tc-panel-body .qc-class-card .btn-sm {
     }
 }
 
+/* Hide desktop sidebar on mobile & tablet */
+@media (max-width: 991.98px) {
+    body.tc-panel-body #sidebar,
+    body.tc-panel-body .sidebar {
+        display: none !important;
+    }
+}
+
 /* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
     body.tc-panel-body *,
