@@ -128,16 +128,32 @@ if ($action === 'bookstore_admin') {
         foreach ($rawOrders as $r) {
             $items = json_decode((string)$r['items_json'], true);
             if (!is_array($items)) $items = [];
+            $refunds = json_decode((string)($r['zibal_refund_json'] ?? ''), true);
+            if (!is_array($refunds)) $refunds = [];
             $r['id'] = (int)$r['id'];
             $r['sell_total'] = (int)$r['sell_total'];
             $r['buy_total'] = (int)$r['buy_total'];
             $r['postage_fee'] = (int)$r['postage_fee'];
             $r['grand_total'] = (int)$r['grand_total'];
+            $r['refund_total'] = (int)($r['refund_total'] ?? 0);
+            $r['zibal_track_id'] = !empty($r['zibal_track_id']) ? (int)$r['zibal_track_id'] : null;
+            $r['return_reason'] = (string)($r['return_reason'] ?? '');
+            $r['zibal_refunds'] = $refunds;
             $r['items'] = $items;
             $r['status_label'] = bs_order_status_label((string)$r['status']);
-            unset($r['items_json']);
+            unset($r['items_json'], $r['zibal_refund_json']);
             $orders[] = $r;
         }
+        $zibalRefundEnabled = false;
+        try {
+            if (!function_exists('zibal_config') && is_file(__DIR__ . '/includes/zibal.php')) {
+                require_once __DIR__ . '/includes/zibal.php';
+            }
+            if (function_exists('zibal_config')) {
+                $zc = zibal_config();
+                $zibalRefundEnabled = !empty($zc['api_key']);
+            }
+        } catch (Throwable $e) {}
         $restock = bs_restock_summary($pdo);
         $summary = bs_profit_summary($pdo);
         $packages = bs_get_packages($pdo);
@@ -148,6 +164,7 @@ if ($action === 'bookstore_admin') {
             'packages' => $packages,
             'restock' => $restock,
             'summary' => $summary,
+            'zibal_refund_enabled' => $zibalRefundEnabled,
             'mm_channel_id' => bs_get_setting($pdo, 'mm_bookstore_channel_id', ''),
             'last_digest_date' => bs_get_setting($pdo, 'last_digest_date', ''),
             'last_supplier_order_at' => bs_get_setting($pdo, 'last_supplier_order_at', ''),
@@ -414,7 +431,13 @@ if ($action === 'bookstore_admin') {
     }
 
     if ($sub === 'return_order') {
-        $res = bs_return_order($pdo, (int)($input['order_id'] ?? 0), $actor);
+        $res = bs_return_order($pdo, (int)($input['order_id'] ?? 0), $actor, [
+            'item_indices' => is_array($input['item_indices'] ?? null) ? $input['item_indices'] : [],
+            'reason' => trim((string)($input['reason'] ?? '')),
+            'zibal_refund' => !empty($input['zibal_refund']),
+            'refund_amount_toman' => isset($input['refund_amount_toman']) ? (int)$input['refund_amount_toman'] : 0,
+            'refund_card_number' => trim((string)($input['refund_card_number'] ?? '')),
+        ]);
         if (empty($res['ok'])) http_response_code(400);
         echo json_encode($res, JSON_UNESCAPED_UNICODE);
         exit;

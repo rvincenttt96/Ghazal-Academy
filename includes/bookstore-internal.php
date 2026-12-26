@@ -162,6 +162,19 @@ function bs_ensure_schema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 
+    // Incremental return/refund columns for existing bs_orders tables
+    foreach ([
+        "ALTER TABLE bs_orders ADD COLUMN return_reason VARCHAR(255) NULL DEFAULT NULL AFTER returned_by",
+        "ALTER TABLE bs_orders ADD COLUMN refund_total INT NOT NULL DEFAULT 0 AFTER return_reason",
+        "ALTER TABLE bs_orders ADD COLUMN zibal_refund_json MEDIUMTEXT NULL DEFAULT NULL AFTER refund_total",
+    ] as $ddl) {
+        try {
+            $pdo->exec($ddl);
+        } catch (Throwable $e) {
+            // column already exists
+        }
+    }
+
     bs_seed_initial_books($pdo);
     bs_seed_packages($pdo);
 }
@@ -1040,9 +1053,15 @@ function bs_verify_and_deliver(PDO $pdo, string $pickup_code, string $actor, int
     ];
 }
 
-function bs_return_order(PDO $pdo, int $order_id, string $actor): array
+function bs_return_order(PDO $pdo, int $order_id, string $actor, array $opts = []): array
 {
     bs_ensure_schema($pdo);
+    $reqIndices = is_array($opts['item_indices'] ?? null) ? $opts['item_indices'] : [];
+    $reason = mb_substr(trim((string)($opts['reason'] ?? '')), 0, 240, 'UTF-8');
+    $doZibalRefund = !empty($opts['zibal_refund']);
+    $customRefundToman = isset($opts['refund_amount_toman']) ? (int)$opts['refund_amount_toman'] : 0;
+    $refundCard = trim((string)($opts['refund_card_number'] ?? ''));
+
     $pdo->beginTransaction();
     try {
         $st = $pdo->prepare('SELECT * FROM bs_orders WHERE id = ? LIMIT 1 FOR UPDATE');
@@ -1054,23 +1073,209 @@ function bs_return_order(PDO $pdo, int $order_id, string $actor): array
         }
         if ($order['status'] === 'returned') {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => 'این سفارش قبلاً مرجوع شده است.'];
+            return ['ok' => false, 'error' => 'این سفارش قبلاً به صورت کامل مرجوع شده است.'];
         }
-        $items = json_decode((string)$order['items_json'], true) ?: [];
+
+        $items = json_decode((string)$order['items_json'], true);
+        if (!is_array($items)) $items = [];
+
+        $availableIndices = [];
+        foreach ($items as $idx => $it) {
+            if (empty($it['returned'])) {
+                $availableIndices[] = (int)$idx;
+            }
+        }
+        if (!$availableIndices) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'همه کتاب‌های این سفارش قبلاً مرجوع شده‌اند.'];
+        }
+
+        if ($reqIndices) {
+            $selectedIndices = [];
+            foreach ($reqIndices as $ri) {
+                $i = (int)$ri;
+                if (in_array($i, $availableIndices, true) && !in_array($i, $selectedIndices, true)) {
+                    $selectedIndices[] = $i;
+                }
+            }
+            if (!$selectedIndices) {
+                $pdo->rollBack();
+                return ['ok' => false, 'error' => 'حداقل یک کتابِ مرجوع‌نشده را انتخاب کنید.'];
+            }
+        } else {
+            $selectedIndices = $availableIndices;
+        }
+
+        $isFullReturn = (count($selectedIndices) === count($availableIndices));
+        $returnedSell = 0;
+        $returnedBuy = 0;
+        $returnedTitles = [];
+        foreach ($selectedIndices as $idx) {
+            $returnedSell += (int)($items[$idx]['sell_price'] ?? 0);
+            $returnedBuy += (int)($items[$idx]['buy_price'] ?? 0);
+            $returnedTitles[] = (string)($items[$idx]['title'] ?? '');
+        }
+
+        $currentGrand = (int)($order['grand_total'] ?? 0);
+        $currentSell = (int)($order['sell_total'] ?? 0);
+        $currentBuy = (int)($order['buy_total'] ?? 0);
+        $prevRefundTotal = (int)($order['refund_total'] ?? 0);
+
+        $refundAmountToman = $customRefundToman > 0 ? $customRefundToman : ($isFullReturn ? $currentGrand : $returnedSell);
+        if ($refundAmountToman > $currentGrand) {
+            $refundAmountToman = $currentGrand;
+        }
+
+        // Optional Zibal Platform Refund (executed BEFORE committing DB changes so failures roll back cleanly)
+        $zibalRefundRes = null;
+        if ($doZibalRefund) {
+            if (!function_exists('zibal_refund_transaction')) {
+                require_once __DIR__ . '/zibal.php';
+            }
+            $trackId = (int)($order['zibal_track_id'] ?? 0);
+            if ($trackId <= 0) {
+                $pdo->rollBack();
+                return ['ok' => false, 'error' => 'این سفارش پرداخت آنلاین زیبال ندارد (فروش حضوری یا بدون trackId)؛ تیک استرداد زیبال را بردارید.'];
+            }
+            if ($refundAmountToman <= 0) {
+                $pdo->rollBack();
+                return ['ok' => false, 'error' => 'مبلغ استرداد زیبال نامعتبر است.'];
+            }
+            $desc = 'مرجوعی کتاب سفارش ' . $order['tracking_code'] . ($reason !== '' ? (' — ' . $reason) : '');
+            $zibalRefundRes = zibal_refund_transaction($trackId, $refundAmountToman, $desc, true, $refundCard);
+            if (empty($zibalRefundRes['ok'])) {
+                $pdo->rollBack();
+                return ['ok' => false, 'error' => (string)($zibalRefundRes['error'] ?? 'استرداد وجه در زیبال ناموفق بود.')];
+            }
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $stockRestoredCount = 0;
         $logSt = $pdo->prepare('INSERT INTO bs_stock_logs (book_id, book_title, delta, stock_after, reason, order_id, actor) VALUES (?, ?, 1, ?, ?, ?, ?)');
-        foreach ($items as $it) {
+        $logReason = 'مرجوعی سفارش ' . $order['tracking_code'] . ($reason !== '' ? (' — ' . mb_substr($reason, 0, 60, 'UTF-8')) : '');
+
+        foreach ($selectedIndices as $idx) {
+            $it = $items[$idx];
             $bid = (int)($it['book_id'] ?? 0);
             $shouldRestore = !empty($it['from_stock']) || (($it['supplier_status'] ?? '') === 'arrived');
             if ($bid > 0 && $shouldRestore) {
                 $pdo->prepare('UPDATE bs_books SET stock = stock + 1 WHERE id = ?')->execute([$bid]);
                 $after = (int)$pdo->query('SELECT stock FROM bs_books WHERE id = ' . $bid)->fetchColumn();
-                $logSt->execute([$bid, (string)($it['title'] ?? ''), $after, 'مرجوعی سفارش ' . $order['tracking_code'], $order_id, $actor]);
+                $logSt->execute([$bid, (string)($it['title'] ?? ''), $after, $logReason, $order_id, $actor]);
+                $stockRestoredCount++;
             }
+            $items[$idx]['returned'] = true;
+            $items[$idx]['returned_at'] = $now;
+            $items[$idx]['returned_by'] = $actor;
+            $items[$idx]['return_reason'] = $reason;
+            $items[$idx]['stock_restored'] = $shouldRestore;
         }
-        $pdo->prepare("UPDATE bs_orders SET status = 'returned', returned_at = NOW(), returned_by = ? WHERE id = ?")
-            ->execute([$actor, $order_id]);
+
+        // Append audit entry in zibal_refund_json
+        $refundLog = json_decode((string)($order['zibal_refund_json'] ?? ''), true);
+        if (!is_array($refundLog)) $refundLog = [];
+        $refundLog[] = [
+            'at' => $now,
+            'actor' => $actor,
+            'partial' => !$isFullReturn,
+            'items' => $returnedTitles,
+            'reason' => $reason,
+            'amount_toman' => $refundAmountToman,
+            'stock_restored' => $stockRestoredCount,
+            'zibal_refund' => $doZibalRefund,
+            'zibal_reversed' => $zibalRefundRes ? !empty($zibalRefundRes['reversed']) : false,
+            'zibal_refund_id' => $zibalRefundRes ? (string)($zibalRefundRes['refund_id'] ?? '') : '',
+            'zibal_message' => $zibalRefundRes ? (string)($zibalRefundRes['message'] ?? '') : '',
+        ];
+
+        $newRefundTotal = $prevRefundTotal + $refundAmountToman;
+
+        if ($isFullReturn) {
+            $pdo->prepare("
+                UPDATE bs_orders
+                SET items_json = ?,
+                    status = 'returned',
+                    returned_at = NOW(),
+                    returned_by = ?,
+                    return_reason = ?,
+                    refund_total = ?,
+                    zibal_refund_json = ?
+                WHERE id = ?
+            ")->execute([
+                json_encode($items, JSON_UNESCAPED_UNICODE),
+                $actor,
+                $reason !== '' ? $reason : ($order['return_reason'] ?? null),
+                $newRefundTotal,
+                json_encode($refundLog, JSON_UNESCAPED_UNICODE),
+                $order_id,
+            ]);
+        } else {
+            // Partial return: deduct returned books from active order totals so profit reports stay exact
+            $newSell = max(0, $currentSell - $returnedSell);
+            $newBuy = max(0, $currentBuy - $returnedBuy);
+            $newGrand = max(0, $currentGrand - $returnedSell);
+            $newStatus = (string)$order['status'];
+            if (in_array($newStatus, ['awaiting_stock', 'ordered_supplier'], true)) {
+                $stillNeedsOrder = false;
+                foreach ($items as $itCheck) {
+                    if (!empty($itCheck['returned'])) continue;
+                    if (!empty($itCheck['needs_order']) && ($itCheck['supplier_status'] ?? '') !== 'arrived') {
+                        $stillNeedsOrder = true;
+                        break;
+                    }
+                }
+                if (!$stillNeedsOrder) {
+                    $newStatus = 'ready_pickup';
+                }
+            }
+            $pdo->prepare("
+                UPDATE bs_orders
+                SET items_json = ?,
+                    sell_total = ?,
+                    buy_total = ?,
+                    grand_total = ?,
+                    status = ?,
+                    return_reason = ?,
+                    refund_total = ?,
+                    zibal_refund_json = ?
+                WHERE id = ?
+            ")->execute([
+                json_encode($items, JSON_UNESCAPED_UNICODE),
+                $newSell,
+                $newBuy,
+                $newGrand,
+                $newStatus,
+                $reason !== '' ? $reason : ($order['return_reason'] ?? null),
+                $newRefundTotal,
+                json_encode($refundLog, JSON_UNESCAPED_UNICODE),
+                $order_id,
+            ]);
+        }
+
         $pdo->commit();
-        return ['ok' => true, 'message' => 'سفارش مرجوع شد و موجودی انبار بروزرسانی گردید.'];
+
+        $msgParts = [];
+        $msgParts[] = $isFullReturn
+            ? 'کل سفارش مرجوع شد'
+            : (count($selectedIndices) . ' جلد کتاب به صورت جزئی مرجوع شد');
+        if ($stockRestoredCount > 0) {
+            $msgParts[] = '+' . $stockRestoredCount . ' جلد به موجودی انبار برگشت';
+        }
+        if ($zibalRefundRes) {
+            $msgParts[] = !empty($zibalRefundRes['reversed'])
+                ? ('مبلغ ' . number_format($refundAmountToman) . ' تومان در زیبال ریورس شد')
+                : ('استرداد ' . number_format($refundAmountToman) . ' تومان در زیبال ثبت شد' . (!empty($zibalRefundRes['refund_id']) ? (' (شناسه ' . $zibalRefundRes['refund_id'] . ')') : ''));
+        }
+
+        return [
+            'ok' => true,
+            'partial' => !$isFullReturn,
+            'returned_count' => count($selectedIndices),
+            'stock_restored' => $stockRestoredCount,
+            'refund_amount_toman' => $refundAmountToman,
+            'zibal_refund' => $zibalRefundRes,
+            'message' => implode(' · ', $msgParts) . '.',
+        ];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         return ['ok' => false, 'error' => $e->getMessage()];
@@ -1088,6 +1293,7 @@ function bs_restock_summary(PDO $pdo): array
     foreach ($orders as $o) {
         $items = json_decode((string)$o['items_json'], true) ?: [];
         foreach ($items as $it) {
+            if (!empty($it['returned'])) continue;
             if (empty($it['needs_order'])) continue;
             $t = (string)($it['title'] ?? '');
             if ($t === '') continue;
@@ -1446,7 +1652,11 @@ function bs_profit_summary(PDO $pdo, string $from_date = '', string $to_date = '
         $buyTotal += (int)$o['buy_total'];
         $postageTotal += (int)$o['postage_fee'];
         $items = json_decode((string)$o['items_json'], true);
-        $booksCount += is_array($items) ? count($items) : 0;
+        if (is_array($items)) {
+            foreach ($items as $it) {
+                if (empty($it['returned'])) $booksCount++;
+            }
+        }
         if (in_array($o['status'], ['ready_pickup', 'awaiting_stock', 'ordered_supplier'], true)) {
             $pendingPickup++;
         }

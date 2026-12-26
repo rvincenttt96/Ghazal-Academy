@@ -63,6 +63,9 @@ function zibal_config(): array
         'merchant' => $merchant !== '' ? $merchant : 'zibal',
         'sandbox' => $sandbox,
         'base_url' => 'https://gateway.zibal.ir',
+        'platform_base_url' => 'https://api.zibal.ir',
+        'api_key' => trim((string)($z['api_key'] ?? '')),
+        'wallet_id' => trim((string)($z['wallet_id'] ?? ($z['account_id'] ?? ''))),
         'callback_url' => trim((string)($z['callback_url'] ?? 'https://panel.ghazalify.com/dashboard/student/tuition-callback.php')),
         'sms_pattern_code' => trim((string)($z['sms_pattern_code'] ?? '')),
         'mm_url' => rtrim($mm_url, '/'),
@@ -1254,4 +1257,165 @@ function zibal_apply_payment_to_accounting(array $tx, array $panel_user, string 
             'error' => $e->getMessage(),
         ];
     }
+}
+
+/**
+ * Call Zibal Platform API (https://api.zibal.ir) with Bearer api_key from zibal-config.php.
+ */
+function zibal_platform_request(string $method, string $path, ?array $payload = null): array
+{
+    $cfg = zibal_config();
+    $apiKey = (string)($cfg['api_key'] ?? '');
+    if ($apiKey === '') {
+        return ['ok' => false, 'http' => 0, 'error' => 'کلید API توسعه‌دهندگان زیبال (api_key) در تنظیمات سرور ثبت نشده است.'];
+    }
+    $url = rtrim((string)($cfg['platform_base_url'] ?? 'https://api.zibal.ir'), '/') . $path;
+    $ch = curl_init($url);
+    $opts = [
+        CURLOPT_CUSTOMREQUEST => strtoupper($method),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_CONNECTTIMEOUT => 6,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_HTTPHEADER => [
+            'Authorization: Bearer ' . $apiKey,
+            'Content-Type: application/json',
+            'Accept: application/json',
+        ],
+    ];
+    if ($payload !== null) {
+        $opts[CURLOPT_POSTFIELDS] = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+    curl_setopt_array($ch, $opts);
+    $raw = curl_exec($ch);
+    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $cerr = curl_error($ch);
+    curl_close($ch);
+
+    if ($raw === false) {
+        return ['ok' => false, 'http' => $http, 'error' => 'خطا در اتصال به سرور زیبال: ' . $cerr];
+    }
+    $json = json_decode((string)$raw, true);
+    if (!is_array($json)) {
+        return ['ok' => false, 'http' => $http, 'error' => 'پاسخ نامعتبر از وب‌سرویس زیبال (HTTP ' . $http . ')'];
+    }
+    return ['ok' => ($http >= 200 && $http < 300), 'http' => $http, 'json' => $json, 'error' => ''];
+}
+
+/**
+ * Discover default Zibal wallet/account ID via GET /v1/wallet/list (cached per request).
+ */
+function zibal_default_account_id(): ?string
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached !== '' ? $cached : null;
+    }
+    $cfg = zibal_config();
+    if (!empty($cfg['wallet_id'])) {
+        $cached = (string)$cfg['wallet_id'];
+        return $cached;
+    }
+    $res = zibal_platform_request('GET', '/v1/wallet/list');
+    if (empty($res['ok']) || !is_array($res['json'] ?? null)) {
+        $cached = '';
+        return null;
+    }
+    $list = $res['json']['data'] ?? [];
+    if (is_array($list)) {
+        foreach ($list as $w) {
+            if (!empty($w['id'])) {
+                $cached = (string)$w['id'];
+                return $cached;
+            }
+        }
+    }
+    $cached = '';
+    return null;
+}
+
+/**
+ * Full or partial refund via Zibal Platform API POST /v1/account/refund.
+ * @param int    $track_id     Zibal IPG transaction trackId
+ * @param int    $amount_toman Amount to refund in TOMANS (converted to Rials = * 10)
+ * @param string $description  Refund description
+ * @param bool   $try_reverse  Attempt instant reverse if eligible
+ * @param string $card_number  Optional 16-digit destination card number
+ */
+function zibal_refund_transaction(
+    int $track_id,
+    int $amount_toman,
+    string $description = '',
+    bool $try_reverse = true,
+    string $card_number = ''
+): array {
+    if ($track_id <= 0) {
+        return ['ok' => false, 'error' => 'شناسه تراکنش زیبال (trackId) برای این سفارش ثبت نشده است.'];
+    }
+    if ($amount_toman <= 0) {
+        return ['ok' => false, 'error' => 'مبلغ استرداد باید بزرگ‌تر از صفر باشد.'];
+    }
+    $accountId = zibal_default_account_id();
+    if (!$accountId) {
+        return ['ok' => false, 'error' => 'شناسه کیف پول زیبال (accountId) قابل دریافت نبود. تنظیمات api_key را بررسی کنید.'];
+    }
+
+    $payload = [
+        'trackId' => $track_id,
+        'accountId' => $accountId,
+        'amount' => $amount_toman * 10, // Zibal Platform API uses RIALS
+        'tryReverse' => $try_reverse,
+    ];
+    $desc = trim($description);
+    if ($desc !== '') {
+        $payload['description'] = mb_substr($desc, 0, 200, 'UTF-8');
+    }
+    $cardDigits = preg_replace('/\D+/', '', $card_number);
+    if (strlen($cardDigits) === 16) {
+        $payload['cardNumber'] = $cardDigits;
+    }
+
+    $res = zibal_platform_request('POST', '/v1/account/refund', $payload);
+    if (empty($res['ok'])) {
+        $apiMsg = is_array($res['json'] ?? null) ? trim((string)($res['json']['message'] ?? '')) : '';
+        return [
+            'ok' => false,
+            'error' => $apiMsg !== '' ? ('خطای زیبال: ' . $apiMsg) : ($res['error'] ?: 'درخواست استرداد توسط زیبال رد شد.'),
+            'raw' => $res['json'] ?? null,
+        ];
+    }
+
+    $j = $res['json'];
+    $resultCode = (int)($j['result'] ?? 0);
+    $statusOk = !empty($j['status']) || $resultCode === 1;
+    if ($resultCode !== 1 || !$statusOk) {
+        $msg = trim((string)($j['message'] ?? 'درخواست استرداد توسط زیبال تایید نشد.'));
+        return [
+            'ok' => false,
+            'error' => 'خطای زیبال (کد ' . $resultCode . '): ' . $msg,
+            'result' => $resultCode,
+            'raw' => $j,
+        ];
+    }
+
+    $data = is_array($j['data'] ?? null) ? $j['data'] : [];
+    $reversed = !empty($data['reversed']);
+    $refundId = '';
+    if (!empty($data['split']) && is_array($data['split'])) {
+        $first = $data['split'][0] ?? [];
+        if (is_array($first) && !empty($first['refundId'])) {
+            $refundId = (string)$first['refundId'];
+        }
+    }
+
+    return [
+        'ok' => true,
+        'reversed' => $reversed,
+        'refund_id' => $refundId,
+        'amount_toman' => $amount_toman,
+        'amount_rial' => $amount_toman * 10,
+        'remaining_rial' => isset($data['remaining']) ? (int)$data['remaining'] : null,
+        'message' => (string)($j['message'] ?? ($reversed ? 'تراکنش با موفقیت ریورس شد.' : 'درخواست استرداد وجه در زیبال ثبت شد.')),
+        'raw' => $j,
+    ];
 }

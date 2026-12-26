@@ -382,6 +382,181 @@
     };
   }
 
+  function openReturnModal(order) {
+    var items = Array.isArray(order.items) ? order.items : [];
+    var hasZibalTrack = Number(order.zibal_track_id || 0) > 0;
+    var zibalEnabled = !!(data && data.zibal_refund_enabled);
+    var grandTotal = Number(order.grand_total) || 0;
+
+    var itemsHtml = items.map(function (it, idx) {
+      var already = !!it.returned;
+      var willRestore = !!(it.from_stock || it.supplier_status === 'arrived');
+      var stockHint = already
+        ? '<span style="color:#fda4af;font-size:0.72rem;">قبلاً مرجوع شده</span>'
+        : (willRestore
+          ? '<span style="color:#6ee7b7;font-size:0.72rem;">+۱ انبار</span>'
+          : '<span style="color:#fcd34d;font-size:0.72rem;">حذف از صف خرید پخش</span>');
+      return '<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:' + (already ? 'rgba(255,255,255,0.02)' : 'rgba(15,23,42,0.85)') + ';border:1px solid rgba(255,255,255,0.09);cursor:' + (already ? 'not-allowed' : 'pointer') + ';opacity:' + (already ? '0.52' : '1') + ';">' +
+        '<span style="display:flex;align-items:center;gap:9px;min-width:0;">' +
+          '<input type="checkbox" name="ret-item" value="' + idx + '" data-sell="' + (Number(it.sell_price) || 0) + '" data-restore="' + (willRestore ? '1' : '0') + '"' + (already ? ' disabled' : ' checked') + ' style="width:18px;height:18px;accent-color:#e11d48;flex-shrink:0;">' +
+          '<bdi dir="ltr" style="' + (already ? 'text-decoration:line-through;' : 'font-weight:700;') + '">' + esc(it.title || '') + '</bdi>' +
+        '</span>' +
+        '<span style="display:flex;align-items:center;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums;">' +
+          stockHint +
+          '<strong style="font-size:0.84rem;">' + money(it.sell_price) + ' ت</strong>' +
+        '</span>' +
+      '</label>';
+    }).join('');
+
+    var presetReasons = ['تغییر سطح / کلاس', 'انصراف دانش‌آموز', 'داشتن کتاب از قبل', 'سفارش اشتباه'];
+    var presetHtml = presetReasons.map(function (r) {
+      return '<button type="button" class="gbs-chip" data-ret-preset="' + esc(r) + '" style="font-size:0.75rem;padding:5px 10px;">' + esc(r) + '</button>';
+    }).join('');
+
+    var zibalSectionHtml = '';
+    if (hasZibalTrack) {
+      zibalSectionHtml =
+        '<div style="margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(245,158,11,0.08);border:1px solid rgba(251,191,36,0.32);">' +
+          '<label style="display:flex;align-items:center;gap:9px;cursor:' + (zibalEnabled ? 'pointer' : 'not-allowed') + ';font-weight:700;font-size:0.86rem;color:#fde68a;">' +
+            '<input type="checkbox" id="ret-zibal-chk"' + (zibalEnabled ? '' : ' disabled') + ' style="width:18px;height:18px;accent-color:#f59e0b;">' +
+            '<span>استرداد خودکار وجه به کارت دانش‌آموز از طریق زیبال</span>' +
+          '</label>' +
+          '<div style="font-size:0.75rem;color:#cbd5e1;margin-top:5px;line-height:1.6;">' +
+            (zibalEnabled
+              ? ('شناسه تراکنش زیبال: <bdi dir="ltr">' + esc(order.zibal_track_id) + '</bdi> — در صورت تیک زدن، درخواست ریورس/ریفاند واقعی برای زیبال ارسال می‌شود.')
+              : 'کلید API توسعه‌دهندگان زیبال (api_key) روی سرور فعال نیست؛ فعلاً مرجوعی بدون استرداد بانکی ثبت می‌شود.') +
+          '</div>' +
+          '<div id="ret-zibal-fields" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.09);">' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+              '<div class="gbs-field" style="margin:0;"><label>مبلغ استرداد (تومان)</label><input type="number" id="ret-zibal-amt" class="gbs-input" dir="ltr" inputmode="numeric" min="1000" max="' + grandTotal + '" step="1000" value="' + grandTotal + '"></div>' +
+              '<div class="gbs-field" style="margin:0;"><label>شماره کارت مقصد (اختیاری)</label><input type="text" id="ret-zibal-card" class="gbs-input" dir="ltr" inputmode="numeric" maxlength="16" placeholder="خالی = کارت اصلی پرداخت"></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    } else {
+      zibalSectionHtml =
+        '<div style="margin-top:12px;padding:9px 12px;border-radius:12px;background:rgba(148,163,184,0.08);border:1px solid rgba(148,163,184,0.2);font-size:0.76rem;color:#94a3b8;">' +
+          'این سفارش بدون تراکنش آنلاین زیبال ثبت شده است (حضوری)؛ استرداد بانکی زیبال قابل اجرا نیست و فقط انبار و گزارش مالی اصلاح می‌شود.' +
+        '</div>';
+    }
+
+    var modal = openModal(
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
+        '<div>' +
+          '<h3 style="margin:0;font-size:1.05rem;font-weight:800;">مرجوعی کتاب (کلی یا جزئی)</h3>' +
+          '<div style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">' + esc(order.student_name || '—') + ' · <bdi dir="ltr">' + esc(order.tracking_code || '') + '</bdi></div>' +
+        '</div>' +
+        '<button type="button" class="gbs-btn gbs-btn-sm" id="ret-close">بستن</button>' +
+      '</div>' +
+
+      '<div class="gbs-field">' +
+        '<label>انتخاب کتاب‌های مرجوعی (برای مرجوعی جزئی تیک بقیه را بردارید)</label>' +
+        '<div id="ret-items-list" style="display:flex;flex-direction:column;gap:7px;max-height:220px;overflow-y:auto;">' + itemsHtml + '</div>' +
+      '</div>' +
+
+      '<div id="ret-summary" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(225,29,72,0.1);border:1px solid rgba(251,113,133,0.3);margin-bottom:12px;font-size:0.82rem;font-variant-numeric:tabular-nums;"></div>' +
+
+      '<div class="gbs-field" style="margin-bottom:8px;">' +
+        '<label>دلیل مرجوعی (اختیاری ولی پیشنهادی)</label>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' + presetHtml + '</div>' +
+        '<input type="text" id="ret-reason" class="gbs-input" maxlength="240" placeholder="مثلاً تغییر سطح کلاس به B2 یا انصراف زبان‌آموز">' +
+      '</div>' +
+
+      zibalSectionHtml +
+
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">' +
+        '<button type="button" class="gbs-btn" id="ret-cancel">انصراف</button>' +
+        '<button type="button" class="gbs-btn gbs-btn-danger" id="ret-submit">ثبت مرجوعی</button>' +
+      '</div>'
+    );
+
+    modal.querySelector('#ret-close').onclick = closeModal;
+    modal.querySelector('#ret-cancel').onclick = closeModal;
+
+    var sumEl = modal.querySelector('#ret-summary');
+    var zChk = modal.querySelector('#ret-zibal-chk');
+    var zFields = modal.querySelector('#ret-zibal-fields');
+    var zAmt = modal.querySelector('#ret-zibal-amt');
+    var zCard = modal.querySelector('#ret-zibal-card');
+    var reasonEl = modal.querySelector('#ret-reason');
+    var subBtn = modal.querySelector('#ret-submit');
+
+    function recompute() {
+      var allActive = modal.querySelectorAll('input[name="ret-item"]:not(:disabled)');
+      var checked = modal.querySelectorAll('input[name="ret-item"]:checked');
+      var sellSum = 0;
+      var restoreCnt = 0;
+      checked.forEach(function (cb) {
+        sellSum += Number(cb.getAttribute('data-sell')) || 0;
+        if (cb.getAttribute('data-restore') === '1') restoreCnt++;
+      });
+      var isFull = checked.length > 0 && checked.length === allActive.length;
+      var suggestedAmt = isFull ? grandTotal : Math.min(grandTotal, sellSum);
+      if (zAmt) zAmt.value = suggestedAmt;
+
+      sumEl.innerHTML =
+        '<span>انتخاب‌شده: <strong>' + checked.length + ' از ' + allActive.length + ' جلد</strong> (' + (isFull ? 'مرجوعی کامل' : 'مرجوعی جزئی') + ')</span>' +
+        '<span>بازگشت به انبار: <strong style="color:#6ee7b7;">+' + restoreCnt + ' جلد</strong> · مبلغ: <strong style="color:#fde68a;">' + money(suggestedAmt) + ' ت</strong></span>';
+
+      subBtn.disabled = checked.length === 0;
+      subBtn.textContent = (zChk && zChk.checked) ? 'ثبت مرجوعی و استرداد وجه زیبال' : (isFull ? 'ثبت مرجوعی کامل' : 'ثبت مرجوعی جزئی');
+    }
+
+    modal.querySelectorAll('input[name="ret-item"]').forEach(function (cb) {
+      cb.onchange = recompute;
+    });
+    modal.querySelectorAll('[data-ret-preset]').forEach(function (p) {
+      p.onclick = function () {
+        if (reasonEl) reasonEl.value = p.getAttribute('data-ret-preset') || '';
+      };
+    });
+    if (zChk) {
+      zChk.onchange = function () {
+        if (zFields) zFields.style.display = zChk.checked ? 'block' : 'none';
+        recompute();
+      };
+    }
+    recompute();
+
+    subBtn.onclick = function () {
+      var indices = [];
+      modal.querySelectorAll('input[name="ret-item"]:checked').forEach(function (cb) {
+        indices.push(Number(cb.value));
+      });
+      if (!indices.length) { toast('حداقل یک کتاب را انتخاب کنید.', 'err'); return; }
+      var doZibal = !!(zChk && zChk.checked);
+      var amt = zAmt ? Number(faDigitsToEn(zAmt.value || '0')) : 0;
+      var card = zCard ? faDigitsToEn(zCard.value || '').replace(/\D+/g, '') : '';
+      if (doZibal && (!amt || amt <= 0)) {
+        toast('مبلغ استرداد زیبال باید بزرگ‌تر از صفر باشد.', 'err');
+        return;
+      }
+      if (doZibal && card && card.length !== 16) {
+        toast('شماره کارت مقصد باید دقیقاً ۱۶ رقم باشد (یا خالی بگذارید).', 'err');
+        return;
+      }
+
+      subBtn.disabled = true;
+      subBtn.textContent = doZibal ? 'در حال ثبت و استرداد در زیبال...' : 'در حال ثبت مرجوعی...';
+      bsApi('return_order', {
+        order_id: Number(order.id),
+        item_indices: indices,
+        reason: reasonEl ? reasonEl.value.trim() : '',
+        zibal_refund: doZibal,
+        refund_amount_toman: doZibal ? amt : 0,
+        refund_card_number: doZibal ? card : ''
+      }).then(function (res) {
+        closeModal();
+        toast(res.message || 'مرجوعی ثبت شد.', 'ok');
+        loadDashboard();
+      }).catch(function (err) {
+        subBtn.disabled = false;
+        recompute();
+        toast(err.message, 'err');
+      });
+    };
+  }
+
   function openWalkinModal() {
     var books = data.books.filter(function (b) { return Number(b.is_active) === 1; });
     var rowsHtml = books.map(function (b) {
@@ -563,23 +738,27 @@
         '</tr></thead><tbody>' +
         filtered.map(function (o) {
           var booksText = (o.items || []).map(function (it) {
+            if (it.returned) {
+              return '<div style="white-space:nowrap;opacity:0.55;text-decoration:line-through;color:#fca5a5;">↩ <bdi dir="ltr">' + esc(it.title) + '</bdi> <span style="font-size:0.68rem;text-decoration:none;display:inline-block;margin-right:4px;color:#fda4af;">(مرجوع)</span></div>';
+            }
             var dot = it.from_stock ? '🟢' : (it.supplier_status === 'arrived' ? '🔵' : '🟡');
             return '<div style="white-space:nowrap;">' + dot + ' <bdi dir="ltr">' + esc(it.title) + '</bdi></div>';
           }).join('');
-          var canDeliver = o.status !== 'delivered' && o.status !== 'returned';
-          var canReturn = o.status !== 'returned';
+          var hasActiveItems = (o.items || []).some(function (it) { return !it.returned; });
+          var hasZibalRefund = (o.zibal_refunds || []).some(function (rf) { return rf && rf.zibal_refund; });
+          var canDeliver = o.status !== 'delivered' && o.status !== 'returned' && hasActiveItems;
+          var canReturn = o.status !== 'returned' && hasActiveItems;
           var delKey = 'del-' + o.id;
-          var retKey = 'ret-' + o.id;
           return '<tr>' +
             '<td><span class="gbs-code-pill"><bdi dir="ltr">' + esc(o.pickup_code || '—') + '</bdi></span><div style="font-size:0.7rem;color:#94a3b8;margin-top:3px;"><bdi dir="ltr">' + esc(o.tracking_code) + '</bdi></div></td>' +
             '<td><strong>' + esc(o.student_name || '—') + '</strong>' + (o.student_code ? '<div style="font-size:0.74rem;color:#94a3b8;"><bdi dir="ltr">' + esc(o.student_code) + '</bdi></div>' : '') + '</td>' +
-            '<td>' + booksText + '</td>' +
+            '<td>' + booksText + (o.return_reason ? '<div style="font-size:0.71rem;color:#fda4af;margin-top:4px;">دلیل مرجوعی: ' + esc(o.return_reason) + '</div>' : '') + '</td>' +
             '<td>' + (o.delivery_type === 'post' ? 'ارسال پستی' : 'حضوری در آموزشگاه') + '<div style="font-size:0.72rem;color:#94a3b8;">' + (o.source === 'walkin' ? 'فروش حضوری' : 'آنلاین زیبال') + '</div></td>' +
-            '<td><strong>' + money(o.grand_total) + ' ت</strong><div style="font-size:0.71rem;color:#94a3b8;"><bdi dir="ltr">' + esc((o.created_at || '').slice(0, 16)) + '</bdi></div></td>' +
+            '<td><strong>' + money(o.grand_total) + ' ت</strong>' + (Number(o.refund_total) > 0 ? '<div style="font-size:0.71rem;color:#fda4af;font-variant-numeric:tabular-nums;">مرجوعی: ' + money(o.refund_total) + ' ت' + (hasZibalRefund ? ' (زیبال)' : '') + '</div>' : '') + '<div style="font-size:0.71rem;color:#94a3b8;"><bdi dir="ltr">' + esc((o.created_at || '').slice(0, 16)) + '</bdi></div></td>' +
             '<td><span class="gbs-badge ' + statusBadgeClass(o.status) + '">' + esc(o.status_label) + '</span>' + (o.delivered_at ? '<div style="font-size:0.7rem;color:#94a3b8;margin-top:3px;">تحویل: <bdi dir="ltr">' + esc(o.delivered_at.slice(0, 16)) + '</bdi></div>' : '') + '</td>' +
             '<td><div style="display:flex;gap:6px;flex-wrap:wrap;">' +
               (canDeliver ? '<button type="button" class="gbs-btn gbs-btn-sm ' + (confirmKey === delKey ? 'gbs-btn-primary' : 'gbs-btn-green') + '" data-deliver-id="' + o.id + '">' + (confirmKey === delKey ? 'تایید تحویل؟' : 'تحویل دستی') + '</button>' : '') +
-              (canReturn ? '<button type="button" class="gbs-btn gbs-btn-sm ' + (confirmKey === retKey ? 'gbs-btn-primary' : 'gbs-btn-danger') + '" data-return-id="' + o.id + '">' + (confirmKey === retKey ? 'تایید مرجوعی (+۱ انبار)؟' : 'مرجوعی') + '</button>' : '') +
+              (canReturn ? '<button type="button" class="gbs-btn gbs-btn-sm gbs-btn-danger" data-return-id="' + o.id + '">مرجوعی</button>' : '') +
             '</div></td>' +
           '</tr>';
         }).join('') +
@@ -1123,12 +1302,8 @@
     root.querySelectorAll('[data-return-id]').forEach(function (btn) {
       btn.onclick = function () {
         var id = Number(btn.getAttribute('data-return-id'));
-        armConfirm('ret-' + id, function () {
-          bsApi('return_order', { order_id: id }).then(function (res) {
-            toast(res.message || 'سفارش مرجوع شد.', 'ok');
-            loadDashboard();
-          }).catch(function (err) { toast(err.message, 'err'); });
-        });
+        var ord = (data.orders || []).find(function (x) { return Number(x.id) === id; });
+        if (ord) openReturnModal(ord);
       };
     });
 

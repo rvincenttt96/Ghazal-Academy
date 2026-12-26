@@ -77,7 +77,11 @@ function student_bookstore_render_order(array $order): void
         <?php if ($items): ?>
             <ul class="bookstore-items">
                 <?php foreach ($items as $item): ?>
-                    <li dir="ltr"><?= htmlspecialchars((string)($item['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?></li>
+                    <?php if (!empty($item['returned'])): ?>
+                        <li dir="ltr" style="opacity:0.58;text-decoration:line-through;color:#fda4af;"><?= htmlspecialchars((string)($item['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?> (مرجوع شده)</li>
+                    <?php else: ?>
+                        <li dir="ltr"><?= htmlspecialchars((string)($item['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?></li>
+                    <?php endif; ?>
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>
