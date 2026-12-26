@@ -1,0 +1,1219 @@
+<?php
+/**
+ * Plugin Name: Ghazal SEO
+ * Description: Technical SEO for ghazalify.com only — meta, H1, redirects, local landing, schema, weekly re-apply and health checks.
+ * Version: 1.8.1
+ *
+ * Copy to wp-content/mu-plugins/ghazal-seo.php (must-use, always on).
+ */
+defined('ABSPATH') || exit;
+
+define('GHAZAL_SEO_VERSION', '1.8.1');
+define('GHAZAL_SEO_LAT', 35.5918532);
+define('GHAZAL_SEO_LNG', 51.441333);
+
+function ghazal_seo_h1_map() {
+    return [
+        9977 => 'دوره TTC آموزشگاه زبان غزال',
+        9729 => 'دوره حضوری زبان در شهرری',
+        10103 => 'دوره آنلاین زبان غزال',
+        7713 => 'مدرسه زبان غزال (Ghazal School)',
+        7 => 'فروشگاه کتاب آموزشگاه زبان غزال',
+    ];
+}
+
+function ghazal_seo_meta_map() {
+    return [
+        9977 => [
+            'title' => 'دوره TTC تربیت مدرس زبان در شهرری | آموزش عملی تدریس در غزال',
+            'description' => 'دوره عملی تربیت مدرس زبان انگلیسی (TTC) در شهرری با کارگاه‌های واقعی تدریس، بازخورد اساتید مجرب و فرصت همکاری با آموزشگاه زبان غزال. همین امروز مشاوره بگیرید.',
+            'focus' => 'دوره TTC,تربیت مدرس زبان شهرری,آموزشگاه زبان غزال',
+        ],
+        9729 => [
+            'title' => 'کلاس حضوری زبان انگلیسی و آلمانی در شهرری | آموزشگاه زبان غزال',
+            'description' => 'کلاس حضوری زبان انگلیسی و آلمانی در شهرری (خیابان ۲۴ متری، شیرمحمدی پلاک ۱۴)؛ تعیین سطح رایگان، کلاس‌های کم‌جمعیت و پشتیبانی آموزشی منظم.',
+            'focus' => 'کلاس حضوری زبان شهرری,آموزشگاه زبان شهرری',
+        ],
+        10103 => [
+            'title' => 'کلاس آنلاین زبان انگلیسی و آلمانی غزال | تعیین سطح رایگان و پشتیبانی زنده',
+            'description' => 'کلاس آنلاین زنده انگلیسی و آلمانی با همان کیفیت کلاس حضوری، پنل اختصاصی تکلیف و کارنامه، تعیین سطح رایگان و برنامه منعطف بدون نیاز به رفت‌وآمد.',
+            'focus' => 'کلاس آنلاین زبان,دوره آنلاین زبان انگلیسی و آلمانی',
+        ],
+        7713 => [
+            'title' => 'کلاس زبان و فونیکس کودکان در شهرری | مدرسه زبان غزال',
+            'description' => 'آموزش زبان انگلیسی کودکان در شهرری با متد فونیکس (Phonics) و کتاب Let\'s Go در محیطی شاد و جدا از کلاس بزرگسالان. تعیین سطح و مشاوره رایگان در غزال.',
+            'focus' => 'فونیکس کودکان شهرری,کلاس زبان کودکان شهرری',
+        ],
+        7 => [
+            'title' => 'خرید کتاب زبان | فروشگاه آموزشگاه غزال',
+            'description' => 'خرید کتاب و پکیج آموزشی دوره‌های انگلیسی و آلمانی آموزشگاه زبان غزال در شهرری؛ قیمت به‌روز و تهیه از خود آموزشگاه.',
+            'focus' => 'خرید کتاب زبان,فروشگاه آموزشگاه غزال',
+        ],
+        6143 => [
+            'title' => 'تعیین سطح رایگان زبان انگلیسی و آلمانی | آموزشگاه غزال شهرری',
+            'description' => 'تعیین سطح دقیق و رایگان زبان انگلیسی و آلمانی (حضوری در شهرری یا آنلاین) در آموزشگاه زبان غزال تا دقیقاً از سطح مناسب خودتان شروع کنید.',
+            'focus' => 'تعیین سطح زبان,تعیین سطح زبان شهرری',
+        ],
+        6812 => [
+            'title' => 'درباره آموزشگاه زبان غزال شهرری | مجوز رسمی از ۱۳۹۵',
+            'description' => 'آشنایی با آموزشگاه زبان غزال در شهرری (جنوب تهران)؛ فعالیت با مجوز رسمی آموزش و پرورش از سال ۱۳۹۵ در دپارتمان‌های انگلیسی، آلمانی، کودکان و TTC.',
+            'focus' => 'آموزشگاه زبان غزال,آموزشگاه زبان شهرری',
+        ],
+        5783 => [
+            'title' => 'آموزشگاه زبان غزال شهرری | کلاس انگلیسی، آلمانی و کودکان (حضوری و آنلاین)',
+            'description' => 'آموزشگاه زبان غزال در شهرری (خیابان ۲۴ متری) با مجوز رسمی آموزش و پرورش؛ کلاس انگلیسی، آلمانی، فونیکس کودکان، آیلتس و TTC حضوری و آنلاین با تعیین سطح رایگان.',
+            'focus' => 'آموزشگاه زبان شهرری,آموزشگاه زبان غزال,آموزشگاه زبان جنوب تهران',
+        ],
+        8356 => [
+            'title' => 'دوره‌های زبان انگلیسی و آلمانی در شهرری | آموزشگاه غزال',
+            'description' => 'مشاهده کامل دوره‌های انگلیسی (کودکان تا آیلتس)، زبان آلمانی (A1 تا B2) و TTC در آموزشگاه زبان غزال شهرری — حضوری و آنلاین با تعیین سطح.',
+            'focus' => 'دوره زبان انگلیسی شهرری,دوره زبان آلمانی شهرری',
+        ],
+        5317 => [
+            'title' => 'تماس با آموزشگاه زبان غزال شهرری | آدرس، تلفن و ساعت کاری',
+            'description' => 'تلفن ۰۲۱۵۵۹۱۲۲۰۶، ایتا ghazalteam@ — شهرری، خیابان ۲۴ متری، شیرمحمدی پلاک ۱۴. شنبه تا پنجشنبه ۹ تا ۲۱ برای مشاوره، تعیین سطح و ثبت‌نام.',
+            'focus' => 'تماس آموزشگاه زبان غزال,آدرس آموزشگاه زبان غزال شهرری',
+        ],
+        7196 => [
+            'title' => 'تقویم آموزشی ترم‌های ۱۴۰۵ آموزشگاه زبان غزال شهرری',
+            'description' => 'برنامه دقیق شروع و پایان ترم‌ها و تعطیلات رسمی کلاس‌های حضوری و آنلاین انگلیسی، آلمانی و TTC در آموزشگاه زبان غزال شهرری.',
+            'focus' => 'تقویم آموزشی غزال,شروع ترم آموزشگاه زبان غزال',
+        ],
+    ];
+}
+
+function ghazal_seo_redirect_map() {
+    return [
+        '/login' => '/?login=true',
+        '/login/' => '/?login=true',
+        '/leaning-german-why-ghazal-academy-articles' => '/learning-german-why-ghazal-academy-articles/',
+        '/leaning-german-why-ghazal-academy-articles/' => '/learning-german-why-ghazal-academy-articles/',
+        '/leaning-korean-why-ghazal-academy-articles' => '/learning-korean-why-ghazal-academy-articles/',
+        '/leaning-korean-why-ghazal-academy-articles/' => '/learning-korean-why-ghazal-academy-articles/',
+        '/mindset-ready-for-fce-reday-for-cae' => '/mindset-ready-for-fce-ready-for-cae/',
+        '/mindset-ready-for-fce-reday-for-cae/' => '/mindset-ready-for-fce-ready-for-cae/',
+        // Deleted WooCommerce book/package 404s reported in Google Search Console
+        '/product/پکیج-آموزشی-غزال' => '/پکیج-آموزشی-اختصاصی-غزال/',
+        '/product/پکیج-آموزشی-غزال/' => '/پکیج-آموزشی-اختصاصی-غزال/',
+        '/product/کتاب-family-and-friends-2/' => '/ghazal-library/',
+        '/product/کتاب-family-and-friends-4/' => '/ghazal-library/',
+        '/product/کتاب-top-notch-fundamental-b/' => '/top-notch/',
+        '/product/کتاب-top-notch-1a/' => '/top-notch/',
+        '/product/کتاب-top-notch-2a/' => '/top-notch/',
+        '/product/کتاب-ready-for-fce/' => '/mindset-ready-for-fce-ready-for-cae/',
+        '/product/پک-کتابهای-زبان-انگلیسی-level-b/' => '/ghazal-library/',
+        '/product/پک-کتابهای-زبان-انگلیسی-level-ui/' => '/ghazal-library/',
+        '/shop/page/3/' => '/ghazal-library/',
+        '/shop/page/2/' => '/ghazal-library/',
+    ];
+}
+
+function ghazal_seo_slug_fixes() {
+    return [
+        8432 => 'learning-german-why-ghazal-academy-articles',
+        8448 => 'learning-korean-why-ghazal-academy-articles',
+        6522 => 'mindset-ready-for-fce-ready-for-cae',
+        6692 => 'پکیج-آموزشی-اختصاصی-غزال',
+    ];
+}
+
+function ghazal_seo_fix_typos($text) {
+    if (!is_string($text) || $text === '') {
+        return $text;
+    }
+    $map = [
+        'محصوب' => 'محسوب',
+        'پکیچ' => 'پکیج',
+        'پکیح' => 'پکیج',
+        'کتاب هاب' => 'کتاب‌های',
+        'راخت بهشون' => 'راحت بهشون',
+        'امتیاز محصوب' => 'امتیاز محسوب',
+    ];
+    return str_replace(array_keys($map), array_values($map), $text);
+}
+
+function ghazal_seo_set_rank_math($post_id, $title, $description, $focus = '') {
+    $post_id = (int) $post_id;
+    if ($post_id < 1) {
+        return;
+    }
+    if ($title !== '') {
+        update_post_meta($post_id, 'rank_math_title', $title);
+    }
+    if ($description !== '') {
+        update_post_meta($post_id, 'rank_math_description', $description);
+    }
+    if ($focus !== '') {
+        update_post_meta($post_id, 'rank_math_focus_keyword', $focus);
+    }
+    update_post_meta($post_id, 'rank_math_robots', ['index', 'follow']);
+}
+
+function ghazal_seo_landing_html() {
+    $level = home_url('/تعیین-سطح/');
+    $courses = home_url('/english-course/');
+    $ttc = home_url('/course-ttc/');
+    $inperson = home_url('/in-person-class/');
+    $online = home_url('/دوره-آنلاین/');
+    $school = home_url('/ghazal-school/');
+    $contact = home_url('/contact-us/');
+    $library = home_url('/ghazal-library/');
+    $calendar = home_url('/تقویم-آموزشی/');
+    $map = 'https://maps.google.com/?q=' . GHAZAL_SEO_LAT . ',' . GHAZAL_SEO_LNG;
+    return '<h1>آموزشگاه زبان شهرری | آموزشگاه زبان‌های خارجه غزال (جنوب تهران)</h1>
+<p><strong>آموزشگاه زبان غزال</strong> با مجوز رسمی از وزارت آموزش و پرورش از سال ۱۳۹۵ در قلب <strong>شهرری</strong> (خیابان ۲۴ متری، خیابان شیرمحمدی پلاک ۱۴) فعالیت می‌کند. در غزال، دوره‌های <strong>زبان انگلیسی</strong> (کودکان، نوجوانان، بزرگسالان، آیلتس و تافل)، <strong>زبان آلمانی</strong> (از A1 تا B2) و <strong>دوره تربیت مدرس (TTC)</strong> هم به‌صورت حضوری در شهرری و هم آنلاین با پشتیبانی زنده و پنل اختصاصی زبان‌آموز برگزار می‌شود.</p>
+
+<h2>آدرس، تلفن و مسیر دسترسی به آموزشگاه زبان غزال در شهرری</h2>
+<ul>
+<li><strong>آدرس دقیق:</strong> تهران، شهرری، خیابان ۲۴ متری (بیست و چهار متری)، خیابان پیلغوش، خیابان شیرمحمدی (آرد ایران)، پلاک ۱۴</li>
+<li><strong>تلفن تماس و مشاوره:</strong> <a href="tel:+982155912206">021-55912206</a> — پیام‌رسان ایتا: <bdi dir="ltr">@ghazalteam</bdi></li>
+<li><strong>ساعات پاسخگویی و برگزاری کلاس‌ها:</strong> شنبه تا پنجشنبه، ساعت ۹:۰۰ تا ۲۱:۰۰</li>
+<li><strong>دسترسی سریع:</strong> دسترسی آسان از میدان شهرری، خیابان فداییان اسلام، مترو شهرری و محله‌های دولت‌آباد، صفائیه، فیروزآبادی، جوانمرد قصاب، باقرشهر و کهریزک.</li>
+</ul>
+<p><a href="' . esc_url($map) . '" target="_blank" rel="noopener">مشاهده موقعیت آموزشگاه زبان غزال روی نقشه گوگل</a></p>
+
+<h2>دوره‌های آموزشی فعال در آموزشگاه زبان شهرری (غزال)</h2>
+<table>
+<thead><tr><th>دوره آموزشی</th><th>گروه سنی / هدف</th><th>منابع اصلی</th><th>نوع برگزاری</th></tr></thead>
+<tbody>
+<tr><td><a href="' . esc_url($school) . '">فونیکس و مدرسه زبان کودکان</a></td><td>کودکان ۵ تا ۱۱ سال</td><td>Phonics، Let\'s Go</td><td>حضوری و آنلاین</td></tr>
+<tr><td><a href="' . esc_url(home_url('/kelas-english-shahrrey/')) . '">انگلیسی نوجوانان و بزرگسالان</a></td><td>نوجوانان و بزرگسالان (مبتدی تا پیشرفته)</td><td><a href="' . esc_url(home_url('/wider-world-book-guide/')) . '">Wider World</a>، Teen2Teen، <a href="' . esc_url(home_url('/connectivity-book-guide/')) . '">Connectivity</a>، Top Notch</td><td>حضوری و آنلاین</td></tr>
+<tr><td><a href="' . esc_url($courses) . '">آمادگی آزمون‌های بین‌المللی</a></td><td>IELTS، TOEFL، FCE، CAE</td><td>Mindset for IELTS، Ready for FCE/CAE</td><td>حضوری و آنلاین</td></tr>
+<tr><td><a href="' . esc_url(home_url('/kelas-almani-shahrrey/')) . '">دپارتمان زبان آلمانی</a></td><td>مهاجرت تحصیلی، کاری و گوته (A1 تا B2)</td><td>Menschen</td><td>حضوری و آنلاین</td></tr>
+<tr><td><a href="' . esc_url($ttc) . '">دوره تربیت مدرس (TTC)</a></td><td>علاقه‌مندان به تدریس حرفه‌ای انگلیسی</td><td>کارگاه‌های عملی و استاندارد کمبریج (TKT)</td><td>حضوری در شهرری</td></tr>
+</tbody>
+</table>
+
+<h2>کلاس حضوری یا آنلاین؟ پنل اختصاصی زبان‌آموزان غزال</h2>
+<p>چه در <a href="' . esc_url($inperson) . '">کلاس حضوری شهرری</a> شرکت کنید و چه در <a href="' . esc_url($online) . '">کلاس آنلاین زبان غزال</a>، از پنل اختصاصی زبان‌آموزان برای مشاهده حضور و غیاب، ارسال تکالیف صوتی و تصویری، آزمون‌های کلاسی، کارنامه ترمی و ارتباط مستقیم با استاد بهره‌مند می‌شوید. همچنین فایل‌های صوتی و منابع کمکی از طریق <a href="' . esc_url($library) . '">کتابخانه آنلاین غزال</a> در دسترس است و تاریخ ترم‌ها در <a href="' . esc_url($calendar) . '">تقویم آموزشی</a> اعلام می‌شود.</p>
+
+<h2>چرا زبان‌آموزان شهرری آموزشگاه غزال را انتخاب می‌کنند؟</h2>
+<ul>
+<li><strong>تعیین سطح دقیق و رایگان</strong> پیش از شروع تا در کلاس هم‌سطح خودتان قرار بگیرید.</li>
+<li><strong>ارزیابی مستمر اساتید (QC) و نظارت آموزشی (Observation)</strong> در طول هر ترم برای تضمین کیفیت تدریس.</li>
+<li><strong>تفکیک کامل دپارتمان کودکان</strong> (<a href="' . esc_url($school) . '">مدرسه زبان غزال</a>) از کلاس‌های بزرگسالان.</li>
+<li><strong>بیش از ۱۰ سال سابقه مستمر</strong> در شهرری و جنوب تهران بدون نیاز به رفت‌وآمدهای طولانی به مرکز شهر.</li>
+</ul>
+
+<h2>سؤالات متداول درباره آموزشگاه زبان شهرری</h2>
+<h3>آموزشگاه زبان غزال در کجای شهرری قرار دارد؟</h3>
+<p>شعبه اصلی در شهرری، خیابان ۲۴ متری، خیابان پیلغوش، خیابان شیرمحمدی (آرد ایران)، پلاک ۱۴ است. تلفن ثابت: ۰۲۱۵۵۹۱۲۲۰۶.</p>
+<h3>آیا قبل از ثبت‌نام باید تعیین سطح بدهم؟</h3>
+<p>بله. تعیین سطح به‌صورت رایگان (حضوری در آموزشگاه یا آنلاین) انجام می‌شود تا دقیقاً از سطح استاندارد خود شروع کنید.</p>
+<h3>آیا علاوه بر انگلیسی، کلاس زبان آلمانی هم در شهرری دارید؟</h3>
+<p>بله. دپارتمان <a href="' . esc_url(home_url('/kelas-almani-shahrrey/')) . '">زبان آلمانی غزال</a> از سطح پایه A1 تا B2 با منابع استاندارد Menschen برگزار می‌شود.</p>
+<h3>کلاس‌های کودکان چه تفاوتی با بزرگسالان دارد؟</h3>
+<p>کودکان با متد فونیکس، بازی و آموزش تعاملی در بخش مجزای <a href="' . esc_url($school) . '">مدرسه زبان غزال</a> آموزش می‌بینند. همچنین می‌توانید مقاله <a href="' . esc_url(home_url('/learn-english-kids-ghazal-academy-articles/')) . '">آموزش زبان انگلیسی برای کودکان</a> را مطالعه کنید.</p>
+
+<p><strong>آماده شروع هستید؟</strong> <a href="' . esc_url($level) . '">ثبت‌نام تعیین سطح رایگان</a> · <a href="' . esc_url($contact) . '">تماس و مشاوره با آموزشگاه زبان غزال شهرری</a></p>';
+}
+
+function ghazal_seo_local_box_html() {
+    return '';
+}
+
+add_filter('widget_text', static function ($text) {
+    if (!is_string($text) || strpos($text, '55912206') === false || strpos($text, 'ghazal-seo-footer-links') !== false) {
+        return $text;
+    }
+    $local = home_url('/amoozeshgah-zabane-shahrrey/');
+    $level = home_url('/تعیین-سطح/');
+    $links = '<p class="ghazal-seo-footer-links" style="margin-top:.55rem;font-size:.88em;opacity:.88"><a href="' . esc_url($local) . '">آموزشگاه زبان شهرری</a> · <a href="' . esc_url($level) . '">تعیین سطح</a></p>';
+    return $text . $links;
+}, 20);
+
+function ghazal_seo_faq_items() {
+    return [
+        [
+            'q' => 'آموزشگاه زبان شهرری کجاست؟',
+            'a' => 'آموزشگاه زبان غزال در شهرری، خیابان ۲۴ متری، خیابان شیرمحمدی پلاک ۱۴، جنوب تهران است. تلفن ۰۲۱۵۵۹۱۲۲۰۶.',
+        ],
+        [
+            'q' => 'آیا باید تعیین سطح بدهم؟',
+            'a' => 'بله. تعیین سطح حضوری یا آنلاین مشخص می‌کند از کدام کلاس انگلیسی یا آلمانی شروع کنید.',
+        ],
+        [
+            'q' => 'در شهرری کلاس TTC هم دارید؟',
+            'a' => 'دوره تربیت مدرس زبان (TTC) در همین آموزشگاه زبان شهرری برگزار می‌شود.',
+        ],
+        [
+            'q' => 'برای کودکان هم کلاس زبان در شهرری هست؟',
+            'a' => 'بله. فونیکس و مدرسه زبان غزال برای کودکان و نوجوانان جدا از کلاس بزرگسال است.',
+        ],
+    ];
+}
+
+function ghazal_seo_school_html() {
+    $level = home_url('/تعیین-سطح/');
+    $local = home_url('/amoozeshgah-zabane-shahrrey/');
+    $english = home_url('/kelas-english-shahrrey/');
+    $kids_art = home_url('/learn-english-kids-ghazal-academy-articles/');
+    return '<h1>کلاس زبان و فونیکس کودکان در شهرری | مدرسه زبان غزال</h1>
+<p><strong>مدرسه زبان غزال (Ghazal School)</strong> بخش تخصصی آموزش زبان انگلیسی برای کودکان ۵ تا ۱۱ سال در شهرری است که محیط، منابع و شیوه تدریس آن کاملاً جدا از کلاس‌های بزرگسالان طراحی شده است. هدف ما یادگیری بدون استرس، تقویت مهارت شنیداری و مکالمه طبیعی از سنین پایین است.</p>
+<h2>آموزش فونیکس (Phonics) کودکان در شهرری</h2>
+<p>در دوره فونیکس غزال، کودکان به‌جای حفظ‌کردن طوطی‌وار کلمات، رابطه بین صداها و حروف انگلیسی را با بازی، داستان و فعالیت‌های تعاملی یاد می‌گیرند و خیلی سریع به مهارت خواندن مستقل (Reading) می‌رسند. پس از پایان فونیکس، مسیر آموزشی با مجموعه استاندارد <strong>Let\'s Go</strong> ادامه پیدا می‌کند.</p>
+<h2>مسیر سنی و پیگیری مستمر والدین</h2>
+<p>والدین از طریق پنل اختصاصی زبان‌آموزان غزال در جریان حضور و غیاب، تکالیف، فایل‌های صوتی و کارنامه ترمی فرزندشان قرار می‌گیرند. پس از اتمام دوره کودکان، زبان‌آموزان به‌صورت پیوسته وارد <a href="' . esc_url($english) . '">کلاس انگلیسی نوجوانان شهرری</a> (دوره <a href="' . esc_url(home_url('/wider-world-book-guide/')) . '">Wider World</a>) می‌شوند. برای مطالعه بیشتر، مقاله <a href="' . esc_url($kids_art) . '">آموزش زبان انگلیسی برای کودکان</a> را ببینید.</p>
+<h2>آدرس و ثبت‌نام تعیین سطح کودک</h2>
+<p>کلاس‌های مدرسه زبان غزال در شهرری، خیابان ۲۴ متری، خیابان شیرمحمدی پلاک ۱۴ (حضوری و آنلاین) برگزار می‌شود. تلفن مشاوره: <a href="tel:+982155912206">021-55912206</a>.</p>
+<p><a href="' . esc_url($level) . '">ثبت‌نام تعیین سطح رایگان کودک</a> · <a href="' . esc_url($local) . '">آموزشگاه زبان شهرری</a></p>';
+}
+
+function ghazal_seo_english_faq_items() {
+    return [
+        [
+            'q' => 'کلاس انگلیسی شهرری کجاست؟',
+            'a' => 'آموزشگاه زبان غزال در شهرری، خیابان ۲۴ متری شیرمحمدی پلاک ۱۴، جنوب تهران. تلفن ۰۲۱۵۵۹۱۲۲۰۶.',
+        ],
+        [
+            'q' => 'قبل از کلاس انگلیسی باید تعیین سطح بدهم؟',
+            'a' => 'بله. تعیین سطح حضوری یا آنلاین مشخص می‌کند از کدام سطح انگلیسی شروع کنید تا کلاس برایتان سخت یا خیلی ساده نباشد.',
+        ],
+        [
+            'q' => 'کلاس انگلیسی شهرری حضوری است یا آنلاین؟',
+            'a' => 'هر دو. حضوری در خود آموزشگاه شهرری، یا آنلاین با پشتیبانی زنده اگر رفت‌وآمد جور نیست.',
+        ],
+        [
+            'q' => 'برای کودک هم کلاس انگلیسی در شهرری دارید؟',
+            'a' => 'خردسال فونیکس را در مدرسه زبان غزال می‌خواند؛ این صفحه کلاس انگلیسی نوجوان و بزرگسال است.',
+        ],
+    ];
+}
+
+function ghazal_seo_german_faq_items() {
+    return [
+        [
+            'q' => 'کلاس آلمانی شهرری کجاست؟',
+            'a' => 'غزال در شهرری، شیرمحمدی پلاک ۱۴. برای کلاس آلمانی لازم نیست به مرکز تهران بروید. تلفن ۰۲۱۵۵۹۱۲۲۰۶.',
+        ],
+        [
+            'q' => 'آلمانی را از صفر می‌شود شروع کرد؟',
+            'a' => 'بله. تعیین سطح مشخص می‌کند مبتدی هستید یا ادامه می‌دهید؛ بعد سطح و ساعت کلاس آلمانی تعیین می‌شود.',
+        ],
+        [
+            'q' => 'کلاس آلمانی حضوری است یا آنلاین؟',
+            'a' => 'هر دو حالت در آموزشگاه زبان غزال شهرری برگزار می‌شود.',
+        ],
+    ];
+}
+
+function ghazal_seo_english_html() {
+    $level = home_url('/تعیین-سطح/');
+    $local = home_url('/amoozeshgah-zabane-shahrrey/');
+    $inperson = home_url('/in-person-class/');
+    $online = home_url('/دوره-آنلاین/');
+    $german = home_url('/kelas-almani-shahrrey/');
+    $school = home_url('/ghazal-school/');
+    $courses = home_url('/english-course/');
+    $faq = '';
+    foreach (ghazal_seo_english_faq_items() as $row) {
+        $faq .= '<h3>' . esc_html($row['q']) . '</h3><p>' . esc_html($row['a']) . '</p>';
+    }
+    return '<h1>کلاس انگلیسی شهرری | دوره‌های مکالمه، نوجوانان و آیلتس آموزشگاه غزال</h1>
+<p><strong>کلاس انگلیسی شهرری</strong> در آموزشگاه زبان غزال (خیابان ۲۴ متری، شیرمحمدی پلاک ۱۴) با تمرکز بر مکالمه کاربردی، گرامر در بستر واقعی و مهارت‌های چهارگانه برگزار می‌شود. تمام زبان‌آموزان پیش از شروع ترم به‌صورت رایگان تعیین سطح می‌شوند تا در کلاس متناسب با سن و سطح خود قرار بگیرند.</p>
+<h2>سطح‌بندی و کتاب‌های کلاس زبان انگلیسی غزال</h2>
+<ul>
+<li><strong>نوجوانان:</strong> دوره‌های جذاب و تعاملی با کتاب‌های <a href="' . esc_url(home_url('/wider-world-book-guide/')) . '"><strong>Wider World</strong></a> و <strong>Teen2Teen</strong> همراه با تقویت مکالمه و لیسنینگ.</li>
+<li><strong>بزرگسالان (پایه تا پیشرفته):</strong> مجموعه به‌روز <a href="' . esc_url(home_url('/connectivity-book-guide/')) . '"><strong>Connectivity</strong></a> و <strong>Top Notch / Summit</strong> از سطح Foundation تا Advanced.</li>
+<li><strong>آمادگی آزمون‌های بین‌المللی:</strong> دوره‌های تخصصی <strong>IELTS</strong>، <strong>TOEFL</strong>، <strong>FCE</strong> و <strong>CAE</strong> با تمرین آزمون‌های ماک و بازخورد دقیق رایتینگ و اسپیکینگ.</li>
+</ul>
+<h2>کلاس انگلیسی حضوری در شهرری یا آنلاین؟</h2>
+<p>اگر ساکن شهرری، دولت‌آباد، باقرشهر، کهریزک، جوانمرد قصاب، صفائیه یا فیروزآبادی هستید، <a href="' . esc_url($inperson) . '">کلاس حضوری شهرری</a> بهترین گزینه بدون ترافیک مرکز تهران است (شنبه تا پنجشنبه، ۹ تا ۲۱). همچنین اگر برنامه کاری یا تحصیلی شلوغی دارید، <a href="' . esc_url($online) . '">کلاس آنلاین زبان غزال</a> با همان اساتید، پنل تکالیف و کارنامه ترمی در دسترس است. لیست کامل دوره‌ها را در صفحه <a href="' . esc_url($courses) . '">دوره‌های زبان انگلیسی</a> ببینید.</p>
+<h2>کلاس کودکان و زبان آلمانی</h2>
+<p>برای کودکان ۵ تا ۱۱ سال، بخش مجزای <a href="' . esc_url($school) . '">مدرسه زبان و فونیکس کودکان غزال</a> فعال است. برای یادگیری آلمانی نیز به صفحه <a href="' . esc_url($german) . '">کلاس آلمانی شهرری</a> مراجعه کنید.</p>
+<h2>سؤالات رایج کلاس انگلیسی شهرری</h2>
+' . $faq . '
+<p><a href="' . esc_url($level) . '">ثبت‌نام تعیین سطح رایگان انگلیسی</a> · <a href="' . esc_url($local) . '">آموزشگاه زبان شهرری</a></p>';
+}
+
+function ghazal_seo_german_html() {
+    $level = home_url('/تعیین-سطح/');
+    $local = home_url('/amoozeshgah-zabane-shahrrey/');
+    $inperson = home_url('/in-person-class/');
+    $online = home_url('/دوره-آنلاین/');
+    $english = home_url('/kelas-english-shahrrey/');
+    $why_de = home_url('/learning-german-why-ghazal-academy-articles/');
+    $faq = '';
+    foreach (ghazal_seo_german_faq_items() as $row) {
+        $faq .= '<h3>' . esc_html($row['q']) . '</h3><p>' . esc_html($row['a']) . '</p>';
+    }
+    return '<h1>کلاس آلمانی شهرری | آموزش زبان آلمانی A1 تا B2 در آموزشگاه غزال</h1>
+<p>دپارتمان <strong>کلاس آلمانی شهرری</strong> در آموزشگاه زبان غزال ویژه متقاضیان مهاجرت تحصیلی، آوسبیلدونگ، مهاجرت کاری و آمادگی آزمون‌های رسمی <strong>گوته (Goethe)</strong> و <strong>تست‌داف</strong> طراحی شده است. کلاس‌ها هم به‌صورت حضوری در شهرری (خیابان ۲۴ متری، شیرمحمدی پلاک ۱۴) و هم به‌صورت آنلاین با پشتیبانی کامل برگزار می‌شوند.</p>
+<h2>سطح‌بندی دوره‌های زبان آلمانی غزال (CEFR)</h2>
+<ul>
+<li><strong>سطح پایه (A1 و A2):</strong> آموزش ساختارمند مکالمه روزمره، تلفظ صحیح و گرامر پایه با مجموعه معتبر <strong>Menschen</strong> — مناسب شروع از صفر.</li>
+<li><strong>سطح میانی (B1 و B2):</strong> تقویت مهارت نوشتار رسمی، درک مطلب و مکالمه روان برای مصاحبه سفارت، پذیرش دانشگاه و آزمون‌های رسمی گوته.</li>
+</ul>
+<h2>مزایای کلاس آلمانی در شهرری (بدون رفت‌وآمد به مرکز تهران)</h2>
+<p>اگر در جنوب تهران (شهرری، دولت‌آباد، باقرشهر، صفائیه و کهریزک) هستید، می‌توانید با کیفیت اساتید متخصص در <a href="' . esc_url($inperson) . '">کلاس حضوری</a> یا <a href="' . esc_url($online) . '">کلاس آنلاین غزال</a> شرکت کنید. تلفن مشاوره: <a href="tel:+982155912206">021-55912206</a>. همچنین اگر هنوز مطمئن نیستید، مقاله <a href="' . esc_url($why_de) . '">چرا باید زبان آلمانی یاد بگیریم؟</a> را بخوانید. برای زبان انگلیسی هم صفحه <a href="' . esc_url($english) . '">کلاس انگلیسی شهرری</a> را ببینید.</p>
+<h2>سؤالات رایج کلاس آلمانی شهرری</h2>
+' . $faq . '
+<p><a href="' . esc_url($level) . '">ثبت‌نام تعیین سطح رایگان آلمانی</a> · <a href="' . esc_url($local) . '">آموزشگاه زبان شهرری</a></p>';
+}
+
+function ghazal_seo_ensure_page($slug, $title, $html, $meta_title, $meta_desc, $focus) {
+    $existing = get_page_by_path($slug);
+    if ($existing instanceof WP_Post) {
+        wp_update_post([
+            'ID' => (int) $existing->ID,
+            'post_title' => $title,
+            'post_content' => $html,
+            'post_status' => 'publish',
+            'post_name' => $slug,
+        ]);
+        ghazal_seo_set_rank_math((int) $existing->ID, $meta_title, $meta_desc, $focus);
+        return (int) $existing->ID;
+    }
+    $id = wp_insert_post([
+        'post_title' => $title,
+        'post_name' => $slug,
+        'post_status' => 'publish',
+        'post_type' => 'page',
+        'post_content' => $html,
+        'post_author' => 1,
+    ], true);
+    if (is_wp_error($id)) {
+        return 0;
+    }
+    ghazal_seo_set_rank_math((int) $id, $meta_title, $meta_desc, $focus);
+    return (int) $id;
+}
+
+function ghazal_seo_ensure_landing_page() {
+    return ghazal_seo_ensure_page(
+        'amoozeshgah-zabane-shahrrey',
+        'آموزشگاه زبان شهرری',
+        ghazal_seo_landing_html(),
+        'آموزشگاه زبان شهرری | غزال جنوب تهران',
+        'آموزشگاه زبان غزال در شهرری، خیابان ۲۴ متری شیرمحمدی پلاک ۱۴؛ کلاس انگلیسی و آلمانی حضوری و آنلاین، تعیین سطح و دوره TTC در جنوب تهران.',
+        'آموزشگاه زبان شهرری,آموزشگاه زبان جنوب تهران,کلاس زبان شهرری'
+    );
+}
+
+function ghazal_seo_ensure_spoke_pages() {
+    $ids = [];
+    $ids['english'] = ghazal_seo_ensure_page(
+        'kelas-english-shahrrey',
+        'کلاس انگلیسی شهرری',
+        ghazal_seo_english_html(),
+        'کلاس انگلیسی شهرری | آموزشگاه زبان غزال',
+        'کلاس انگلیسی حضوری و آنلاین در شهرری، جنوب تهران؛ تعیین سطح، برنامه منعطف و آموزشگاه غزال در شیرمحمدی پلاک ۱۴.',
+        'کلاس انگلیسی شهرری,آموزشگاه زبان شهرری'
+    );
+    $ids['german'] = ghazal_seo_ensure_page(
+        'kelas-almani-shahrrey',
+        'کلاس آلمانی شهرری',
+        ghazal_seo_german_html(),
+        'کلاس آلمانی شهرری | آموزشگاه زبان غزال',
+        'کلاس آلمانی در شهرری، حضوری یا آنلاین؛ تعیین سطح و برنامه در آموزشگاه زبان غزال جنوب تهران.',
+        'کلاس آلمانی شهرری,آموزشگاه زبان شهرری'
+    );
+    return $ids;
+}
+
+function ghazal_seo_enable_product_sitemap() {
+    $opt = get_option('rank-math-options-sitemap');
+    if (!is_array($opt)) {
+        $opt = [];
+    }
+    $opt['pt_product_sitemap'] = 'on';
+    $opt['pt_product_include_images'] = 'on';
+    update_option('rank-math-options-sitemap', $opt);
+}
+
+function ghazal_seo_draft_dummy_teachers() {
+    $q = new WP_Query([
+        'post_type' => 'any',
+        'post_status' => ['publish', 'draft'],
+        'posts_per_page' => 20,
+        's' => 'شکرینو',
+        'fields' => 'ids',
+        'suppress_filters' => true,
+    ]);
+    foreach ($q->posts as $id) {
+        $title = get_the_title($id);
+        if (is_string($title) && strpos($title, 'شکرینو') !== false) {
+            wp_update_post(['ID' => (int) $id, 'post_status' => 'draft']);
+        }
+    }
+}
+
+function ghazal_seo_apply_persisted($force = false) {
+    $flag = get_option('ghazal_seo_applied_version');
+    if (!$force && $flag === GHAZAL_SEO_VERSION) {
+        return ['skipped' => true, 'version' => GHAZAL_SEO_VERSION];
+    }
+
+    $done = ['slugs' => [], 'meta' => [], 'landing' => 0, 'spokes' => []];
+
+    foreach (ghazal_seo_slug_fixes() as $id => $slug) {
+        $post = get_post((int) $id);
+        if (!$post) {
+            continue;
+        }
+        if ($post->post_name !== $slug) {
+            wp_update_post(['ID' => (int) $id, 'post_name' => $slug]);
+            $done['slugs'][] = (int) $id;
+        }
+    }
+
+    foreach (ghazal_seo_meta_map() as $id => $row) {
+        if (!get_post($id)) {
+            continue;
+        }
+        ghazal_seo_set_rank_math($id, $row['title'], $row['description'], $row['focus']);
+        $done['meta'][] = (int) $id;
+    }
+
+    $school = get_post(7713);
+    if ($school instanceof WP_Post) {
+        wp_update_post([
+            'ID' => 7713,
+            'post_title' => 'فونیکس کودکان شهرری',
+            'post_content' => ghazal_seo_school_html(),
+        ]);
+        ghazal_seo_set_rank_math(
+            7713,
+            'فونیکس کودکان شهرری | مدرسه زبان غزال',
+            'فونیکس و کلاس زبان کودک در شهرری؛ مدرسه زبان غزال جدا از کلاس بزرگسال، در جنوب تهران.',
+            'فونیکس کودکان شهرری,آموزش زبان کودکان شهرری'
+        );
+    }
+
+    $done['landing'] = ghazal_seo_ensure_landing_page();
+    $done['spokes'] = ghazal_seo_ensure_spoke_pages();
+    ghazal_seo_enable_product_sitemap();
+    ghazal_seo_draft_dummy_teachers();
+
+    update_option('ghazal_seo_applied_version', GHAZAL_SEO_VERSION);
+    if (function_exists('flush_rewrite_rules')) {
+        flush_rewrite_rules(false);
+    }
+    if (has_action('litespeed_purge_all')) {
+        do_action('litespeed_purge_all');
+    }
+
+    return $done;
+}
+
+function ghazal_seo_watch_targets() {
+    return [
+        [
+            'id' => 'home',
+            'url' => home_url('/'),
+            'expect_status' => 200,
+            'title_contains' => 'غزال',
+            'body_contains' => '35.5918532',
+            'forbid' => ['محصوب', 'پکیچ'],
+        ],
+        [
+            'id' => 'english-rey',
+            'url' => home_url('/kelas-english-shahrrey/'),
+            'expect_status' => 200,
+            'title_contains' => 'انگلیسی',
+            'html_contains' => '<h1',
+        ],
+        [
+            'id' => 'german-rey',
+            'url' => home_url('/kelas-almani-shahrrey/'),
+            'expect_status' => 200,
+            'title_contains' => 'آلمانی',
+            'html_contains' => '<h1',
+        ],
+        [
+            'id' => 'landing-rey',
+            'url' => home_url('/amoozeshgah-zabane-shahrrey/'),
+            'expect_status' => 200,
+            'title_contains' => 'شهرری',
+            'html_contains' => '<h1',
+        ],
+        [
+            'id' => 'phonics-rey',
+            'url' => home_url('/ghazal-school/'),
+            'expect_status' => 200,
+            'title_contains' => 'فونیکس',
+            'html_contains' => '<h1',
+        ],
+        [
+            'id' => 'login',
+            'url' => home_url('/login/'),
+            'expect_status' => 200,
+            'final_contains' => 'login=true',
+        ],
+        [
+            'id' => 'ttc',
+            'url' => home_url('/course-ttc/'),
+            'expect_status' => 200,
+            'title_contains' => 'TTC',
+            'html_contains' => 'ghazal-seo',
+        ],
+        [
+            'id' => 'online',
+            'url' => home_url('/دوره-آنلاین/'),
+            'expect_status' => 200,
+            'title_contains' => 'آنلاین',
+            'forbid_exact_desc' => '14',
+        ],
+        [
+            'id' => 'contact',
+            'url' => home_url('/contact-us/'),
+            'expect_status' => 200,
+            'title_contains' => 'تماس',
+            'forbid_exact_desc' => '14',
+        ],
+        [
+            'id' => 'calendar',
+            'url' => home_url('/تقویم-آموزشی/'),
+            'expect_status' => 200,
+            'title_contains' => 'تقویم',
+        ],
+        [
+            'id' => 'robots',
+            'url' => home_url('/robots.txt'),
+            'expect_status' => 200,
+            'body_contains' => 'sitemap_index.xml',
+        ],
+        [
+            'id' => 'sitemap',
+            'url' => home_url('/sitemap_index.xml'),
+            'expect_status' => 200,
+            'body_contains' => '<sitemapindex',
+        ],
+        [
+            'id' => 'llms',
+            'url' => home_url('/llms.txt'),
+            'expect_status' => 200,
+            'body_contains' => 'ghazalify.com',
+        ],
+        [
+            'id' => 'connectivity',
+            'url' => home_url('/connectivity-book-guide/'),
+            'expect_status' => 200,
+            'title_contains' => 'Connectivity',
+            'html_contains' => '<h1',
+        ],
+        [
+            'id' => 'wider-world',
+            'url' => home_url('/wider-world-book-guide/'),
+            'expect_status' => 200,
+            'title_contains' => 'Wider World',
+            'html_contains' => '<h1',
+        ],
+    ];
+}
+
+function ghazal_seo_watch_title($html) {
+    if (!preg_match('#<title[^>]*>(.*?)</title>#is', $html, $m)) {
+        return '';
+    }
+    return trim(html_entity_decode(preg_replace('/\s+/', ' ', $m[1]), ENT_QUOTES, 'UTF-8'));
+}
+
+function ghazal_seo_watch_meta_desc($html) {
+    if (preg_match('#<meta[^>]+name=["\']description["\'][^>]+content=["\'](.*?)["\']#is', $html, $m)) {
+        return trim(html_entity_decode($m[1], ENT_QUOTES, 'UTF-8'));
+    }
+    return '';
+}
+
+function ghazal_seo_watch_fetch($url) {
+    $response = wp_remote_get($url, [
+        'timeout' => 20,
+        'redirection' => 5,
+        'sslverify' => true,
+        'user-agent' => 'GhazalSeoWatch/' . GHAZAL_SEO_VERSION,
+        'headers' => ['X-Ghazal-Seo-Watch' => '1'],
+    ]);
+    if (is_wp_error($response)) {
+        return [
+            'ok' => false,
+            'status' => 0,
+            'final' => '',
+            'body' => '',
+            'error' => $response->get_error_message(),
+        ];
+    }
+    $final = $url;
+    if (isset($response['http_response']) && is_object($response['http_response'])
+        && method_exists($response['http_response'], 'get_response_object')) {
+        $ro = $response['http_response']->get_response_object();
+        if (is_object($ro) && !empty($ro->url)) {
+            $final = (string) $ro->url;
+        }
+    }
+    $code = (int) wp_remote_retrieve_response_code($response);
+    $location = (string) wp_remote_retrieve_header($response, 'location');
+    if ($code >= 300 && $code < 400 && $location !== '') {
+        $final = $location;
+    }
+    return [
+        'ok' => true,
+        'status' => $code,
+        'final' => $final,
+        'body' => (string) wp_remote_retrieve_body($response),
+        'error' => '',
+    ];
+}
+
+function ghazal_seo_watch_run() {
+    $fails = [];
+    $oks = [];
+    foreach (ghazal_seo_watch_targets() as $t) {
+        $got = ghazal_seo_watch_fetch($t['url']);
+        $id = $t['id'];
+        if (!$got['ok'] || $got['status'] < 1) {
+            $fails[] = $id . ': fetch ' . ($got['error'] !== '' ? $got['error'] : 'empty');
+            continue;
+        }
+        if ((int) $got['status'] !== (int) $t['expect_status']) {
+            $fails[] = $id . ': HTTP ' . $got['status'] . ' expected ' . $t['expect_status'];
+            continue;
+        }
+        $html = $got['body'];
+        $title = ghazal_seo_watch_title($html);
+        if (!empty($t['title_contains']) && mb_stripos($title, $t['title_contains']) === false) {
+            $fails[] = $id . ': title missing «' . $t['title_contains'] . '»';
+            continue;
+        }
+        if (!empty($t['html_contains']) && strpos($html, $t['html_contains']) === false) {
+            $fails[] = $id . ': html missing ' . $t['html_contains'];
+            continue;
+        }
+        if (!empty($t['body_contains']) && strpos($html, $t['body_contains']) === false) {
+            $fails[] = $id . ': body missing ' . $t['body_contains'];
+            continue;
+        }
+        if (!empty($t['final_contains']) && strpos($got['final'], $t['final_contains']) === false
+            && strpos($html, $t['final_contains']) === false) {
+            $fails[] = $id . ': redirect missed ' . $t['final_contains'];
+            continue;
+        }
+        if (!empty($t['forbid']) && is_array($t['forbid'])) {
+            foreach ($t['forbid'] as $bad) {
+                if ($bad !== '' && strpos($html, $bad) !== false) {
+                    $fails[] = $id . ': still has «' . $bad . '»';
+                    continue 2;
+                }
+            }
+        }
+        if (!empty($t['forbid_exact_desc']) && ghazal_seo_watch_meta_desc($html) === $t['forbid_exact_desc']) {
+            $fails[] = $id . ': meta description still «' . $t['forbid_exact_desc'] . '»';
+            continue;
+        }
+        $oks[] = $id;
+    }
+    return [
+        'ok' => $fails === [],
+        'checked' => count($oks) + count($fails),
+        'passed' => $oks,
+        'failed' => $fails,
+        'at' => gmdate('c'),
+    ];
+}
+
+function ghazal_seo_mm_config() {
+    static $cfg = null;
+    if ($cfg !== null) {
+        return $cfg;
+    }
+    $paths = [
+        WP_CONTENT_DIR . '/ghazal-seo-secret.php',
+        dirname(__FILE__) . '/ghazal-seo-secret.php',
+    ];
+    foreach ($paths as $path) {
+        if (is_file($path)) {
+            $loaded = include $path;
+            if (is_array($loaded)) {
+                $cfg = $loaded;
+                return $cfg;
+            }
+        }
+    }
+    $cfg = [];
+    return $cfg;
+}
+
+function ghazal_seo_mm_request($method, $path, $payload = null, $token = '') {
+    $cfg = ghazal_seo_mm_config();
+    $base = rtrim((string) ($cfg['url'] ?? 'https://co.ghazalify.com'), '/');
+    $args = [
+        'method' => $method,
+        'timeout' => 20,
+        'headers' => [
+            'Content-Type' => 'application/json',
+            'Accept' => 'application/json',
+        ],
+    ];
+    if ($token !== '') {
+        $args['headers']['Authorization'] = 'Bearer ' . $token;
+    }
+    if ($payload !== null) {
+        $args['body'] = wp_json_encode($payload);
+    }
+    $response = wp_remote_request($base . $path, $args);
+    if (is_wp_error($response)) {
+        return ['ok' => false, 'error' => $response->get_error_message(), 'status' => 0, 'json' => [], 'token' => ''];
+    }
+    $raw = (string) wp_remote_retrieve_body($response);
+    $json = json_decode($raw, true);
+    $hdr_token = (string) wp_remote_retrieve_header($response, 'token');
+    return [
+        'ok' => wp_remote_retrieve_response_code($response) >= 200 && wp_remote_retrieve_response_code($response) < 300,
+        'status' => (int) wp_remote_retrieve_response_code($response),
+        'json' => is_array($json) ? $json : [],
+        'token' => $hdr_token,
+        'error' => '',
+    ];
+}
+
+function ghazal_seo_mm_login() {
+    $cfg = ghazal_seo_mm_config();
+    $user = (string) ($cfg['username'] ?? '');
+    $pass = (string) ($cfg['password'] ?? '');
+    $existing = (string) ($cfg['token'] ?? '');
+    if ($existing !== '') {
+        return $existing;
+    }
+    if ($user === '' || $pass === '') {
+        return '';
+    }
+    $got = ghazal_seo_mm_request('POST', '/api/v4/users/login', [
+        'login_id' => $user,
+        'password' => $pass,
+    ]);
+    return (string) ($got['token'] ?? '');
+}
+
+function ghazal_seo_watch_message($report, $kind = 'هفتگی') {
+    $ok = !empty($report['ok']);
+    $status = $ok ? 'سبز' : 'قرمز';
+    $lines = [
+        '**گزارش سئو ghazalify.com** (' . $kind . ')',
+        'وضعیت: **' . $status . '** — ' . (int) ($report['checked'] ?? 0) . ' چک',
+    ];
+    $labels = [
+        'home' => 'خانه',
+        'landing-rey' => 'لندینگ شهرری',
+        'english-rey' => 'کلاس انگلیسی شهرری',
+        'german-rey' => 'کلاس آلمانی شهرری',
+        'phonics-rey' => 'فونیکس کودکان',
+        'login' => 'لاگین',
+        'ttc' => 'TTC',
+        'online' => 'دوره آنلاین',
+        'contact' => 'تماس',
+        'calendar' => 'تقویم',
+        'robots' => 'robots.txt',
+        'sitemap' => 'sitemap',
+        'llms' => 'llms.txt',
+        'connectivity' => 'مقاله Connectivity',
+        'wider-world' => 'مقاله Wider World',
+    ];
+    foreach ((array) ($report['passed'] ?? []) as $id) {
+        $lines[] = '• ' . ($labels[$id] ?? $id) . ' ✓';
+    }
+    foreach ((array) ($report['failed'] ?? []) as $fail) {
+        $lines[] = '• ' . $fail;
+    }
+    if (!empty($report['at'])) {
+        $lines[] = 'زمان: `' . $report['at'] . '`';
+    }
+    return implode("\n", $lines);
+}
+
+function ghazal_seo_mm_post($message) {
+    $cfg = ghazal_seo_mm_config();
+    $channel = (string) ($cfg['channel_id'] ?? '');
+    if ($message === '' || $channel === '') {
+        return false;
+    }
+    $token = ghazal_seo_mm_login();
+    if ($token === '') {
+        return false;
+    }
+    $got = ghazal_seo_mm_request('POST', '/api/v4/posts', [
+        'channel_id' => $channel,
+        'message' => $message,
+    ], $token);
+    return !empty($got['ok']);
+}
+
+add_filter('cron_schedules', static function ($schedules) {
+    if (!isset($schedules['weekly'])) {
+        $schedules['weekly'] = [
+            'interval' => 7 * DAY_IN_SECONDS,
+            'display' => 'Once Weekly',
+        ];
+    }
+    return $schedules;
+});
+
+add_action('init', static function () {
+    $force = isset($_GET['ghazal_seo_apply']);
+    ghazal_seo_apply_persisted($force);
+    if ($force && !headers_sent()) {
+        header('X-Ghazal-Seo-Applied: ' . GHAZAL_SEO_VERSION);
+    }
+    if (!wp_next_scheduled('ghazal_seo_weekly_apply')) {
+        wp_schedule_event(time() + HOUR_IN_SECONDS, 'weekly', 'ghazal_seo_weekly_apply');
+    }
+    if (!wp_next_scheduled('ghazal_seo_daily_watch')) {
+        wp_schedule_event(time() + 1800, 'daily', 'ghazal_seo_daily_watch');
+    }
+}, 20);
+
+add_action('ghazal_seo_daily_watch', static function () {
+    $report = ghazal_seo_watch_run();
+    update_option('ghazal_seo_watch_last', $report, false);
+    ghazal_seo_mm_post(ghazal_seo_watch_message($report, 'روزانه'));
+    if (!$report['ok']) {
+        error_log('Ghazal SEO-DAILY-WATCH FAIL: ' . implode(' | ', $report['failed']));
+    }
+});
+
+add_action('ghazal_seo_weekly_apply', static function () {
+    ghazal_seo_apply_persisted(true);
+    $report = ghazal_seo_watch_run();
+    update_option('ghazal_seo_watch_last', $report, false);
+    ghazal_seo_mm_post(ghazal_seo_watch_message($report, 'هفتگی'));
+    if (!$report['ok']) {
+        error_log('Ghazal SEO-WATCH FAIL: ' . implode(' | ', $report['failed']));
+    }
+});
+
+add_action('template_redirect', static function () {
+    if (is_admin() || wp_doing_ajax() || wp_doing_cron()) {
+        return;
+    }
+    $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+    $path = $path === '' ? '/' : $path;
+    $map = ghazal_seo_redirect_map();
+    if (isset($map[$path])) {
+        wp_safe_redirect(home_url($map[$path]), 301);
+        exit;
+    }
+    $decoded = urldecode($path);
+    if (isset($map[$decoded])) {
+        wp_safe_redirect(home_url($map[$decoded]), 301);
+        exit;
+    }
+    if (preg_match('#/پکیچ-آموزشی-اختصاصی-غزال/?$#u', $decoded)) {
+        wp_safe_redirect(home_url('/پکیج-آموزشی-اختصاصی-غزال/'), 301);
+        exit;
+    }
+}, 1);
+
+add_filter('rank_math/frontend/description', static function ($description) {
+    $id = (int) get_queried_object_id();
+    $map = ghazal_seo_meta_map();
+    if ($id && isset($map[$id]['description'])) {
+        return $map[$id]['description'];
+    }
+    $description = html_entity_decode((string) $description, ENT_QUOTES, 'UTF-8');
+    $description = preg_replace('/^14$/', '', $description);
+    return ghazal_seo_fix_typos($description);
+});
+
+add_filter('rank_math/frontend/title', static function ($title) {
+    $id = (int) get_queried_object_id();
+    $map = ghazal_seo_meta_map();
+    if ($id && isset($map[$id]['title'])) {
+        return $map[$id]['title'];
+    }
+    return ghazal_seo_fix_typos((string) $title);
+});
+
+add_filter('the_content', static function ($content) {
+    if (!is_singular()) {
+        return $content;
+    }
+    $content = ghazal_seo_fix_typos((string) $content);
+    $id = (int) get_the_ID();
+    $h1s = ghazal_seo_h1_map();
+    if (isset($h1s[$id]) && !preg_match('/<h1\b/i', $content)) {
+        $content = '<h1 class="ghazal-seo-h1">' . esc_html($h1s[$id]) . '</h1>' . $content;
+    }
+    if (!is_page('amoozeshgah-zabane-shahrrey') && strpos($content, 'ghazal-seo-local') === false) {
+        $box_ids = [5783, 9977, 9729, 10103, 7713, 6143, 6812, 8356];
+        if (is_front_page() || in_array($id, $box_ids, true)) {
+            $content .= ghazal_seo_local_box_html();
+        }
+    }
+    return $content;
+}, 12);
+
+add_filter('elementor/frontend/the_content', static function ($content) {
+    $content = ghazal_seo_fix_typos((string) $content);
+    $id = (int) get_the_ID();
+    $h1s = ghazal_seo_h1_map();
+    if (isset($h1s[$id]) && !preg_match('/<h1\b/i', $content)) {
+        $content = '<h1 class="ghazal-seo-h1">' . esc_html($h1s[$id]) . '</h1>' . $content;
+    }
+    if (!is_page('amoozeshgah-zabane-shahrrey') && strpos($content, 'ghazal-seo-local') === false) {
+        $box_ids = [5783, 9977, 9729, 10103, 7713, 6143, 6812, 8356];
+        if (is_front_page() || in_array($id, $box_ids, true)) {
+            $content .= ghazal_seo_local_box_html();
+        }
+    }
+    return $content;
+}, 12);
+
+add_action('loop_start', static function () {
+    if (is_post_type_archive('teacher') && !did_action('ghazal_seo_teacher_h1')) {
+        echo '<h1 class="ghazal-seo-h1">مدرسان آموزشگاه زبان غزال</h1>';
+        do_action('ghazal_seo_teacher_h1');
+    }
+});
+
+add_filter('body_class', static function ($classes) {
+    $slugs = [
+        'amoozeshgah-zabane-shahrrey',
+        'kelas-english-shahrrey',
+        'kelas-almani-shahrrey',
+        'ghazal-school',
+    ];
+    foreach ($slugs as $slug) {
+        if (is_page($slug)) {
+            $classes[] = 'ghazal-seo-spoke';
+            break;
+        }
+    }
+    return $classes;
+});
+
+add_action('wp_head', static function () {
+    echo "<style id=\"ghazal-seo\">.ghazal-seo-h1{font-size:1.75rem;margin:0 0 1rem}.ghazal-seo-local{margin:1.5rem 0;padding:1rem 1.25rem;border:1px solid #e8e8e8;border-radius:8px;background:#fafafa}.shkrn-archive-title-desc.woocommerce-products-header{display:none!important}.page-id-spoke .page-title-shkrn.entry-title,body.ghazal-seo-spoke .page-title-shkrn.entry-title{display:none!important}</style>\n";
+    $local_pages = [
+        'amoozeshgah-zabane-shahrrey',
+        'kelas-english-shahrrey',
+        'kelas-almani-shahrrey',
+        'ghazal-school',
+    ];
+    $is_spoke = false;
+    foreach ($local_pages as $slug) {
+        if (is_page($slug)) {
+            $is_spoke = true;
+            break;
+        }
+    }
+    // Emit standalone EducationalOrganization JSON-LD only on spoke pages (front page is enriched inside Rank Math's single graph to avoid duplicate org nodes)
+    if ($is_spoke) {
+        $payload = [
+            '@context' => 'https://schema.org',
+            '@type' => 'EducationalOrganization',
+            'name' => 'آموزشگاه زبان غزال',
+            'url' => home_url('/'),
+            'telephone' => '+98-21-55912206',
+            'address' => [
+                '@type' => 'PostalAddress',
+                'streetAddress' => 'خیابان ۲۴ متری، خیابان پیلغوش، خیابان شیرمحمدی، پلاک ۱۴',
+                'addressLocality' => 'شهرری',
+                'addressRegion' => 'تهران',
+                'addressCountry' => 'IR',
+            ],
+            'geo' => [
+                '@type' => 'GeoCoordinates',
+                'latitude' => GHAZAL_SEO_LAT,
+                'longitude' => GHAZAL_SEO_LNG,
+            ],
+            'hasMap' => 'https://maps.google.com/?q=' . GHAZAL_SEO_LAT . ',' . GHAZAL_SEO_LNG,
+            'openingHours' => 'Sa-Th 09:00-21:00',
+            'areaServed' => ['شهرری', 'دولت‌آباد', 'باقرشهر', 'کهریزک', 'جنوب تهران'],
+        ];
+        echo '<script type="application/ld+json" class="ghazal-seo-jsonld">'
+            . wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            . "</script>\n";
+    }
+    // Course schema for key course landing pages
+    $course_schemas = [
+        'kelas-english-shahrrey' => [
+            'name' => 'دوره آموزش زبان انگلیسی در شهرری (حضوری و آنلاین)',
+            'description' => 'کلاس زبان انگلیسی نوجوانان، بزرگسالان و آیلتس با کتاب‌های Connectivity، Wider World و تعیین سطح رایگان در آموزشگاه زبان غزال شهرری.',
+        ],
+        'kelas-almani-shahrrey' => [
+            'name' => 'دوره آموزش زبان آلمانی در شهرری (A1 تا B2)',
+            'description' => 'کلاس زبان آلمانی حضوری و آنلاین در شهرری با کتاب Menschen برای مهاجرت تحصیلی، کاری و آزمون گوته.',
+        ],
+        'ghazal-school' => [
+            'name' => 'دوره فونیکس و زبان انگلیسی کودکان در شهرری (مدرسه زبان غزال)',
+            'description' => 'آموزش زبان انگلیسی کودکان ۵ تا ۱۱ سال با متد فونیکس (Phonics) و کتاب Let\'s Go در محیطی جدا از بزرگسالان.',
+        ],
+        'course-ttc' => [
+            'name' => 'دوره تربیت مدرس زبان انگلیسی (TTC) در شهرری',
+            'description' => 'دوره عملی تربیت مدرس زبان (TTC) در آموزشگاه زبان غزال شهرری با کارگاه‌های تدریس و بازخورد تخصصی.',
+        ],
+    ];
+    foreach ($course_schemas as $c_slug => $c_info) {
+        if (is_page($c_slug)) {
+            $course_ld = [
+                '@context' => 'https://schema.org',
+                '@type' => 'Course',
+                'name' => $c_info['name'],
+                'description' => $c_info['description'],
+                'provider' => [
+                    '@type' => 'EducationalOrganization',
+                    'name' => 'آموزشگاه زبان غزال',
+                    'sameAs' => home_url('/'),
+                ],
+                'inLanguage' => 'fa',
+            ];
+            echo '<script type="application/ld+json" class="ghazal-seo-course">'
+                . wp_json_encode($course_ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                . "</script>\n";
+            break;
+        }
+    }
+    $faq_rows = [];
+    if (is_page('amoozeshgah-zabane-shahrrey')) {
+        $faq_rows = ghazal_seo_faq_items();
+    } elseif (is_page('kelas-english-shahrrey')) {
+        $faq_rows = ghazal_seo_english_faq_items();
+    } elseif (is_page('kelas-almani-shahrrey')) {
+        $faq_rows = ghazal_seo_german_faq_items();
+    }
+    if ($faq_rows !== []) {
+        $faq = [
+            '@context' => 'https://schema.org',
+            '@type' => 'FAQPage',
+            'mainEntity' => [],
+        ];
+        foreach ($faq_rows as $row) {
+            $faq['mainEntity'][] = [
+                '@type' => 'Question',
+                'name' => $row['q'],
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text' => $row['a'],
+                ],
+            ];
+        }
+        echo '<script type="application/ld+json" class="ghazal-seo-faq">'
+            . wp_json_encode($faq, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            . "</script>\n";
+    }
+}, 20);
+
+add_filter('woocommerce_page_title', static function ($title) {
+    if (function_exists('is_shop') && is_shop()) {
+        return 'فروشگاه کتاب آموزشگاه زبان غزال';
+    }
+    return $title;
+});
+
+add_action('send_headers', static function () {
+    if (is_admin() || headers_sent()) {
+        return;
+    }
+    header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+});
+
+add_action('template_redirect', static function () {
+    if (is_admin() || wp_doing_ajax() || wp_doing_cron()) {
+        return;
+    }
+    $is_spoke = is_page(['amoozeshgah-zabane-shahrrey', 'kelas-english-shahrrey', 'kelas-almani-shahrrey', 'ghazal-school']);
+    ob_start(static function ($html) use ($is_spoke) {
+        if (!is_string($html) || $html === '') {
+            return $html;
+        }
+        // Ensure <html lang="fa-IR" dir="rtl"> is always present (fixes missing lang/dir on blog posts)
+        if (preg_match('/<html\b[^>]*>/i', $html, $m) && stripos($m[0], 'lang=') === false) {
+            $html = preg_replace('/<html\b/i', '<html lang="fa-IR" dir="rtl"', $html, 1);
+        }
+        // Remove theme's duplicate hidden <h1> on spoke pages so strictly ONE <h1> exists in DOM
+        if ($is_spoke) {
+            $html = preg_replace('/<h1\b[^>]*class=["\'][^"\']*page-title-shkrn[^"\']*["\'][^>]*>.*?<\/h1>/is', '', $html, 1);
+        }
+        return ghazal_seo_fix_typos($html);
+    });
+}, 20);
+
+add_filter('rank_math/frontend/robots', static function ($robots) {
+    if (function_exists('is_shop') && is_shop()) {
+        $q = new WP_Query([
+            'post_type' => 'product',
+            'post_status' => 'publish',
+            'posts_per_page' => 1,
+            'fields' => 'ids',
+            'no_found_rows' => true,
+        ]);
+        if (!$q->have_posts()) {
+            $robots['index'] = 'noindex';
+        }
+    }
+    return $robots;
+});
+
+add_filter('rank_math/json_ld', static function ($data, $jsonld = null) {
+    unset($jsonld);
+    if (!is_array($data)) {
+        return $data;
+    }
+    foreach ($data as $key => $node) {
+        if (!is_array($node)) {
+            continue;
+        }
+        $types = isset($node['@type']) ? (array) $node['@type'] : [];
+        if (!array_intersect($types, ['Organization', 'EducationalOrganization', 'LocalBusiness'])) {
+            continue;
+        }
+        $data[$key]['geo'] = [
+            '@type' => 'GeoCoordinates',
+            'latitude' => GHAZAL_SEO_LAT,
+            'longitude' => GHAZAL_SEO_LNG,
+        ];
+        $data[$key]['hasMap'] = 'https://maps.google.com/?q=' . GHAZAL_SEO_LAT . ',' . GHAZAL_SEO_LNG;
+        $data[$key]['openingHours'] = 'Sa-Th 09:00-21:00';
+        $data[$key]['areaServed'] = ['شهرری', 'دولت‌آباد', 'باقرشهر', 'کهریزک', 'جنوب تهران'];
+        if (empty($node['address'])) {
+            $data[$key]['address'] = [
+                '@type' => 'PostalAddress',
+                'streetAddress' => 'خیابان ۲۴ متری، خیابان پیلغوش، خیابان شیرمحمدی، پلاک ۱۴',
+                'addressLocality' => 'شهرری',
+                'addressRegion' => 'تهران',
+                'addressCountry' => 'IR',
+            ];
+        }
+        if (empty($node['telephone'])) {
+            $data[$key]['telephone'] = '+98-21-55912206';
+        }
+    }
+    return $data;
+}, 99, 2);
+
+add_filter('rank_math/frontend/canonical', static function ($canonical) {
+    if (!is_string($canonical) || $canonical === '') {
+        return $canonical;
+    }
+    $decoded = urldecode($canonical);
+    return esc_url_raw($decoded);
+});
+
+add_filter('rank_math/sitemap/excluded_post_types', static function ($types) {
+    if (is_array($types)) {
+        unset($types['product']);
+    }
+    return $types;
+});
+
+add_action('wp_footer', static function () {
+    if (is_admin()) {
+        return;
+    }
+    echo <<<'JS'
+<script>
+(function(){
+  var boxes=document.querySelectorAll('.elementor-countdown-wrapper');
+  boxes.forEach(function(box){
+    var nums=box.querySelectorAll('.elementor-countdown-digits');
+    if(!nums.length) return;
+    var allZero=true;
+    nums.forEach(function(n){ if(String(n.textContent||'').replace(/\s+/g,'')!=='0') allZero=false; });
+    if(allZero){ var w=box.closest('.elementor-widget-countdown')||box; w.style.display='none'; }
+  });
+})();
+</script>
+JS;
+}, 99);
