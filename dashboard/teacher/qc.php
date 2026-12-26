@@ -201,7 +201,7 @@ if ($overall >= 90) {
         <div class="row align-items-center g-4">
             <div class="col-lg-5 text-center text-lg-end">
                 <span class="badge bg-secondary mb-2 px-3 py-2"><?= htmlspecialchars($term_title) ?></span>
-                <h1 class="h3 fw-bold text-white mb-2">سیستم کنترل کیفیت اساتید (<bdi dir="ltr">Teacher QC</bdi>)</h1>
+                <h1 class="h3 fw-bold text-white mb-2">سیستم کنترل کیفیت اساتید <bdi dir="ltr">(Teacher QC)</bdi></h1>
                 <p class="text-muted small mb-3">ارزیابی خودکار پارامترهای کلاسی به همراه بازخورد و ارزیابی مستقیم سوپروایزر</p>
                 <div class="d-flex align-items-center justify-content-center justify-content-lg-start gap-3">
                     <span class="badge <?= $badge_class ?> px-3 py-2 fs-6"><?= $badge_text ?></span>
