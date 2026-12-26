@@ -2,6 +2,7 @@
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 $title = 'نقاط قوت و ضعف (Error Gravity)';
+$page_styles = ['../../assets/css/teacher/error-gravity.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/teacher/error-gravity.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -39,7 +40,7 @@ if ($selected_class_id) {
     }
 }
 ?>
-<link href="../../assets/css/teacher/error-gravity.css?v=<?= time() ?>" rel="stylesheet">
+
 <div class="card error-card">
     <div class="card-header text-white">
         <h5 class="mb-0">📝 نقاط قوت و ضعف (Error Gravity)</h5>

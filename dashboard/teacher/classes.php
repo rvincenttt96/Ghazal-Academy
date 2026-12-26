@@ -62,6 +62,7 @@ if (!empty($_GET['action']) && $_GET['action'] == 'get_students') {
 
 $title = 'کلاس‌های من';
 $current_page = 'classes.php';
+$page_styles = ['../../assets/css/teacher/classes.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/teacher/classes.css') ?: 2)];
 require_once 'layout.php';
 require_once '../../includes/alocom-access.php';
 $alocom_login = alocom_panel_login_for_teacher($pdo, (int)$_SESSION['user_id'], $panel_username ?? '');
@@ -79,7 +80,7 @@ $stmt = $pdo->prepare("
 $stmt->execute([$_SESSION['user_id']]);
 $classes = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
-<link href="../../assets/css/teacher/classes.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/teacher/classes.css') ?: 2 ?>" rel="stylesheet">
+
 
 <div class="tc-page-head">
     <div>

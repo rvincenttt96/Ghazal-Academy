@@ -1,6 +1,7 @@
 <?php
 $title = 'Quizzes';
 $current_page = 'quizzes.php';
+$page_styles = ['../../assets/css/quiz-builder.css?v=qb9'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/quiz-builder.php';
@@ -27,7 +28,7 @@ try {
     $list_error = 'الان لیست آزمون در دسترس نیست. یک بار دیگر صفحه را تازه کنید.';
 }
 ?>
-<link href="../../assets/css/quiz-builder.css?v=qb9" rel="stylesheet">
+
 <div class="qb-page">
     <div class="qb-head">
         <div>

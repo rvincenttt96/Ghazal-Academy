@@ -1,5 +1,6 @@
 <?php
 $title = 'Class Lists';
+$page_styles = ['/assets/css/supervisor/supervisor-classes.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/supervisor-classes.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -37,7 +38,7 @@ foreach ($classes as $class) {
 }
 ?>
 
-<link href="/assets/css/supervisor/supervisor-classes.css?v=<?= time() ?>" rel="stylesheet">
+
 
 
 <div class="card class-list-card mb-4">

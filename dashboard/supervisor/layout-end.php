@@ -2,10 +2,7 @@
         </div> <!-- .main-content-wrapper -->
     </div> <!-- .dashboard-layout -->
 
-<link href="/assets/css/liquid-glass.css?v=lg25" rel="stylesheet">
-<link href="/assets/css/supervisor/supervisor-landscape.css?v=s4" rel="stylesheet">
-<link href="/assets/css/supervisor/supervisor-ai.css?v=a7" rel="stylesheet">
-<script src="/assets/js/liquid-glass.js?v=lg23"></script>
+<script src="/assets/js/liquid-glass.js?v=lg24"></script>
 <?php if (($current_page ?? '') !== 'ai-assistance.php'): ?>
 <?php
 $sai_mode = 'dock';

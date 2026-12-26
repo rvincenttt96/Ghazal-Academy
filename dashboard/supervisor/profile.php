@@ -1,5 +1,6 @@
 <?php
 $title = 'پروفایل من';
+$page_styles = ['../../assets/css/teacher/profile.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/teacher/profile.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 
@@ -66,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['avatar'])) {
     }
 }
 ?>
-<link href="../../assets/css/teacher/profile.css?v=<?= time() ?>" rel="stylesheet">
+
 <div class="card profile-card">
     <div class="card-header text-white">
         <h5 class="mb-0">My Profile</h5>

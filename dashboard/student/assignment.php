@@ -1,6 +1,7 @@
 <?php
 $title = 'Assignment';
 $current_page = 'assignment.php';
+$page_styles = ['../../assets/css/quiz-builder.css?v=qb7', '../../assets/css/assignments.css?v=asg5'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/assignments.php';
@@ -45,8 +46,7 @@ $boot = [
 ];
 $pill = $item ? ($item['status_key'] === 'submitted' ? 'ready' : ($item['status_key'] === 'late' ? 'draft' : ($item['status_key'] === 'overdue' ? 'failed' : 'pending'))) : '';
 ?>
-<link href="../../assets/css/quiz-builder.css?v=qb7" rel="stylesheet">
-<link href="../../assets/css/assignments.css?v=asg5" rel="stylesheet">
+
 <div class="qb-page asg-page asg-student-detail" data-asg-student data-boot="<?= assignments_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>

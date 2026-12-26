@@ -1,6 +1,7 @@
 <?php
 $title = 'سازنده قالب ترم‌پلن';
 $current_page = 'term-plan.php';
+$page_styles = ['../../assets/css/term-plan.css?v=tp3'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -30,7 +31,7 @@ try {
 $level_suggestions = array_values($level_suggestions);
 sort($level_suggestions, SORT_NATURAL | SORT_FLAG_CASE);
 ?>
-<link href="../../assets/css/term-plan.css?v=tp3" rel="stylesheet">
+
 <style>
 :root {
     --tpb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);

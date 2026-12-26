@@ -69,10 +69,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['avatar'])) {
 
 $title = 'پروفایل من';
 $current_page = 'profile.php';
+$page_styles = ['../../assets/css/student/student-profile.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/student/student-profile.css') ?: 2)];
 require_once 'layout.php';
 $avatar_preview = !empty($user['avatar']) ? $user['avatar'] : '../../uploads/avatars/daweid-icon-7797704_640.png';
 ?>
-<link href="../../assets/css/student/student-profile.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/student/student-profile.css') ?: 2 ?>" rel="stylesheet">
+
 
 <div class="row g-3">
     <div class="col-12 col-lg-8">

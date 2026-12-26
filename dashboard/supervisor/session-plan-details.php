@@ -2,6 +2,7 @@
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 $title = 'جزئیات برنامه جلسه';
+$page_styles = ['../../assets/css/supervisor/supervisor-session-plan.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/supervisor-session-plan.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -45,7 +46,7 @@ $stmt->execute([$class_id]);
 $plans = $stmt->fetchAll();
 ?>
 
-<link href="../../assets/css/supervisor/supervisor-session-plan.css?v=<?= time() ?>" rel="stylesheet">
+
 
 <div class="card session-details-card">
     <div class="card-header text-white d-flex justify-content-between align-items-center">

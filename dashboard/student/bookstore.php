@@ -1,6 +1,7 @@
 <?php
 $title = 'Book Store';
 $current_page = 'bookstore.php';
+$page_styles = ['../../assets/css/student/student-bookstore.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/student/student-bookstore.css') ?: 6)];
 require_once 'layout.php';
 require_once '../../includes/bookstore.php';
 require_once '../../includes/bookstore-internal.php';
@@ -89,7 +90,7 @@ function student_bookstore_render_order(array $order): void
     <?php
 }
 ?>
-<link href="../../assets/css/student/student-bookstore.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/student/student-bookstore.css') ?: 6 ?>" rel="stylesheet">
+
 <style>
 .bs-num { font-variant-numeric: tabular-nums; }
 .bs-pickup-box {

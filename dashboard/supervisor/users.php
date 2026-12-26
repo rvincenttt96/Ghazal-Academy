@@ -1,5 +1,6 @@
 <?php
 $title = 'مدیریت کاربران';
+$page_styles = ['../../assets/css/supervisor/supervisor-users.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/supervisor-users.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_role('supervisor');
@@ -37,7 +38,7 @@ $students = $students_stmt->fetchAll();
     </div>
 <?php endif; ?>
 
-<link href="../../assets/css/supervisor/supervisor-users.css?v=<?= time() ?>" rel="stylesheet">
+
 
 
 

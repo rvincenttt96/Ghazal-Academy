@@ -3,7 +3,7 @@
     </div> <!-- .dashboard-layout -->
 
 <script src="../../assets/js/bootstrap.min.js"></script>
-<script src="/assets/js/liquid-glass.js?v=lg23"></script>
+<script src="/assets/js/liquid-glass.js?v=lg24"></script>
 <script src="/assets/js/messenger-global.js?v=mg10"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {

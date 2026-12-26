@@ -7,7 +7,7 @@ require_once 'layout.php';
 require_role('supervisor');
 $sai_mode = 'page';
 ?>
-<link href="/assets/css/supervisor/supervisor-ai.css?v=a7" rel="stylesheet">
+
 <div class="sai-page-wrap">
     <?php require __DIR__ . '/supervisor-ai-chat.php'; ?>
 </div>

@@ -1,6 +1,7 @@
 <?php
 $title = 'Term Plan';
 $current_page = 'term-plan.php';
+$page_styles = ['../../assets/css/term-plan.css?v=tp4'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -25,7 +26,7 @@ $today_type = function_exists('class_live_today_type') ? class_live_today_type()
 $success = trim((string)($_GET['success'] ?? ''));
 $error = trim((string)($_GET['error'] ?? ''));
 ?>
-<link href="../../assets/css/term-plan.css?v=tp4" rel="stylesheet">
+
 <div class="tp-page" id="tpSupListPage">
     <div class="tp-head">
         <div>

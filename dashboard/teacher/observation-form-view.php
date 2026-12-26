@@ -34,9 +34,10 @@ if (!$form) {
 
 $title = 'جزئیات فرم نظارت';
 $current_page = 'observation-forms.php';
+$page_styles = ['../../assets/css/teacher/observation-form-view.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/teacher/observation-form-view.css') ?: 2)];
 require_once 'layout.php';
 ?>
-<link href="../../assets/css/teacher/observation-form-view.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/teacher/observation-form-view.css') ?: 2 ?>" rel="stylesheet">
+
 <style>
     /* Crisp fallback for FontAwesome check/times icons (FontAwesome is not loaded in panel) */
     .observation-section i.fas.fa-check,

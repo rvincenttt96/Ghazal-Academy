@@ -1,5 +1,6 @@
 <?php
 $title = 'Observation Forms';
+$page_styles = ['../../assets/css/supervisor/observation-forms.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/observation-forms.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -18,7 +19,7 @@ $stmt->execute();
 $classes = $stmt->fetchAll();
 ?>
 
-<link href="../../assets/css/supervisor/observation-forms.css?v=<?= time() ?>" rel="stylesheet">
+
 <?php if (!empty($_GET['success'])): ?>
     <div class="alert alert-success alert-dismissible fade show" role="alert">
         <?= htmlspecialchars($_GET['success']) ?>

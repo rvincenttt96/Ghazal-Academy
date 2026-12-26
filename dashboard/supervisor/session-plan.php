@@ -1,5 +1,6 @@
 <?php
 $title = 'session-plan';
+$page_styles = ['../../assets/css/supervisor/supervisor-session-plan.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/supervisor-session-plan.css') ?: 1)];
 require_once 'layout.php'; 
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php'; 
@@ -29,7 +30,7 @@ $stmt = $pdo->prepare("
 $stmt->execute();
 $classes = $stmt->fetchAll();
 ?>
-<link href="../../assets/css/supervisor/supervisor-session-plan.css?v=<?= time() ?>" rel="stylesheet">
+
 <div class="card session-main-card">
     <div class="card-header text-white">
         <h5 class="mb-0">Session Plan</h5>

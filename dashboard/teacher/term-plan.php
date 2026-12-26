@@ -1,6 +1,7 @@
 <?php
 $title = 'طرح درس';
 $current_page = 'term-plan.php';
+$page_styles = ['../../assets/css/term-plan.css?v=tp4'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -14,7 +15,7 @@ $class_ids = array_map(function ($c) { return (int)$c['id']; }, $classes);
 $stats_map = term_plan_classes_stats($pdo, $class_ids);
 $tp_error = trim((string)($_GET['error'] ?? ''));
 ?>
-<link href="../../assets/css/term-plan.css?v=tp4" rel="stylesheet">
+
 <div class="tp-page">
     <div class="tp-head">
         <div>

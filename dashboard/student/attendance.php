@@ -1,6 +1,7 @@
 <?php
 $title = 'Roll Call';
 $current_page = 'attendance.php';
+$page_styles = ['../../assets/css/student/student-attendance.css?v=rc3'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -150,7 +151,7 @@ function student_att_render_cards(array $list, array $att_by_class, array $late_
 }
 ?>
 
-<link href="../../assets/css/student/student-attendance.css?v=rc3" rel="stylesheet">
+
 
 <div class="src-shell">
     <section class="src-head-bar">

@@ -1,6 +1,7 @@
 <?php
 $title = 'کارنامه';
 $current_page = 'report-card.php';
+$page_styles = ['../../assets/css/supervisor/supervisor-report-card.css?v=rc2'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -107,7 +108,7 @@ if ($class_ids) {
 }
 ?>
 
-<link href="../../assets/css/supervisor/supervisor-report-card.css?v=rc2" rel="stylesheet">
+
 
 <div class="rc-sup-shell">
     <div class="rc-sup-head">

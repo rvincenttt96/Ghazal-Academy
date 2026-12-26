@@ -1,6 +1,7 @@
 <?php
 $title = 'آزمون‌ساز';
 $current_page = 'quiz-builder.php';
+$page_styles = ['../../assets/css/quiz-builder.css?v=qb10'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/term-plan.php';
@@ -50,7 +51,7 @@ $boot = [
 ];
 $need_course = $level_key !== '' ? quiz_builder_course_for_level($level_key) : null;
 ?>
-<link href="../../assets/css/quiz-builder.css?v=qb10" rel="stylesheet">
+
 <div class="qb-page" data-qb-teacher data-boot="<?= quiz_builder_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>

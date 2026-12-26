@@ -1,6 +1,7 @@
 <?php
 $title = 'Coursebooks';
 $current_page = 'quiz-books.php';
+$page_styles = ['../../assets/css/quiz-builder.css?v=qb7'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/quiz-builder.php';
@@ -43,7 +44,7 @@ function quiz_books_size($bytes) {
     return round($bytes / 1048576, 1) . ' MB';
 }
 ?>
-<link href="../../assets/css/quiz-builder.css?v=qb7" rel="stylesheet">
+
 <div class="qb-page" data-qb-root data-ajax="ajax-quiz-books.php" data-max-mb="<?= (int)$limit_mb ?>" data-courses="<?= quiz_builder_h(json_encode($courses, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>

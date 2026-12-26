@@ -7,7 +7,9 @@ $msg_role = isset($msg_role) ? strtolower((string)$msg_role) : 'student';
 $msg_user_id = isset($msg_user_id) ? (int)$msg_user_id : (int)($_SESSION['user_id'] ?? 0);
 $is_sup = ($msg_role === 'supervisor');
 ?>
+<?php if (empty($messenger_css_in_head)): ?>
 <link rel="stylesheet" href="../../assets/css/messenger.css?v=msg17">
+<?php endif; ?>
 
 <div class="gzm-root" id="gzmRoot"
      data-role="<?= htmlspecialchars($msg_role, ENT_QUOTES, 'UTF-8') ?>"

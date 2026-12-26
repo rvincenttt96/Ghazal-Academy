@@ -1,5 +1,6 @@
 <?php
 $title = 'Classroom Observation & Teacher Evaluation Form';
+$page_styles = ['../../assets/css/supervisor/observation-form-create.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/observation-form-create.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_role('supervisor');
@@ -26,7 +27,7 @@ if (!$class_info) {
 }
 ?>
 
-<link href="../../assets/css/supervisor/observation-form-create.css?v=<?= time() ?>" rel="stylesheet">
+
 
 <div class="dashboard-header">
     <h1 class="mb-0">Classroom Observation & Teacher Evaluation Form</h1>

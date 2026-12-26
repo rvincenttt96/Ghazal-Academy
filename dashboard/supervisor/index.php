@@ -38,6 +38,7 @@ if (!empty($_GET['action']) && $_GET['action'] == 'get_students_list') {
 // 2. بخش لود صفحه اصلی داشبورد (Command Center UI)
 // ======================================================================
 $title = 'داشبورد سوپروایزر';
+$page_styles = ['../../assets/css/supervisor/supervisor-dashboard.css?v=sd2'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -293,7 +294,7 @@ function sup_dash_svg(string $name): string {
 }
 ?>
 
-<link href="../../assets/css/supervisor/supervisor-dashboard.css?v=sd2" rel="stylesheet">
+
 
 <div class="sd-wrap">
     <!-- 1. Command Hero Header -->

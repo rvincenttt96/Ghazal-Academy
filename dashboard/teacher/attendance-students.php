@@ -175,6 +175,7 @@ if (!$class_id || !rollcall_teacher_owns_class($pdo, $class_id, $teacher_id)) {
 
 $title = 'حضور و غیاب';
 $current_page = 'attendance.php';
+$page_styles = ['../../assets/css/teacher/attendance.css?v=rc3'];
 require_once 'layout.php';
 
 $stmt = $pdo->prepare("SELECT title FROM classes WHERE id = ?");
@@ -225,7 +226,7 @@ foreach ($students as $s) {
 }
 ?>
 
-<link href="../../assets/css/teacher/attendance.css?v=rc3" rel="stylesheet">
+
 
 <div class="trc-shell">
     <section class="trc-panel">

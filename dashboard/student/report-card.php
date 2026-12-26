@@ -17,6 +17,7 @@ $stmt_user = $pdo->prepare("SELECT full_name, username FROM users WHERE id = ?")
 $stmt_user->execute([$user_id]);
 $student_info = $stmt_user->fetch(PDO::FETCH_ASSOC) ?: ['full_name' => '', 'username' => ''];
 
+$page_styles = ['../../assets/css/student/student-report-card.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/student/student-report-card.css') ?: 3)];
 require_once 'layout.php';
 
 $stmt = $pdo->prepare("
@@ -236,7 +237,7 @@ function student_rc_render_mobile_cards(array $rows, array $student_info, array 
 }
 ?>
 
-<link href="../../assets/css/student/student-report-card.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/student/student-report-card.css') ?: 3 ?>" rel="stylesheet">
+
 <style>
     .table { font-variant-numeric: tabular-nums; }
     .rc-st-gen-btn {

@@ -1,5 +1,6 @@
 <?php
 $title = 'تعریف کلاس جدید';
+$page_styles = ['../../assets/css/supervisor/supervisor-terms.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/supervisor-terms.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_role('supervisor');
@@ -27,7 +28,7 @@ $stmt->execute();
 $students = $stmt->fetchAll();
 ?>
 
-<link href="../../assets/css/supervisor/supervisor-terms.css?v=<?= time() ?>" rel="stylesheet">
+
 
 <style>
 /* استایل‌های سفارشی برای درست کردن رنگ منوهای کشویی و اینپوت‌ها در تم دارک */

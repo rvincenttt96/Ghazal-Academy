@@ -1,6 +1,7 @@
 <?php
 $title = 'Quiz';
 $current_page = 'quiz.php';
+$page_styles = ['../../assets/css/quiz-builder.css?v=qb9'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/quiz-builder.php';
@@ -23,7 +24,6 @@ try {
     $exam = null;
 }
 if (!$exam || !is_array($pub)) {
-    echo '<link href="../../assets/css/quiz-builder.css?v=qb9" rel="stylesheet">';
     echo '<div class="qb-page"><div class="qb-empty"><h5>آزمون پیدا نشد</h5><p>یا هنوز ارسال نشده یا برای کلاس شما نیست.</p><p><a class="qb-btn qb-btn-ghost" href="quizzes.php">بازگشت به آزمون‌ها</a></p></div></div>';
     require_once 'layout-end.php';
     exit;
@@ -33,7 +33,6 @@ $boot = [
     'exam_id' => (int)$exam['id'],
 ];
 ?>
-<link href="../../assets/css/quiz-builder.css?v=qb9" rel="stylesheet">
 <div class="qb-page qb-take-page" data-qb-student data-boot="<?= quiz_builder_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>

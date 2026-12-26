@@ -1,6 +1,7 @@
 <?php
 $title = 'Assignments';
 $current_page = 'assignments.php';
+$page_styles = ['../../assets/css/quiz-builder.css?v=qb7', '../../assets/css/assignments.css?v=asg7'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/term-plan.php';
@@ -68,8 +69,7 @@ function asg_sup_day_key(array $class) {
     return 'other';
 }
 ?>
-<link href="../../assets/css/quiz-builder.css?v=qb7" rel="stylesheet">
-<link href="../../assets/css/assignments.css?v=asg7" rel="stylesheet">
+
 <div class="qb-page asg-page" <?= $selected ? 'data-asg-supervisor data-boot="' . assignments_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '"' : 'data-asg-classes' ?>>
     <div class="qb-head">
         <div>

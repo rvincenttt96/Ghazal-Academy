@@ -1,6 +1,7 @@
 <?php
 $title = 'Assignments';
 $current_page = 'assignments.php';
+$page_styles = ['../../assets/css/quiz-builder.css?v=qb7', '../../assets/css/assignments.css?v=asg5'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/assignments.php';
@@ -21,8 +22,7 @@ try {
     $list_error = 'الان لیست تکلیف در دسترس نیست. یک بار دیگر صفحه را تازه کنید.';
 }
 ?>
-<link href="../../assets/css/quiz-builder.css?v=qb7" rel="stylesheet">
-<link href="../../assets/css/assignments.css?v=asg5" rel="stylesheet">
+
 <div class="qb-page asg-page">
     <div class="qb-head">
         <div>

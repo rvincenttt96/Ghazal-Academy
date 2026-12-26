@@ -90,11 +90,24 @@ $teachers_info_active = in_array($current_page, [
     <link rel="icon" type="image/png" href="/assets/icons/favicon-32x32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
     <title>پنل غزال — <?= htmlspecialchars($title) ?></title>
+    <style>
+        html, body { background: #0b0f19; color: #f1f5f9; }
+        @media (max-width: 991.98px) {
+            .sidebar { display: none !important; }
+            .mobile-sidebar:not(.show) { visibility: hidden !important; pointer-events: none !important; }
+        }
+    </style>
     <link href="/assets/css/bootstrap.rtl.min.css" rel="stylesheet">
-    <link href="/assets/css/dashboard-style.css?v=<?= time() ?>" rel="stylesheet">
-    <link href="/assets/css/liquid-glass.css?v=lm1" rel="stylesheet">
+    <link href="/assets/css/dashboard-style.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/dashboard-style.css') ?: 1 ?>" rel="stylesheet">
+    <link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
     <link href="/assets/css/supervisor/supervisor-landscape.css?v=s4" rel="stylesheet">
+    <link href="/assets/css/supervisor/supervisor-ai.css?v=a7" rel="stylesheet">
     <link href="/assets/css/pwa-native.css?v=pwa5" rel="stylesheet">
+    <?php if (!empty($page_styles) && is_array($page_styles)): ?>
+        <?php foreach ($page_styles as $_ps_href): ?>
+    <link href="<?= htmlspecialchars($_ps_href, ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+        <?php endforeach; ?>
+    <?php endif; ?>
     
 <style>
     body, input, button, select, textarea, .form-control {

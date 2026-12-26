@@ -1,6 +1,8 @@
 <?php
 $title = 'پیام‌رسان';
 $current_page = 'messages.php';
+$page_styles = ['../../assets/css/messenger.css?v=msg17'];
+$messenger_css_in_head = true;
 require_once 'layout.php';
 require_role('student');
 

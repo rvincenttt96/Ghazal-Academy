@@ -177,6 +177,7 @@ if (!$class_id || !hw_teacher_owns_class($pdo, $class_id, $teacher_id)) {
 
 $title = 'تکالیف کلاسی';
 $current_page = 'assignments.php';
+$page_styles = ['../../assets/css/teacher/homework.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/teacher/homework.css') ?: 2)];
 require_once 'layout.php';
 
 $stmt = $pdo->prepare("SELECT title FROM classes WHERE id = ? AND teacher_id = ?");
@@ -205,7 +206,7 @@ $attendance_dates = $stmt->fetchAll();
 $today = date('Y-m-d');
 ?>
 
-<link href="../../assets/css/teacher/homework.css?v=<?= time() ?>" rel="stylesheet">
+
 
 <div class="modal fade" id="editHomeworkModal" tabindex="-1">
     <div class="modal-dialog modal-lg">

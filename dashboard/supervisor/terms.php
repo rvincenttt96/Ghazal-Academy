@@ -396,6 +396,7 @@ if (!empty($input_data['action']) && $input_data['action'] == 'set_forward') {
 }
 
 $title = 'ترم و کلاس‌ها';
+$page_styles = ['../../assets/css/supervisor/supervisor-terms.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/supervisor-terms.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -548,7 +549,7 @@ if ($active_tab == 'archived') {
     </div>
 <?php endif; ?>
 
-<link href="../../assets/css/supervisor/supervisor-terms.css?v=<?= time() ?>" rel="stylesheet">
+
 
 <style>
 /* استایل‌های سفارشی برای درست کردن رنگ منوهای کشویی و اینپوت‌ها در تم دارک */

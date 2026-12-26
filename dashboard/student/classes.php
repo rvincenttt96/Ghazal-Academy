@@ -1,5 +1,6 @@
 <?php
 $title = 'My Classes';
+$page_styles = ['../../assets/css/student/student-classes.css?v=alocom-cred1'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -30,7 +31,7 @@ $schedule_types = [
 ];
 ?>
 
-<link href="../../assets/css/student/student-classes.css?v=alocom-cred1" rel="stylesheet">
+
 
 
 <?php if (empty($classes)): ?>

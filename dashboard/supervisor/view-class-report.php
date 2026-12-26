@@ -175,6 +175,7 @@ if (isset($_GET['ajax']) ||
 
 $title = 'کارنامه کلاس';
 $current_page = 'report-card.php';
+$page_styles = ['../../assets/css/supervisor/supervisor-report-card.css?v=rc2'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/quizzes.php';
@@ -229,7 +230,7 @@ $student_ids = array_map(function ($s) { return (int)$s['id']; }, $students);
 $histories = report_card_load_student_histories($pdo, $student_ids);
 ?>
 
-<link href="../../assets/css/supervisor/supervisor-report-card.css?v=rc2" rel="stylesheet">
+
 
 <?php if (empty($students)): ?>
     <div class="card">

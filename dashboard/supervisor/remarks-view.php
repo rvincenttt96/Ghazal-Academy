@@ -1,5 +1,6 @@
 <?php
 $title = 'Remarks';
+$page_styles = ['../../assets/css/supervisor/remarks-view.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/remarks-view.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_role('supervisor');
@@ -36,7 +37,7 @@ while ($row = $stmt->fetch()) {
 }
 ?>
 
-<link href="../../assets/css/supervisor/remarks-view.css?v=<?= time() ?>" rel="stylesheet">
+
 
 <div class="card">
     <div class="card-header bg-danger text-white d-flex justify-content-between py-2">

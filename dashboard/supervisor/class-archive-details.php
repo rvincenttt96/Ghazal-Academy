@@ -1,5 +1,6 @@
 <?php
 $title = 'جزئیات کلاس';
+$page_styles = ['../../assets/css/supervisor/class-details.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/class-details.css') ?: 1)];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_role('supervisor');
@@ -32,7 +33,7 @@ if (!$class_info) {
 }
 ?>
 
-<link href="../../assets/css/supervisor/class-details.css?v=<?= time() ?>" rel="stylesheet">
+
 
 <div class="dashboard-header">
     <h1 class="mb-0">جزئیات کلاس: <?= htmlspecialchars($class_info['title']) ?></h1>

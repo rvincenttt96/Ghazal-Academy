@@ -1,6 +1,7 @@
 <?php
 $title = 'Roll Call';
 $current_page = 'attendance.php';
+$page_styles = ['../../assets/css/supervisor/supervisor-attendance.css?v=rc3'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -117,7 +118,7 @@ function sup_rc_is_today_class(array $class, $today_eng_w, $today_slot, $today_y
 }
 ?>
 
-<link href="../../assets/css/supervisor/supervisor-attendance.css?v=rc3" rel="stylesheet">
+
 
 <div class="rc-cockpit">
     <section class="rc-command">

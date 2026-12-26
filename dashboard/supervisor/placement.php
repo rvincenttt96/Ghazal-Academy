@@ -72,10 +72,11 @@ function placement_day_label($type) {
     return ['even', 'روزهای زوج', 'day-even'];
 }
 
+$page_styles = ['../../assets/css/jalalidatepicker.min.css'];
 require_once 'layout.php';
 ?>
 
-<link type="text/css" rel="stylesheet" href="https://unpkg.com/@majidh1/jalalidatepicker/dist/jalalidatepicker.min.css">
+
 <script type="text/javascript" src="https://unpkg.com/@majidh1/jalalidatepicker/dist/jalalidatepicker.min.js"></script>
 
 <style>

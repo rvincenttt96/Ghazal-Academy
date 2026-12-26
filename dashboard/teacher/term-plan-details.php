@@ -15,6 +15,7 @@ if (!$class) {
 
 $title = 'طرح درس';
 $current_page = 'term-plan-details.php';
+$page_styles = ['../../assets/css/term-plan.css?v=tp4'];
 require_once 'layout.php';
 
 list($progress, $sessions) = term_plan_sessions_payload($pdo, $class);
@@ -30,7 +31,7 @@ $tp_voice = $st_v->fetch(PDO::FETCH_ASSOC);
 
 $cur_session_no = max(1, min((int)$progress['total'], (int)$progress['elapsed']));
 ?>
-<link href="../../assets/css/term-plan.css?v=tp4" rel="stylesheet">
+
 
 <div class="tp-page"
      data-tp-root

@@ -195,10 +195,10 @@ function getDayBadgeClass($type) {
     return ['day-even', 'نامشخص', 'all']; 
 }
 
+$page_styles = ['../../assets/css/jalalidatepicker.min.css', '../../assets/css/supervisor/eas.css?v=eas3'];
 require_once 'layout.php';
 ?>
-<link rel="stylesheet" href="../../assets/css/jalalidatepicker.min.css">
-<link rel="stylesheet" href="../../assets/css/supervisor/eas.css?v=eas3">
+
 
 <div class="eas-shell" id="easShell">
     <div class="dashboard-header">

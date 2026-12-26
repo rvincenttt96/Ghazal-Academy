@@ -173,19 +173,26 @@ $avatar_src = ($avatar_url && trim((string)$avatar_url) !== '') ? $avatar_url : 
     <link rel="icon" type="image/png" href="/assets/icons/favicon-32x32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
     <title>پنل غزال — <?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></title>
+    <style>
+        html, body { background: #0b0f19; color: #f1f5f9; }
+        @media (max-width: 991.98px) {
+            .sidebar { display: none !important; }
+            .mobile-sidebar:not(.show) { visibility: hidden !important; transform: translateX(105%) !important; pointer-events: none !important; }
+        }
+    </style>
     <link href="../../assets/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="../../assets/css/dashboard-style.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/dashboard-style.css') ?: 1 ?>" rel="stylesheet">
     <link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
     <link href="/assets/css/pwa-native.css?v=pwa5" rel="stylesheet">
+    <?php if (!empty($page_styles) && is_array($page_styles)): ?>
+        <?php foreach ($page_styles as $_ps_href): ?>
+    <link href="<?= htmlspecialchars($_ps_href, ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+        <?php endforeach; ?>
+    <?php endif; ?>
     <link href="../../assets/css/teacher/teacher-redesign.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/teacher/teacher-redesign.css') ?: 1 ?>" rel="stylesheet">
     <?php if (!empty($wall) && !empty($wall['css'])): ?>
     <link href="<?= htmlspecialchars($wall['css'], ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <?php endif; ?>
-    <style>
-        @media (max-width: 991.98px) {
-            .sidebar { display: none !important; }
-        }
-    </style>
 </head>
 <body class="lg-app tc-panel-body<?= $wall_class !== '' ? ' ' . htmlspecialchars($wall_class, ENT_QUOTES, 'UTF-8') : '' ?>">
     <?php require_once __DIR__ . '/../../includes/welcome-overlay.php'; ?>

@@ -1,6 +1,7 @@
 <?php
 $title = 'حضور و غیاب';
 $current_page = 'attendance.php';
+$page_styles = ['../../assets/css/teacher/attendance.css?v=rc3'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -74,7 +75,7 @@ function trc_render_group($label, $dot_cls, array $list, $is_offcal = false) {
     <?php
 }
 ?>
-<link href="../../assets/css/teacher/attendance.css?v=rc3" rel="stylesheet">
+
 
 <div class="trc-shell">
     <section class="trc-panel">
