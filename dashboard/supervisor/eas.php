@@ -497,7 +497,7 @@ require_once 'layout.php';
             if ($resolved_time === '' && !empty($class['interviewer_name'])) {
                 $resolved_time = interviews_extract_legacy_time((string)$class['interviewer_name']);
             }
-            $has_int = !empty($class['has_interview']) || !empty($class['interview_date']) || $resolved_sup_id > 0 || $resolved_sup_name !== '';
+            $has_int = !empty($class['has_interview']);
             $int_done = !empty($class['interview_status']) && (int)$class['interview_status'] === 1;
             ?>
             <div class="interview-box <?= $has_int ? 'is-active' : '' ?>" id="interview-box-<?= $cid_int ?>">

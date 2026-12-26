@@ -71,7 +71,7 @@ $stmt = $pdo->query("
     WHERE c.is_deleted = 0
       AND (c.is_archived = 0 OR c.is_archived IS NULL)
       AND " . term_sql_teaching('t') . "
-      AND (e.has_interview = 1 OR (e.interview_date IS NOT NULL AND e.interview_date != '') OR (e.interviewer_name IS NOT NULL AND e.interviewer_name != ''))
+      AND e.has_interview = 1
     ORDER BY e.interview_date ASC, e.interview_time ASC, c.id DESC
 ");
 $all_interviews = $stmt->fetchAll(PDO::FETCH_ASSOC);

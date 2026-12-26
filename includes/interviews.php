@@ -258,12 +258,13 @@ function interviews_ensure_schema(PDO $pdo): void {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         ");
 
-        // Migrate existing legacy rows where interviewer_name or interview_date is filled but interviewer_id is NULL
+        // Migrate existing legacy rows where interviewer_name or interview_date is filled but interviewer_id is NULL (never re-enable disabled interviews)
         $legacy_rows = $pdo->query("
             SELECT class_id, interview_date, interview_time, interviewer_name, interviewer_id, has_interview, interview_status
             FROM eas_management
-            WHERE ((interview_date IS NOT NULL AND interview_date != '') OR (interviewer_name IS NOT NULL AND interviewer_name != ''))
-              AND (interviewer_id IS NULL OR interviewer_id = 0 OR has_interview = 0)
+            WHERE has_interview = 1
+              AND ((interview_date IS NOT NULL AND interview_date != '') OR (interviewer_name IS NOT NULL AND interviewer_name != ''))
+              AND (interviewer_id IS NULL OR interviewer_id = 0)
         ")->fetchAll(PDO::FETCH_ASSOC);
 
         if ($legacy_rows) {
@@ -395,9 +396,23 @@ function interviews_save_eas(PDO $pdo, int $class_id, array $input): array {
     $existing = $st->fetch(PDO::FETCH_ASSOC);
 
     if ($existing) {
-        if (!empty($input['toggle_only'])) {
-            $upd = $pdo->prepare("UPDATE eas_management SET has_interview = ? WHERE class_id = ?");
-            $upd->execute([$has_interview, $class_id]);
+        if ($has_interview === 0) {
+            $upd = $pdo->prepare("
+                UPDATE eas_management
+                SET has_interview = 0,
+                    interviewer_id = NULL,
+                    interviewer_name = NULL,
+                    interview_date = NULL,
+                    interview_time = NULL,
+                    interview_status = 0
+                WHERE class_id = ?
+            ");
+            $upd->execute([$class_id]);
+            $pdo->prepare("UPDATE interview_transfers SET status = 'cancelled', responded_at = NOW() WHERE class_id = ? AND status = 'pending'")
+                ->execute([$class_id]);
+        } elseif (!empty($input['toggle_only'])) {
+            $upd = $pdo->prepare("UPDATE eas_management SET has_interview = 1 WHERE class_id = ?");
+            $upd->execute([$class_id]);
         } else {
             $upd = $pdo->prepare("
                 UPDATE eas_management
