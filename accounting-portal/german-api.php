@@ -334,6 +334,126 @@ try {
         exit;
     }
 
+    if ($action === 'update_student' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $id = (int)($in['id'] ?? 0);
+        if ($id <= 0) throw new RuntimeException('شناسه دانش‌آموز نامعتبر است.');
+        $st = $pdo->prepare("SELECT * FROM german_students WHERE id = ? LIMIT 1");
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) throw new RuntimeException('دانش‌آموز یافت نشد.');
+
+        $first = trim((string)($in['firstName'] ?? $row['firstName']));
+        $last = trim((string)($in['lastName'] ?? $row['lastName']));
+        if ($first === '') throw new RuntimeException('نام دانش‌آموز الزامی است.');
+        $phone = trim((string)($in['phone'] ?? $row['phone']));
+        $level = trim((string)($in['level'] ?? $row['level']));
+        $classType = trim((string)($in['classType'] ?? $row['classType']));
+        $teacher = trim((string)($in['teacherName'] ?? $row['teacherName']));
+        $termId = trim((string)($in['termId'] ?? $row['termId']));
+        $term = trim((string)($in['manualTerm'] ?? $row['manualTerm']));
+        if ($term === '' && $termId !== '') {
+            $tst = $pdo->prepare("SELECT name FROM terms WHERE id = ? LIMIT 1");
+            $tst->execute([$termId]);
+            $term = (string)($tst->fetchColumn() ?: '');
+        }
+        $sessions = max(0, (int)($in['sessionsCount'] ?? $row['sessionsCount']));
+        $total = max(0, (int)($in['totalPayable'] ?? $row['totalPayable']));
+        $paid = max(0, (int)$row['amountPaid']);
+        $debt = max(0, $total - $paid);
+        $status = ga_status($total, $paid);
+        $note = trim((string)($in['note'] ?? ($row['note'] ?? '')));
+
+        $pdo->prepare("
+            UPDATE german_students
+            SET termId = ?, firstName = ?, lastName = ?, phone = ?, level = ?, classType = ?,
+                teacherName = ?, manualTerm = ?, sessionsCount = ?, totalPayable = ?,
+                debt = ?, status = ?, note = ?
+            WHERE id = ?
+        ")->execute([$termId, $first, $last, $phone, $level, $classType, $teacher, $term, $sessions, $total, $debt, $status, $note, $id]);
+
+        echo json_encode(['ok' => true, 'id' => $id, 'debt' => $debt, 'status' => $status], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'clone_from_term' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $sourceTermId = trim((string)($in['sourceTermId'] ?? ''));
+        $targetTermId = trim((string)($in['targetTermId'] ?? ''));
+        if ($sourceTermId === '' || $targetTermId === '' || $sourceTermId === 'all' || $targetTermId === 'all') {
+            throw new RuntimeException('لطفاً ترم مبدأ و ترم مقصد را به‌درستی انتخاب کنید.');
+        }
+        if ($sourceTermId === $targetTermId) {
+            throw new RuntimeException('ترم مبدأ و ترم مقصد نمی‌توانند یکسان باشند.');
+        }
+
+        $tst = $pdo->prepare("SELECT name FROM terms WHERE id = ? LIMIT 1");
+        $tst->execute([$targetTermId]);
+        $targetTermName = trim((string)($tst->fetchColumn() ?: ''));
+
+        $srcSt = $pdo->prepare("SELECT firstName, lastName, phone FROM german_students WHERE termId = ? ORDER BY id ASC");
+        $srcSt->execute([$sourceTermId]);
+        $srcRows = $srcSt->fetchAll(PDO::FETCH_ASSOC);
+        if (!$srcRows) {
+            throw new RuntimeException('هیچ دانش‌آموزی در ترم مبدأ یافت نشد.');
+        }
+
+        $normName = static function (string $f, string $l): string {
+            $s = str_replace(["\xE2\x80\x8C", "\xE2\x80\x8F", 'ي', 'ك'], [' ', ' ', 'ی', 'ک'], $f . ' ' . $l);
+            return mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', $s)), 'UTF-8');
+        };
+        $normPhone = static function (?string $p): string {
+            $d = preg_replace('/\D+/', '', strtr((string)$p, [
+                '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
+                '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',
+            ]));
+            return strlen($d) >= 10 ? substr($d, -10) : '';
+        };
+
+        $existingSt = $pdo->prepare("SELECT firstName, lastName, phone FROM german_students WHERE termId = ?");
+        $existingSt->execute([$targetTermId]);
+        $seenNames = [];
+        $seenPhones = [];
+        foreach ($existingSt->fetchAll(PDO::FETCH_ASSOC) as $ex) {
+            $nm = $normName((string)$ex['firstName'], (string)$ex['lastName']);
+            if ($nm !== '') $seenNames[$nm] = true;
+            $ph = $normPhone($ex['phone'] ?? '');
+            if ($ph !== '') $seenPhones[$ph] = true;
+        }
+
+        $ins = $pdo->prepare("
+            INSERT INTO german_students
+                (termId, firstName, lastName, phone, level, classType, teacherName, manualTerm, sessionsCount, totalPayable, amountPaid, debt, status, note)
+            VALUES (?, ?, ?, ?, '', '', '', ?, 0, 0, 0, 0, 'pending', '')
+        ");
+        $inserted = 0;
+        $skipped = 0;
+        foreach ($srcRows as $r) {
+            $fn = trim((string)$r['firstName']);
+            $ln = trim((string)$r['lastName']);
+            $phRaw = trim((string)($r['phone'] ?? ''));
+            $nm = $normName($fn, $ln);
+            $ph = $normPhone($phRaw);
+            if (($nm !== '' && isset($seenNames[$nm])) || ($ph !== '' && isset($seenPhones[$ph]))) {
+                $skipped++;
+                continue;
+            }
+            $ins->execute([$targetTermId, $fn, $ln, $phRaw, $targetTermName]);
+            if ($nm !== '') $seenNames[$nm] = true;
+            if ($ph !== '') $seenPhones[$ph] = true;
+            $inserted++;
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'inserted' => $inserted,
+            'skipped' => $skipped,
+            'totalSource' => count($srcRows),
+            'targetTermName' => $targetTermName,
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'delete_student' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $in = ga_json_input();
         $id = (int)($in['id'] ?? 0);

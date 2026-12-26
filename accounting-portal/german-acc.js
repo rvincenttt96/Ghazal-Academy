@@ -10,6 +10,7 @@
   var gTerms = [];
   var gTeachers = [];
   var gTermId = '';
+  var gStatusFilter = 'all';
   var enDebtors = [];
   var enDebtorsLoadedAt = 0;
 
@@ -482,6 +483,154 @@
           showToast('ok', 'دانش‌آموز آلمانی با موفقیت ثبت شد.');
           loadGermanStudents();
         }).catch(function (err) {
+          showToast('err', err.message);
+        });
+      });
+    });
+  }
+
+  function openEditStudentModal(student) {
+    var teacherList = gTeachers.length
+      ? gTeachers.map(function (t) { return t.fullName; })
+      : ['هلیا پرتاجلی', 'نیما طهرانی', 'مهران شاهین خو', 'طیبه میرزایی'];
+    var curTeacher = String(student.teacherName || '').trim();
+    if (curTeacher && teacherList.indexOf(curTeacher) === -1) {
+      teacherList = [curTeacher].concat(teacherList);
+    }
+    var teacherOpts = '<option value="">— انتخاب استاد آلمانی —</option>' +
+      teacherList.map(function (nm) {
+        return '<option value="' + esc(nm) + '"' + (nm === curTeacher ? ' selected' : '') + '>' + esc(nm) + '</option>';
+      }).join('') +
+      '<option value="__custom__">+ استاد جدید…</option>';
+    var curClassType = String(student.classType || '').trim();
+    var ctOpts = ['', 'حضوری', 'آنلاین', 'خصوصی'].map(function (ct) {
+      var lbl = ct === '' ? '— انتخاب نوع کلاس —' : ct;
+      return '<option value="' + esc(ct) + '"' + (ct === curClassType ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+    }).join('');
+    var isPending = student.status === 'pending';
+    var html =
+      '<div class="gzg-modal-head">' +
+        '<h3>' + (isPending ? 'تکمیل اطلاعات ترم جدید — ' : 'ویرایش پرونده آلمانی — ') + esc(student.firstName + ' ' + student.lastName) + '</h3>' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
+      '</div>' +
+      (isPending ? '<p style="margin:0 0 12px;padding:8px 12px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#fcd34d;font-size:0.81rem;">اطلاعات کلاس، مدرس و شهریه این دانش‌آموز را تکمیل کنید تا وضعیتش از «در انتظار تکمیل» خارج شود.</p>' : '') +
+      '<form id="gzgEditStuForm" class="gzg-grid">' +
+        '<div class="gzg-field"><label>نام *</label><input name="firstName" required value="' + esc(student.firstName || '') + '"></div>' +
+        '<div class="gzg-field"><label>نام خانوادگی</label><input name="lastName" value="' + esc(student.lastName || '') + '"></div>' +
+        '<div class="gzg-field"><label>شماره موبایل</label><input name="phone" dir="ltr" value="' + esc(student.phone || '') + '" placeholder="09..."></div>' +
+        '<div class="gzg-field"><label>سطح (مثلاً A1.1، A2)</label><input name="level" value="' + esc(student.level || '') + '" placeholder="A1.1"></div>' +
+        '<div class="gzg-field"><label>نوع کلاس</label><select name="classType">' + ctOpts + '</select></div>' +
+        '<div class="gzg-field"><label>استاد آلمانی</label><select name="teacherSelect" id="gzgEditTeacherSel">' + teacherOpts + '</select><input name="teacherCustom" id="gzgEditTeacherCus" placeholder="نام استاد جدید را وارد کنید" style="display:none;margin-top:6px;"></div>' +
+        '<div class="gzg-field"><label>تعداد جلسات</label><input name="sessionsCount" type="number" min="0" value="' + (Number(student.sessionsCount) || 0) + '"></div>' +
+        '<div class="gzg-field"><label>جمع شهریه (تومان)</label><input name="totalPayable" type="number" min="0" value="' + (Number(student.totalPayable) || 0) + '"></div>' +
+        '<div class="gzg-field" style="grid-column:1/-1;"><label>توضیحات</label><input name="note" value="' + esc(student.note || '') + '" placeholder="اختیاری"></div>' +
+        '<div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost" data-close-modal="1">انصراف</button>' +
+          '<button type="submit" class="gzg-btn gzg-btn-primary">ذخیره تغییرات</button>' +
+        '</div>' +
+      '</form>';
+    openModal(html, true, function (wrap) {
+      var form = wrap.querySelector('#gzgEditStuForm');
+      var tSel = wrap.querySelector('#gzgEditTeacherSel');
+      var tCus = wrap.querySelector('#gzgEditTeacherCus');
+      if (tSel && tCus) {
+        tSel.addEventListener('change', function () {
+          var isCustom = tSel.value === '__custom__';
+          tCus.style.display = isCustom ? 'block' : 'none';
+          tCus.required = isCustom;
+          if (isCustom) tCus.focus();
+        });
+      }
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var fd = new FormData(form);
+        var payload = { id: Number(student.id) };
+        fd.forEach(function (v, k) { payload[k] = v; });
+        var chosenTeacher = (payload.teacherSelect === '__custom__') ? String(payload.teacherCustom || '').trim() : String(payload.teacherSelect || '').trim();
+        payload.teacherName = chosenTeacher;
+        delete payload.teacherSelect;
+        delete payload.teacherCustom;
+        var ensureTeacher = (tSel && tSel.value === '__custom__' && chosenTeacher)
+          ? api('/german-api.php?action=create_teacher', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ fullName: chosenTeacher })
+            }).then(function (r) { if (r && Array.isArray(r.teachers)) gTeachers = r.teachers; }).catch(function () {})
+          : Promise.resolve();
+        ensureTeacher.then(function () {
+          return api('/german-api.php?action=update_student', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+        }).then(function () {
+          closeModal();
+          showToast('ok', 'اطلاعات دانش‌آموز آلمانی ذخیره شد.');
+          loadGermanStudents();
+        }).catch(function (err) {
+          showToast('err', err.message);
+        });
+      });
+    });
+  }
+
+  function openCloneTermModal() {
+    if (!gTerms || gTerms.length < 2) {
+      showToast('err', 'حداقل دو ترم برای انتقال لازم است.');
+      return;
+    }
+    var curTarget = (gTermId && gTermId !== 'all') ? String(gTermId) : String(gTerms[0].id);
+    var defaultSource = '';
+    for (var i = 0; i < gTerms.length; i++) {
+      if (String(gTerms[i].id) !== curTarget) { defaultSource = String(gTerms[i].id); break; }
+    }
+    function buildOpts(selId) {
+      return gTerms.map(function (t) {
+        return '<option value="' + esc(t.id) + '"' + (String(t.id) === String(selId) ? ' selected' : '') + '>' + esc(t.name || '') + '</option>';
+      }).join('');
+    }
+    var html =
+      '<div class="gzg-modal-head">' +
+        '<h3>انتقال زبان‌آموزان آلمانی از ترم قبل</h3>' +
+        '<button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-close-modal="1">✕</button>' +
+      '</div>' +
+      '<p style="margin:0 0 14px;color:#cbd5e1;font-size:0.84rem;line-height:1.75;">فقط <strong>نام، نام خانوادگی و موبایل</strong> دانش‌آموزان منتقل می‌شود و فیلدهای کلاس، سطح، استاد و شهریه خالی می‌ماند (وضعیت <strong>در انتظار تکمیل</strong>) تا اپراتور تکمیل کند. نفراتی که از قبل در ترم مقصد ثبت شده باشند، خودکار رد می‌شوند.</p>' +
+      '<form id="gzgCloneForm" class="gzg-grid" style="grid-template-columns:1fr 1fr;">' +
+        '<div class="gzg-field"><label>از ترم (مبدأ)</label><select name="sourceTermId" required>' + buildOpts(defaultSource) + '</select></div>' +
+        '<div class="gzg-field"><label>به ترم (مقصد)</label><select name="targetTermId" required>' + buildOpts(curTarget) + '</select></div>' +
+        '<div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost" data-close-modal="1">انصراف</button>' +
+          '<button type="submit" class="gzg-btn gzg-btn-primary" id="gzgCloneSubmit">انتقال دانش‌آموزان</button>' +
+        '</div>' +
+      '</form>';
+    openModal(html, false, function (wrap) {
+      var form = wrap.querySelector('#gzgCloneForm');
+      var btn = wrap.querySelector('#gzgCloneSubmit');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var src = form.sourceTermId.value;
+        var dst = form.targetTermId.value;
+        if (src === dst) {
+          showToast('err', 'ترم مبدأ و مقصد نمی‌توانند یکسان باشند.');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'در حال انتقال…';
+        api('/german-api.php?action=clone_from_term', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceTermId: src, targetTermId: dst })
+        }).then(function (r) {
+          closeModal();
+          gTermId = dst;
+          var termSel = document.getElementById('gzgTermSelect');
+          if (termSel) termSel.value = dst;
+          gStatusFilter = 'all';
+          showToast('ok', r.inserted + ' دانش‌آموز منتقل شد' + (r.skipped > 0 ? (' (' + r.skipped + ' نفر تکراری رد شد)') : '') + '.');
+          loadGermanStudents();
+        }).catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = 'انتقال دانش‌آموزان';
           showToast('err', err.message);
         });
       });
@@ -1145,19 +1294,44 @@
         '<div class="gzg-stat"><small>مجموع دریافتی</small><strong style="color:#6ee7b7">' + money(gSummary.amountPaid) + ' تومان</strong></div>' +
         '<div class="gzg-stat"><small>مانده بدهی</small><strong style="color:#fcd34d">' + money(gSummary.debt) + ' تومان</strong></div>';
     }
+    var pendingCnt = gStudents.filter(function (s) { return s.status === 'pending'; }).length;
+    var unpaidCnt = gStudents.filter(function (s) { return s.status === 'unpaid'; }).length;
+    var paidCnt = gStudents.filter(function (s) { return s.status === 'paid'; }).length;
+    var filterBar = document.getElementById('gzgStatusFilterBar');
+    if (filterBar) {
+      filterBar.innerHTML = [
+        { k: 'all', lbl: 'همه (' + gStudents.length + ')' },
+        { k: 'pending', lbl: 'در انتظار تکمیل (' + pendingCnt + ')' },
+        { k: 'unpaid', lbl: 'بدهکار (' + unpaidCnt + ')' },
+        { k: 'paid', lbl: 'تسویه‌شده (' + paidCnt + ')' }
+      ].map(function (it) {
+        return '<button type="button" class="gzg-pill' + (gStatusFilter === it.k ? ' is-on' : '') + '" data-stf="' + it.k + '">' + it.lbl + '</button>';
+      }).join('');
+      filterBar.querySelectorAll('[data-stf]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          gStatusFilter = b.getAttribute('data-stf') || 'all';
+          renderDynamicParts();
+        });
+      });
+    }
     var searchInput = document.getElementById('gzgSearchInput');
     var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
-    var rows = !q ? gStudents : gStudents.filter(function (s) {
+    var rows = gStudents.filter(function (s) {
+      if (gStatusFilter !== 'all' && s.status !== gStatusFilter) return false;
+      if (!q) return true;
       return (String(s.firstName || '') + ' ' + String(s.lastName || '') + ' ' + String(s.phone || '') + ' ' + String(s.teacherName || '') + ' ' + String(s.level || '')).toLowerCase().indexOf(q) !== -1;
     });
     var tbody = document.getElementById('gzgTableBody');
     if (tbody) {
       tbody.innerHTML = rows.length ? rows.map(function (s) {
-        var stLabel = s.status === 'paid' ? 'تسویه شده' : (s.status === 'pending' ? 'ثبت اولیه' : 'بدهکار');
+        var stLabel = s.status === 'paid' ? 'تسویه شده' : (s.status === 'pending' ? 'در انتظار تکمیل' : 'بدهکار');
+        var lvlCell = (s.level || s.classType)
+          ? (esc(s.level || '—') + (s.classType ? (' <small style="color:#94a3b8">(' + esc(s.classType) + ')</small>') : ''))
+          : '<span style="color:#64748b">—</span>';
         return '<tr>' +
           '<td><strong>' + esc(s.firstName + ' ' + s.lastName) + '</strong></td>' +
           '<td dir="ltr">' + esc(s.phone || '—') + '</td>' +
-          '<td>' + esc(s.level || '—') + ' <small style="color:#94a3b8">(' + esc(s.classType) + ')</small></td>' +
+          '<td>' + lvlCell + '</td>' +
           '<td>' + esc(s.teacherName || '—') + '</td>' +
           '<td>' + esc(s.manualTerm || '—') + '</td>' +
           '<td><strong>' + (Number(s.sessionsCount) || 0) + '</strong> جلسه <button type="button" class="gzg-btn gzg-btn-ghost gzg-btn-sm" data-act="add-sess" data-id="' + s.id + '">+ جلسه</button></td>' +
@@ -1166,11 +1340,12 @@
           '<td style="color:#fcd34d">' + money(s.debt) + '</td>' +
           '<td><span class="gzg-chip ' + esc(s.status) + '">' + stLabel + '</span></td>' +
           '<td style="display:flex;gap:6px;">' +
+            '<button type="button" class="gzg-btn ' + (s.status === 'pending' ? 'gzg-btn-primary' : 'gzg-btn-ghost') + ' gzg-btn-sm" data-act="edit-stu" data-id="' + s.id + '">' + (s.status === 'pending' ? 'تکمیل اطلاعات' : 'ویرایش') + '</button>' +
             (Number(s.debt) > 0 ? '<button type="button" class="gzg-btn gzg-btn-blue gzg-btn-sm" data-act="paylink-g" data-id="' + s.id + '">لینک پرداخت</button>' : '') +
             (Number(s.debt) > 0 ? '<button type="button" class="gzg-btn gzg-btn-green gzg-btn-sm" data-act="pay-manual" data-id="' + s.id + '">ثبت پرداخت</button>' : '') +
             '<button type="button" class="gzg-btn gzg-btn-danger gzg-btn-sm" data-act="del-stu" data-id="' + s.id + '">حذف</button>' +
           '</td></tr>';
-      }).join('') : '<tr><td colspan="11" style="text-align:center;color:#94a3b8;padding:28px;">هنوز دانش‌آموز آلمانی در این ترم ثبت نشده است.</td></tr>';
+      }).join('') : '<tr><td colspan="11" style="text-align:center;color:#94a3b8;padding:28px;">دانش‌آموزی با این فیلتر یافت نشد.</td></tr>';
 
       tbody.querySelectorAll('[data-act]').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -1178,7 +1353,8 @@
           var id = Number(btn.getAttribute('data-id') || 0);
           var stu = gStudents.find(function (x) { return Number(x.id) === id; });
           if (!stu) return;
-          if (act === 'paylink-g') triggerPaylink('german', id);
+          if (act === 'edit-stu') openEditStudentModal(stu);
+          else if (act === 'paylink-g') triggerPaylink('german', id);
           else if (act === 'add-sess') openAddSessionsModal(stu);
           else if (act === 'pay-manual') openManualPayModal(stu);
           else if (act === 'del-stu') openDeleteConfirmModal(stu);
@@ -1200,6 +1376,7 @@
         '<div class="gzg-head-acts">' +
           '<select id="gzgTermSelect" style="background:#0f111a;border:1px solid rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:8px 12px;font-size:0.86rem;">' + termOptsHtml(true) + '</select>' +
           '<button type="button" class="gzg-btn gzg-btn-ghost" id="gzgReloadBtn">بروزرسانی</button>' +
+          '<button type="button" class="gzg-btn gzg-btn-ghost" id="gzgCloneTermBtn">انتقال از ترم قبل</button>' +
           '<button type="button" class="gzg-btn gzg-btn-blue" id="gzgBulkSmsBtn">پیامک گروهی بدهکاران</button>' +
           '<button type="button" class="gzg-btn gzg-btn-primary" id="gzgNewStuBtn">+ ثبت‌نام جدید آلمانی</button>' +
         '</div>' +
@@ -1207,7 +1384,7 @@
       '<div class="gzg-stats" id="gzgStatsSlot"></div>' +
       '<div class="gzg-card">' +
         '<div class="gzg-card-bar">' +
-          '<strong style="font-size:0.95rem;">لیست زبان‌آموزان آلمانی</strong>' +
+          '<div class="gzg-pills" id="gzgStatusFilterBar" style="margin:0;"></div>' +
           '<input type="text" class="gzg-search" id="gzgSearchInput" placeholder="جستجو نام، موبایل، استاد یا سطح…">' +
         '</div>' +
         '<div class="gzg-table-wrap"><table class="gzg-table"><thead><tr>' +
@@ -1230,6 +1407,8 @@
     }
     var relBtn = document.getElementById('gzgReloadBtn');
     if (relBtn) relBtn.addEventListener('click', loadGermanStudents);
+    var cloneBtn = document.getElementById('gzgCloneTermBtn');
+    if (cloneBtn) cloneBtn.addEventListener('click', openCloneTermModal);
     var bulkBtn = document.getElementById('gzgBulkSmsBtn');
     if (bulkBtn) bulkBtn.addEventListener('click', function () { openBulkSmsModal('german', gStudents); });
     var newBtn = document.getElementById('gzgNewStuBtn');
