@@ -13,7 +13,7 @@ if (!$class) {
     exit;
 }
 
-$title = 'Term Plan';
+$title = 'طرح درس';
 $current_page = 'term-plan-details.php';
 require_once 'layout.php';
 
@@ -64,7 +64,7 @@ $cur_session_no = max(1, min((int)$progress['total'], (int)$progress['elapsed'])
         <div class="tp-voice-head">
             <h2>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                <span>ویس پلن کلی ترم (General Term Plan Voice)</span>
+                <span>ویس پلن کلی ترم (<bdi dir="ltr">General Term Plan Voice</bdi>)</span>
             </h2>
             <div class="tp-badges">
                 <span class="tp-voice-pill">مهلت: قبل از جلسه ۳ (۱۰ نمره QC)</span>
@@ -220,18 +220,29 @@ function updateTimerDisplay() {
 
 function pickSupportedAudioMime() {
     if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) {
-        return { mime: '', ext: 'webm' };
+        return { mime: '', ext: 'mp4' };
     }
     const candidates = [
+        { mime: 'audio/mp4', ext: 'mp4' },
         { mime: 'audio/webm;codecs=opus', ext: 'webm' },
         { mime: 'audio/webm', ext: 'webm' },
-        { mime: 'audio/mp4', ext: 'mp4' },
         { mime: 'audio/ogg;codecs=opus', ext: 'ogg' }
     ];
     for (const c of candidates) {
         if (MediaRecorder.isTypeSupported(c.mime)) return c;
     }
-    return { mime: '', ext: 'webm' };
+    return { mime: '', ext: 'mp4' };
+}
+
+let previewObjUrl = null;
+function setPreviewBlob(blob) {
+    const preview = document.getElementById('tpVoicePreview');
+    if (!preview) return;
+    if (previewObjUrl) {
+        try { URL.revokeObjectURL(previewObjUrl); } catch (_) {}
+    }
+    previewObjUrl = URL.createObjectURL(blob);
+    preview.src = previewObjUrl;
 }
 
 async function toggleMicRecording() {
@@ -244,6 +255,11 @@ async function toggleMicRecording() {
         btn.classList.remove('is-recording');
         recText.textContent = 'ضبط مجدد';
         clearInterval(timerInterval);
+        return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        notify('ضبط مستقیم در این مرورگر پشتیبانی نمی‌شود؛ می‌توانید فایل صوتی آماده آپلود کنید.', 'err');
         return;
     }
 
@@ -260,12 +276,11 @@ async function toggleMicRecording() {
 
         mediaRecorder.onstop = () => {
             stream.getTracks().forEach(t => t.stop());
-            const blobType = picked.mime || (audioChunks[0] && audioChunks[0].type) || 'audio/webm';
+            const blobType = picked.mime || (audioChunks[0] && audioChunks[0].type) || 'audio/mp4';
             recordedBlob = new Blob(audioChunks, { type: blobType });
             selectedFile = null;
 
-            const preview = document.getElementById('tpVoicePreview');
-            preview.src = URL.createObjectURL(recordedBlob);
+            setPreviewBlob(recordedBlob);
             document.getElementById('previewWrap').style.display = 'block';
             document.getElementById('btnSaveVoice').style.display = 'inline-flex';
         };
@@ -290,8 +305,7 @@ function handleAudioFileSelect(input) {
     if (input.files && input.files[0]) {
         selectedFile = input.files[0];
         recordedBlob = null;
-        const preview = document.getElementById('tpVoicePreview');
-        preview.src = URL.createObjectURL(selectedFile);
+        setPreviewBlob(selectedFile);
         document.getElementById('previewWrap').style.display = 'block';
         document.getElementById('btnSaveVoice').style.display = 'inline-flex';
     }
@@ -322,7 +336,10 @@ function saveSelectedAudio() {
         body: fd,
         credentials: 'same-origin'
     })
-    .then(r => r.json())
+    .then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+    })
     .then(data => {
         if (data.success) {
             notify(data.message || 'ویس با موفقیت ثبت شد.', 'ok');

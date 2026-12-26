@@ -159,9 +159,7 @@ if (!empty($input_data['action']) && $input_data['action'] === 'save_edit') {
     }
 }
 
-$title = 'Roll Call';
-$current_page = 'attendance.php';
-require_once 'layout.php';
+require_once '../../includes/auth.php';
 require_once '../../includes/db.php';
 require_once '../../includes/jdate.php';
 require_once '../../includes/rollcall.php';
@@ -174,6 +172,10 @@ if (!$class_id || !rollcall_teacher_owns_class($pdo, $class_id, $teacher_id)) {
     header('Location: attendance.php?error=' . urlencode('کلاس یافت نشد یا دسترسی مجاز نیست.'));
     exit;
 }
+
+$title = 'حضور و غیاب';
+$current_page = 'attendance.php';
+require_once 'layout.php';
 
 $stmt = $pdo->prepare("SELECT title FROM classes WHERE id = ?");
 $stmt->execute([$class_id]);
@@ -546,8 +548,11 @@ async function sendLateSms(btn) {
         if (data.ok) {
             btn.classList.add('is-sent');
             btn.textContent = 'تأخیر ثبت شد';
-            setMainStatus(Number(userId), 'present');
-            if (inModal) toggleStatus(String(userId), 'present');
+            if (inModal) {
+                toggleStatus(String(userId), 'present');
+            } else {
+                setMainStatus(Number(userId), 'present');
+            }
         } else {
             btn.disabled = false;
         }

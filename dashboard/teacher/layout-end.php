@@ -1,46 +1,63 @@
-        </div> <!-- .main-content -->
+            </main> <!-- .main-content -->
         </div> <!-- .main-content-wrapper -->
     </div> <!-- .dashboard-layout -->
 
-<link href="/assets/css/liquid-glass.css?v=lg27" rel="stylesheet">
-<?php if (!empty($wall) && !empty($wall['css'])): ?>
-<link href="<?= htmlspecialchars($wall['css']) ?>" rel="stylesheet">
-<?php endif; ?>
+<script src="../../assets/js/bootstrap.min.js"></script>
 <script src="/assets/js/liquid-glass.js?v=lg23"></script>
 <script src="/assets/js/messenger-global.js?v=mg10"></script>
 <script>
-// منوی موبایل
-document.addEventListener('DOMContentLoaded', function() {
-    const mobileMenuToggle = document.getElementById('mobileMenuToggle');
-    const mobileSidebar = document.getElementById('mobileSidebar');
-    
-    if (mobileMenuToggle && mobileSidebar) {
-        const sidebarBackdrop = document.createElement('div');
-        sidebarBackdrop.className = 'sidebar-backdrop';
-        document.body.appendChild(sidebarBackdrop);
-        
-        mobileMenuToggle.addEventListener('click', function(e) {
+document.addEventListener('DOMContentLoaded', function () {
+    const toggleBtn = document.getElementById('mobileMenuToggle');
+    const drawer = document.getElementById('mobileSidebar');
+    const closeBtn = document.getElementById('mobileSidebarClose');
+    if (!toggleBtn || !drawer) return;
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'mobileSidebarBackdrop';
+    backdrop.className = 'sidebar-backdrop';
+    document.body.appendChild(backdrop);
+
+    function setOpen(open) {
+        drawer.classList.toggle('show', open);
+        backdrop.classList.toggle('show', open);
+        toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+        document.documentElement.style.overflow = open ? 'hidden' : '';
+        document.body.style.overflow = open ? 'hidden' : '';
+    }
+
+    toggleBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        setOpen(!drawer.classList.contains('show'));
+    });
+
+    if (closeBtn) {
+        closeBtn.addEventListener('click', function (e) {
             e.preventDefault();
-            mobileSidebar.classList.add('show');
-            sidebarBackdrop.classList.add('show');
-            document.body.style.overflow = 'hidden';
-        });
-        
-        sidebarBackdrop.addEventListener('click', function() {
-            mobileSidebar.classList.remove('show');
-            sidebarBackdrop.classList.remove('show');
-            document.body.style.overflow = '';
-        });
-        
-        const navItems = mobileSidebar.querySelectorAll('.nav-item');
-        navItems.forEach(item => {
-            item.addEventListener('click', function() {
-                mobileSidebar.classList.remove('show');
-                sidebarBackdrop.classList.remove('show');
-                document.body.style.overflow = '';
-            });
+            e.stopPropagation();
+            setOpen(false);
+            toggleBtn.focus();
         });
     }
+
+    backdrop.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && drawer.classList.contains('show')) {
+            setOpen(false);
+            toggleBtn.focus();
+        }
+    });
+
+    drawer.querySelectorAll('.nav-item').forEach(function (item) {
+        item.addEventListener('click', function () {
+            setOpen(false);
+        });
+    });
 });
 </script>
 </body>

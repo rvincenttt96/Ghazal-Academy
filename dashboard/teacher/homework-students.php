@@ -1,9 +1,18 @@
 <?php
-// error_reporting(E_ALL);
-// ini_set('display_errors', 1);
-// ================================
-// بخش AJAX - باید اول اجرا بشه
-// ================================
+require_once '../../includes/auth.php';
+require_once '../../includes/db.php';
+require_once '../../includes/jdate.php';
+require_role('teacher');
+
+$teacher_id = (int)($_SESSION['user_id'] ?? 0);
+
+function hw_teacher_owns_class(PDO $pdo, int $class_id, int $teacher_id): bool {
+    if ($class_id <= 0 || $teacher_id <= 0) return false;
+    $st = $pdo->prepare("SELECT id FROM classes WHERE id = ? AND teacher_id = ? AND is_deleted = 0 LIMIT 1");
+    $st->execute([$class_id, $teacher_id]);
+    return (bool)$st->fetchColumn();
+}
+
 $raw_input = file_get_contents('php://input');
 $input_data = null;
 
@@ -15,19 +24,18 @@ if ($raw_input && strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !==
 
 // AJAX: دریافت داده‌ها
 if (!empty($_GET['action']) && $_GET['action'] == 'get_data') {
-    require_once '../../includes/db.php';
-    require_once '../../includes/jdate.php';
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     header('Pragma: no-cache');
     header('Expires: 0');
     if (ob_get_length()) ob_clean();
-    
+
     $class_id = (int)($_GET['class_id'] ?? 0);
     $jalali_date = trim((string)($_GET['date'] ?? ''));
-    
-    if (!$class_id || !$jalali_date) {
-        echo json_encode(['success' => false, 'message' => 'داده نامعتبر']);
+
+    if (!$class_id || !$jalali_date || !hw_teacher_owns_class($pdo, $class_id, $teacher_id)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'دسترسی غیرمجاز یا داده نامعتبر'], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -85,8 +93,9 @@ if (!empty($input_data['action']) && $input_data['action'] == 'save_edit') {
     $date = trim((string)($input_data['date'] ?? ''));
     $homework = $input_data['homework'] ?? [];
 
-    if (!$class_id || !$date) {
-        echo json_encode(['success' => false, 'message' => 'class_id یا تاریخ نامعتبر']);
+    if (!$class_id || !$date || !hw_teacher_owns_class($pdo, $class_id, $teacher_id)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'دسترسی غیرمجاز یا داده نامعتبر'], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -133,8 +142,8 @@ if (!empty($input_data['action']) && $input_data['action'] == 'delete_homework_d
         $class_id = (int)($input_data['class_id'] ?? 0);
         $jalali_date = trim($input_data['date'] ?? '');
         
-        if (!$class_id || !$jalali_date) {
-            throw new Exception('داده نامعتبر');
+        if (!$class_id || !$jalali_date || !hw_teacher_owns_class($pdo, $class_id, $teacher_id)) {
+            throw new Exception('دسترسی غیرمجاز یا داده نامعتبر');
         }
         
         $gregorian_date = jdate_to_gregorian($jalali_date);
@@ -159,21 +168,20 @@ if (!empty($input_data['action']) && $input_data['action'] == 'delete_homework_d
     }
 }
 
-$title = 'Assignment';
-require_once 'layout.php';
-require_once '../../includes/db.php';
-require_once '../../includes/jdate.php';
-
 $class_id = (int)($_GET['class_id'] ?? 0);
 
-if (!$class_id) {
-    header("Location: homework.php?error=کلاسی انتخاب نشده است.");
+if (!$class_id || !hw_teacher_owns_class($pdo, $class_id, $teacher_id)) {
+    header("Location: assignments.php?error=" . urlencode('کلاس یافت نشد یا دسترسی مجاز نیست.'));
     exit;
 }
 
-$stmt = $pdo->prepare("SELECT title FROM classes WHERE id = ?");
-$stmt->execute([$class_id]);
-$class_title = $stmt->fetchColumn();
+$title = 'تکالیف کلاسی';
+$current_page = 'assignments.php';
+require_once 'layout.php';
+
+$stmt = $pdo->prepare("SELECT title FROM classes WHERE id = ? AND teacher_id = ?");
+$stmt->execute([$class_id, $teacher_id]);
+$class_title = (string)$stmt->fetchColumn();
 
 $stmt = $pdo->prepare("
     SELECT u.id, u.full_name, u.username as student_code

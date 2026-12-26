@@ -1,5 +1,5 @@
 <?php
-$title = 'Messages';
+$title = 'پیام‌رسان و اطلاعیه‌ها';
 $current_page = 'messages.php';
 require_once 'layout.php';
 require_role('teacher');

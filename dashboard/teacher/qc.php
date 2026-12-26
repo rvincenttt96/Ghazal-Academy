@@ -6,7 +6,7 @@ require_once '../../includes/qc.php';
 require_role('teacher');
 
 $teacher_id = (int)($_SESSION['user_id'] ?? 0);
-$title = 'Teacher QC';
+$title = 'کنترل کیفیت (QC)';
 $current_page = 'qc.php';
 require_once 'layout.php';
 
@@ -201,7 +201,7 @@ if ($overall >= 90) {
         <div class="row align-items-center g-4">
             <div class="col-lg-5 text-center text-lg-end">
                 <span class="badge bg-secondary mb-2 px-3 py-2"><?= htmlspecialchars($term_title) ?></span>
-                <h1 class="h3 fw-bold text-white mb-2">سیستم کنترل کیفیت اساتید (Teacher QC)</h1>
+                <h1 class="h3 fw-bold text-white mb-2">سیستم کنترل کیفیت اساتید (<bdi dir="ltr">Teacher QC</bdi>)</h1>
                 <p class="text-muted small mb-3">ارزیابی خودکار پارامترهای کلاسی به همراه بازخورد و ارزیابی مستقیم سوپروایزر</p>
                 <div class="d-flex align-items-center justify-content-center justify-content-lg-start gap-3">
                     <span class="badge <?= $badge_class ?> px-3 py-2 fs-6"><?= $badge_text ?></span>
@@ -534,7 +534,7 @@ if ($overall >= 90) {
                                 } else {
                                     foreach ($rc['deductions'] as $d) {
                                         $has_any_deduction = true;
-                                        echo "<li class='text-danger mb-1'>• رول‌کال: {$d['reason']} (-۱ نمره)</li>";
+                                        echo "<li class='mb-1' style='color:#fda4af;'>• رول‌کال: " . htmlspecialchars((string)($d['reason'] ?? ''), ENT_QUOTES, 'UTF-8') . " (-۱ نمره)</li>";
                                     }
                                 }
 
@@ -544,7 +544,7 @@ if ($overall >= 90) {
                                 } else {
                                     foreach ($qz['deductions'] as $d) {
                                         $has_any_deduction = true;
-                                        echo "<li class='text-danger mb-1'>• نمرات: {$d['reason']} (-۱ نمره)</li>";
+                                        echo "<li class='mb-1' style='color:#fda4af;'>• نمرات: " . htmlspecialchars((string)($d['reason'] ?? ''), ENT_QUOTES, 'UTF-8') . " (-۱ نمره)</li>";
                                     }
                                 }
 
@@ -554,16 +554,16 @@ if ($overall >= 90) {
                                 } else {
                                     foreach ($sp['deductions'] as $d) {
                                         $has_any_deduction = true;
-                                        echo "<li class='text-danger mb-1'>• ترم پلن: {$d['reason']} (-۱ نمره)</li>";
+                                        echo "<li class='mb-1' style='color:#fda4af;'>• ترم پلن: " . htmlspecialchars((string)($d['reason'] ?? ''), ENT_QUOTES, 'UTF-8') . " (-۱ نمره)</li>";
                                     }
                                 }
 
                                 // Error gravity
                                 if (!empty($eg['is_exempt'])) {
                                     echo "<li class='text-warning mb-1'>• ارور گرویتی: این پارامتر توسط سوپروایزر برای این کلاس بی‌اثر اعلام شده و نمره آن بین سایر پارامترها توزیع گردیده است.</li>";
-                                } elseif ($eg['score'] == 0) {
+                                } elseif (($eg['score'] ?? 0) == 0) {
                                     $has_any_deduction = true;
-                                    echo "<li class='text-danger mb-1'>• ارور گرویتی: {$eg['reason']} (۰ از ۱۰)</li>";
+                                    echo "<li class='mb-1' style='color:#fda4af;'>• ارور گرویتی: " . htmlspecialchars((string)($eg['reason'] ?? 'ثبت نشده'), ENT_QUOTES, 'UTF-8') . " (۰ از ۱۰)</li>";
                                 }
 
                                 // Assignments
@@ -572,16 +572,16 @@ if ($overall >= 90) {
                                 } else {
                                     foreach ($asg['deductions'] as $d) {
                                         $has_any_deduction = true;
-                                        echo "<li class='text-danger mb-1'>• بررسی تکالیف: {$d['reason']} (-۱ نمره)</li>";
+                                        echo "<li class='mb-1' style='color:#fda4af;'>• بررسی تکالیف: " . htmlspecialchars((string)($d['reason'] ?? ''), ENT_QUOTES, 'UTF-8') . " (-۱ نمره)</li>";
                                     }
                                 }
 
                                 // Voice plan
                                 if (!empty($vp['is_exempt'])) {
                                     echo "<li class='text-warning mb-1'>• ویس پلن کلی: این پارامتر توسط سوپروایزر برای این کلاس بی‌اثر اعلام شده و نمره آن بین سایر پارامترها توزیع گردیده است.</li>";
-                                } elseif ($vp['score'] == 0) {
+                                } elseif (($vp['score'] ?? 0) == 0) {
                                     $has_any_deduction = true;
-                                    echo "<li class='text-danger mb-1'>• ویس پلن کلی: {$vp['reason']} (۰ از ۱۰)</li>";
+                                    echo "<li class='mb-1' style='color:#fda4af;'>• ویس پلن کلی: " . htmlspecialchars((string)($vp['reason'] ?? 'ثبت نشده'), ENT_QUOTES, 'UTF-8') . " (۰ از ۱۰)</li>";
                                 }
 
                                 if (!$has_any_deduction) {

@@ -1,5 +1,5 @@
 <?php
-$title = 'Assignment';
+$title = 'تکالیف';
 $current_page = 'assignments.php';
 require_once 'layout.php';
 require_once '../../includes/db.php';
@@ -55,7 +55,7 @@ $boot = [
 <div class="qb-page asg-page" data-asg-teacher data-boot="<?= assignments_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>
-            <h1><span>Assignment</span></h1>
+            <h1><span>تکالیف کلاسی</span></h1>
             <p>برای هر جلسهٔ کلاس تکلیف بگذارید. دانش‌آموز تا ۵ عکس یا ویس/فایل پاسخ آپلود می‌کند؛ بعد از بررسی، وضعیت تکلیف را در ۳ حالت کامل، ناقص یا عدم تحویل ثبت کنید.</p>
         </div>
         <?php if ($selected): ?>
@@ -65,14 +65,18 @@ $boot = [
 
     <?php if ($schema_error): ?>
         <div class="qb-empty">
-            <div class="qb-empty-icon">⏳</div>
+            <div class="qb-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
             <h5>جدول تکلیف آماده نشد</h5>
             <p><?= assignments_h($schema_error) ?></p>
         </div>
     <?php elseif (!$selected): ?>
         <?php if (!$classes): ?>
             <div class="qb-empty">
-                <div class="qb-empty-icon">📝</div>
+                <div class="qb-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                </div>
                 <h5>کلاسی برای این ترم نیست</h5>
                 <p>وقتی کلاسی به شما وصل باشد، تعریف تکلیف از اینجا شروع می‌شود.</p>
             </div>
@@ -83,7 +87,7 @@ $boot = [
                 ?>
                     <a class="qb-card" href="assignments.php?class_id=<?= (int)$class['id'] ?>">
                         <div>
-                            <h2><?= assignments_h($class['title']) ?><?= function_exists('class_live_dot') ? class_live_dot($class) : '' ?></h2>
+                            <h2><bdi dir="ltr"><?= assignments_h($class['title']) ?></bdi><?= function_exists('class_live_dot') ? class_live_dot($class) : '' ?></h2>
                             <div class="qb-card-meta">
                                 <?php if (!empty($badge[1])): ?>
                                     <span><?= assignments_h($badge[1]) ?></span>
@@ -98,10 +102,10 @@ $boot = [
     <?php else: ?>
         <div class="qb-class-bar">
             <div>
-                <strong><?= assignments_h($selected['title']) ?></strong>
-                <span class="qb-pill qb-pill-ready"><?= (int)$student_count ?> دانش‌آموز</span>
+                <strong><bdi dir="ltr"><?= assignments_h($selected['title']) ?></bdi></strong>
+                <span class="qb-pill qb-pill-ready" style="font-variant-numeric:tabular-nums;"><?= (int)$student_count ?> دانش‌آموز</span>
             </div>
-            <span>جلسه ۱ تا <?= (int)assignments_session_max() ?></span>
+            <span style="font-variant-numeric:tabular-nums;">جلسه ۱ تا <?= (int)assignments_session_max() ?></span>
         </div>
 
         <form class="qb-builder asg-form" id="asgForm">
@@ -140,7 +144,7 @@ $boot = [
             </div>
         </form>
 
-        <div class="qb-alert" id="asgAlert" hidden></div>
+        <div class="qb-alert" id="asgAlert" role="alert" aria-live="polite" hidden></div>
         <div class="qb-progress" id="asgProgress" hidden>
             <div class="qb-progress-bar"></div>
             <span id="asgProgressText">در حال ذخیره…</span>

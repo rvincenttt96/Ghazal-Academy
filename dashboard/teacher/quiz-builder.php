@@ -1,5 +1,5 @@
 <?php
-$title = 'Quiz Builder';
+$title = 'آزمون‌ساز';
 $current_page = 'quiz-builder.php';
 require_once 'layout.php';
 require_once '../../includes/db.php';
@@ -54,8 +54,8 @@ $need_course = $level_key !== '' ? quiz_builder_course_for_level($level_key) : n
 <div class="qb-page" data-qb-teacher data-boot="<?= quiz_builder_h(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <div class="qb-head">
         <div>
-            <h1><span>Quiz</span> Builder</h1>
-            <p>سوپروایزر PDF دوره را می‌گذارد. شما صفحه و قالب را می‌زنید، بعد «ارسال به کلاس». دانش‌آموز از Quizzes شرکت می‌کند. نمره کلاسی همان Quiz Marks است و اینجا جدا ثبت می‌شود.</p>
+            <h1><span>آزمون‌ساز هوشمند</span></h1>
+            <p>سوپروایزر PDF دوره را می‌گذارد. شما صفحه و قالب را انتخاب و «ارسال به کلاس» را بزنید تا دانش‌آموز در بخش آزمون‌ها شرکت کند.</p>
         </div>
         <?php if ($selected): ?>
             <a class="qb-btn qb-btn-ghost" href="quiz-builder.php">همه کلاس‌ها</a>
@@ -65,7 +65,9 @@ $need_course = $level_key !== '' ? quiz_builder_course_for_level($level_key) : n
     <?php if (!$selected): ?>
         <?php if (!$classes): ?>
             <div class="qb-empty">
-                <div class="qb-empty-icon">📝</div>
+                <div class="qb-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                </div>
                 <h5>کلاسی برای این ترم نیست</h5>
                 <p>وقتی کلاسی به شما وصل باشد، ساخت کوییز از اینجا شروع می‌شود.</p>
             </div>
@@ -77,10 +79,10 @@ $need_course = $level_key !== '' ? quiz_builder_course_for_level($level_key) : n
                 ?>
                     <a class="qb-card" href="quiz-builder.php?class_id=<?= (int)$class['id'] ?>">
                         <div>
-                            <h2><?= quiz_builder_h($class['title']) ?><?= function_exists('class_live_dot') ? class_live_dot($class) : '' ?></h2>
+                            <h2><bdi dir="ltr"><?= quiz_builder_h($class['title']) ?></bdi><?= function_exists('class_live_dot') ? class_live_dot($class) : '' ?></h2>
                             <div class="qb-card-meta">
                                 <?php if ($lk !== ''): ?>
-                                    <span class="qb-pill qb-pill-ready"><?= quiz_builder_h($lk) ?></span>
+                                    <span class="qb-pill qb-pill-ready"><bdi dir="ltr"><?= quiz_builder_h($lk) ?></bdi></span>
                                 <?php else: ?>
                                     <span class="qb-pill qb-pill-failed">سطح نامشخص</span>
                                 <?php endif; ?>
@@ -97,9 +99,9 @@ $need_course = $level_key !== '' ? quiz_builder_course_for_level($level_key) : n
     <?php else: ?>
         <div class="qb-class-bar">
             <div>
-                <strong><?= quiz_builder_h($selected['title']) ?></strong>
+                <strong><bdi dir="ltr"><?= quiz_builder_h($selected['title']) ?></bdi></strong>
                 <?php if ($level_key !== ''): ?>
-                    <span class="qb-pill qb-pill-ready"><?= quiz_builder_h($level_key) ?></span>
+                    <span class="qb-pill qb-pill-ready"><bdi dir="ltr"><?= quiz_builder_h($level_key) ?></bdi></span>
                 <?php endif; ?>
             </div>
             <span>فونتیک <?= quiz_builder_has_phonetics($level_key) ? 'فعال است' : 'برای این سطح نیست' ?></span>
@@ -162,11 +164,11 @@ $need_course = $level_key !== '' ? quiz_builder_course_for_level($level_key) : n
                     </label>
                     <label class="qb-field">
                         <span>از صفحه</span>
-                        <input type="number" name="page_from" id="qbFrom" min="1" value="1">
+                        <input type="number" name="page_from" id="qbFrom" min="1" inputmode="numeric" dir="ltr" value="1">
                     </label>
                     <label class="qb-field">
                         <span>تا صفحه</span>
-                        <input type="number" name="page_to" id="qbTo" min="1" value="4">
+                        <input type="number" name="page_to" id="qbTo" min="1" inputmode="numeric" dir="ltr" value="4">
                     </label>
                     <label class="qb-field">
                         <span>سختی</span>
@@ -195,7 +197,7 @@ $need_course = $level_key !== '' ? quiz_builder_course_for_level($level_key) : n
         <?php endif; ?>
         <?php endif; ?>
 
-        <div class="qb-alert" id="qbAlert" hidden></div>
+        <div class="qb-alert" id="qbAlert" role="alert" aria-live="polite" hidden></div>
         <div class="qb-progress" id="qbProgress" hidden>
             <div class="qb-progress-bar"></div>
             <span id="qbProgressText">در حال استخراج نکته‌های درس و ساخت سؤال‌ها…</span>

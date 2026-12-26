@@ -1,5 +1,5 @@
 <?php
-$title = 'Term Plan';
+$title = 'طرح درس';
 $current_page = 'term-plan.php';
 require_once 'layout.php';
 require_once '../../includes/db.php';
@@ -12,16 +12,21 @@ term_plan_ensure_schema($pdo);
 $classes = term_plan_teacher_classes($pdo, $teacher_id);
 $class_ids = array_map(function ($c) { return (int)$c['id']; }, $classes);
 $stats_map = term_plan_classes_stats($pdo, $class_ids);
+$tp_error = trim((string)($_GET['error'] ?? ''));
 ?>
 <link href="../../assets/css/term-plan.css?v=tp4" rel="stylesheet">
 <div class="tp-page">
     <div class="tp-head">
         <div>
-            <h1><span>Term</span> Plan</h1>
+            <h1>طرح درس <span style="opacity:.75;font-size:.82em">(<bdi dir="ltr">Term Plan</bdi>)</span></h1>
             <p>برنامهٔ جلسات هر کلاس، وضعیت ثبت روش ارائه و ویس پلن کلی ترم</p>
         </div>
-        <span class="tp-count-pill"><?= count($classes) ?> کلاس فعال</span>
+        <span class="tp-count-pill tc-num"><?= count($classes) ?> کلاس فعال</span>
     </div>
+
+    <?php if ($tp_error !== ''): ?>
+        <div class="alert alert-danger mb-3" role="alert" aria-live="polite"><?= term_plan_h($tp_error) ?></div>
+    <?php endif; ?>
 
     <?php if (!$classes): ?>
         <div class="tp-empty">

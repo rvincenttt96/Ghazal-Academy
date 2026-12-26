@@ -1,5 +1,5 @@
 <?php
-$title = 'Material';
+$title = 'منابع آموزشی';
 $current_page = 'material.php';
 require_once 'layout.php';
 require_once '../../includes/db.php';
@@ -75,80 +75,94 @@ $password = $teacher_username; // کلمه عبور برابر با نام کا�
     border-color: rgba(56, 189, 248, 0.3);
 }
 .cred-row {
-    background: rgba(15, 23, 42, 0.6);
+    background: #0b0f19;
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    padding: 0.85rem 1.2rem;
+    border-radius: 14px;
+    padding: 12px 14px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
     gap: 10px;
 }
 .cred-label {
     color: #94a3b8;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
+    font-weight: 700;
     display: flex;
     align-items: center;
     gap: 8px;
-    min-width: 130px;
+    min-width: 112px;
 }
 .cred-value {
-    color: #f1f5f9;
-    font-size: 1.05rem;
-    font-weight: 600;
-    font-family: monospace, 'IRANSansWeb', sans-serif;
-    letter-spacing: 0.5px;
+    color: #f8fafc;
+    font-size: 1rem;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.4px;
     direction: ltr;
     text-align: left;
-    flex-grow: 1;
+    flex: 1 1 160px;
+    min-width: 0;
     word-break: break-all;
+    font-variant-numeric: tabular-nums;
 }
 .btn-copy {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    color: #e2e8f0;
-    padding: 6px 14px;
-    border-radius: 8px;
+    min-height: 44px;
+    background: #162033;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f8fafc;
+    padding: 8px 16px;
+    border-radius: 10px;
     font-size: 0.85rem;
+    font-weight: 700;
     cursor: pointer;
-    transition: all 0.2s;
-    display: flex;
+    transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+    display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     white-space: nowrap;
 }
-.btn-copy:hover {
-    background: rgba(56, 189, 248, 0.2);
-    border-color: #38bdf8;
-    color: #38bdf8;
+.btn-copy:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+    .btn-copy:hover {
+        background: rgba(56, 189, 248, 0.16);
+        border-color: #38bdf8;
+        color: #7dd3fc;
+    }
 }
 .btn-copy.copied {
-    background: rgba(34, 197, 94, 0.2);
-    border-color: #22c55e;
-    color: #4ade80;
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.5);
+    color: #6ee7b7;
 }
 .btn-login-cloud {
+    min-height: 48px;
     background: linear-gradient(135deg, #0284c7, #0369a1);
     color: #fff !important;
     border: none;
-    border-radius: 12px;
-    padding: 14px 28px;
-    font-size: 1.05rem;
-    font-weight: 700;
+    border-radius: 14px;
+    padding: 12px 24px;
+    font-size: 0.98rem;
+    font-weight: 800;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
     text-decoration: none;
-    box-shadow: 0 8px 20px rgba(2, 132, 199, 0.4);
-    transition: all 0.25s ease;
+    transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
     width: 100%;
 }
-.btn-login-cloud:hover {
-    background: linear-gradient(135deg, #0369a1, #075985);
-    transform: translateY(-2px);
-    box-shadow: 0 12px 28px rgba(2, 132, 199, 0.55);
+.btn-login-cloud:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) {
+    .btn-login-cloud:hover { opacity: 0.94; }
+}
+@media (max-width: 576px) {
+    .material-hero { padding: 1.25rem; }
+    .credentials-card { padding: 1.15rem; }
+    .btn-copy { width: 100%; }
 }
 .info-box-item {
     background: rgba(255, 255, 255, 0.03);
@@ -186,7 +200,7 @@ $password = $teacher_username; // کلمه عبور برابر با نام کا�
 }
 .toast-notice {
     position: fixed;
-    bottom: 24px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%) translateY(100px);
     background: #0f172a;
@@ -244,10 +258,10 @@ $password = $teacher_username; // کلمه عبور برابر با نام کا�
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
                 آدرس سامانه:
             </div>
-            <div class="cred-value" id="valCloudUrl"><?= htmlspecialchars($cloud_url) ?></div>
-            <button class="btn-copy" onclick="copyText('<?= htmlspecialchars($cloud_url) ?>', this)">
+            <div class="cred-value" id="valCloudUrl"><bdi dir="ltr"><?= htmlspecialchars($cloud_url, ENT_QUOTES, 'UTF-8') ?></bdi></div>
+            <button type="button" class="btn-copy" data-copy="<?= htmlspecialchars($cloud_url, ENT_QUOTES, 'UTF-8') ?>">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                کپی
+                <span>کپی</span>
             </button>
         </div>
 
@@ -257,10 +271,10 @@ $password = $teacher_username; // کلمه عبور برابر با نام کا�
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                 نام کاربری:
             </div>
-            <div class="cred-value" id="valUsername"><?= htmlspecialchars($teacher_username) ?></div>
-            <button class="btn-copy" onclick="copyText('<?= htmlspecialchars($teacher_username) ?>', this)">
+            <div class="cred-value" id="valUsername"><bdi dir="ltr"><?= htmlspecialchars($teacher_username, ENT_QUOTES, 'UTF-8') ?></bdi></div>
+            <button type="button" class="btn-copy" data-copy="<?= htmlspecialchars($teacher_username, ENT_QUOTES, 'UTF-8') ?>">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                کپی
+                <span>کپی</span>
             </button>
         </div>
 
@@ -270,10 +284,10 @@ $password = $teacher_username; // کلمه عبور برابر با نام کا�
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
                 کلمه عبور:
             </div>
-            <div class="cred-value" id="valPassword"><?= htmlspecialchars($password) ?></div>
-            <button class="btn-copy" onclick="copyText('<?= htmlspecialchars($password) ?>', this)">
+            <div class="cred-value" id="valPassword"><bdi dir="ltr"><?= htmlspecialchars($password, ENT_QUOTES, 'UTF-8') ?></bdi></div>
+            <button type="button" class="btn-copy" data-copy="<?= htmlspecialchars($password, ENT_QUOTES, 'UTF-8') ?>">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                کپی
+                <span>کپی</span>
             </button>
         </div>
 
@@ -344,42 +358,60 @@ $password = $teacher_username; // کلمه عبور برابر با نام کا�
 <div id="copyToast" class="toast-notice">✓ در کلیپ‌بورد کپی شد</div>
 
 <script>
-function copyText(text, btn) {
-    if (!navigator.clipboard) {
-        const textarea = document.createElement('textarea');
-        textarea.value = text;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-        showCopyFeedback(btn);
-        return;
+(function () {
+    function fallbackCopy(val) {
+        try {
+            var ta = document.createElement('textarea');
+            ta.value = val;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, val.length);
+            var ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return !!ok;
+        } catch (e) {
+            return false;
+        }
     }
-    navigator.clipboard.writeText(text).then(function() {
-        showCopyFeedback(btn);
-    }).catch(function() {
-        showCopyFeedback(btn);
-    });
-}
 
-function showCopyFeedback(btn) {
-    const origHtml = btn.innerHTML;
-    btn.classList.add('copied');
-    btn.innerHTML = '✓ کپی شد';
-    
-    const toast = document.getElementById('copyToast');
-    if (toast) {
-        toast.classList.add('show');
-        setTimeout(() => toast.classList.remove('show'), 2200);
+    function showCopyFeedback(btn) {
+        if (!btn._origHtml) btn._origHtml = btn.innerHTML;
+        if (btn._timer) clearTimeout(btn._timer);
+        btn.classList.add('copied');
+        btn.textContent = 'کپی شد';
+        var toast = document.getElementById('copyToast');
+        if (toast) {
+            toast.classList.add('show');
+            clearTimeout(toast._t);
+            toast._t = setTimeout(function () { toast.classList.remove('show'); }, 2000);
+        }
+        btn._timer = setTimeout(function () {
+            btn.classList.remove('copied');
+            btn.innerHTML = btn._origHtml;
+        }, 1600);
     }
-    
-    setTimeout(() => {
-        btn.classList.remove('copied');
-        btn.innerHTML = origHtml;
-    }, 2000);
-}
+
+    document.querySelectorAll('.btn-copy[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var text = btn.getAttribute('data-copy') || '';
+            var fail = function () {
+                if (fallbackCopy(text)) {
+                    showCopyFeedback(btn);
+                } else if (window.ghazalToast) {
+                    window.ghazalToast('کپی خودکار انجام نشد؛ متن را دستی کپی کنید.', 'error');
+                }
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(function () { showCopyFeedback(btn); }).catch(fail);
+                return;
+            }
+            fail();
+        });
+    });
+})();
 </script>
 
 <?php require_once 'layout-end.php'; ?>

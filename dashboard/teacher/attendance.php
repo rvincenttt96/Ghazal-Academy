@@ -1,5 +1,5 @@
 <?php
-$title = 'Roll Call';
+$title = 'حضور و غیاب';
 $current_page = 'attendance.php';
 require_once 'layout.php';
 require_once '../../includes/db.php';

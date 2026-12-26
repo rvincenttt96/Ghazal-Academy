@@ -1,24 +1,23 @@
 <?php
-$title = 'Observation Form Details';
-require_once 'layout.php';
+require_once '../../includes/auth.php';
 require_once '../../includes/db.php';
+require_once '../../includes/jdate.php';
 require_role('teacher');
 
 $form_id = (int)($_GET['id'] ?? 0);
 if (!$form_id) {
-    header("Location: observation-forms.php?error=Form not found.");
+    header("Location: observation-forms.php?error=" . urlencode('فرم نظارت یافت نشد.'));
     exit;
 }
 
-$teacher_id = $_SESSION['user_id'];
+$teacher_id = (int)($_SESSION['user_id'] ?? 0);
 
-// Fetch form details
 $stmt = $pdo->prepare("
-    SELECT 
+    SELECT
         of.*,
-        c.title as class_title,
-        t.title as term_title,
-        u.full_name as teacher_full_name
+        c.title AS class_title,
+        t.title AS term_title,
+        u.full_name AS teacher_full_name
     FROM observation_forms of
     JOIN classes c ON of.class_id = c.id
     JOIN terms t ON c.term_id = t.id
@@ -26,15 +25,54 @@ $stmt = $pdo->prepare("
     WHERE of.id = ? AND of.teacher_id = ?
 ");
 $stmt->execute([$form_id, $teacher_id]);
-$form = $stmt->fetch();
+$form = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$form) {
-    header("Location: observation-forms.php?error=Form not found or access denied.");
+    header("Location: observation-forms.php?error=" . urlencode('فرم یافت نشد یا دسترسی مجاز نیست.'));
     exit;
 }
 
+$title = 'جزئیات فرم نظارت';
+$current_page = 'observation-forms.php';
+require_once 'layout.php';
 ?>
-<link href="../../assets/css/teacher/observation-form-view.css?v=<?= time() ?>" rel="stylesheet">
+<link href="../../assets/css/teacher/observation-form-view.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/teacher/observation-form-view.css') ?: 2 ?>" rel="stylesheet">
+<style>
+    /* Crisp fallback for FontAwesome check/times icons (FontAwesome is not loaded in panel) */
+    .observation-section i.fas.fa-check,
+    .observation-section i.fas.fa-times {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        font-style: normal;
+        font-weight: 800;
+        font-size: 0.78rem;
+        margin-inline-end: 8px;
+    }
+    .observation-section i.fas.fa-check {
+        background: rgba(16, 185, 129, 0.2);
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        color: #6ee7b7 !important;
+    }
+    .observation-section i.fas.fa-check::before { content: '✓'; }
+    .observation-section i.fas.fa-times {
+        background: rgba(148, 163, 184, 0.16);
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        color: #94a3b8 !important;
+    }
+    .observation-section i.fas.fa-times::before { content: '✕'; }
+    .observation-section li {
+        display: flex;
+        align-items: flex-start;
+        gap: 4px;
+        direction: ltr;
+        text-align: left;
+    }
+</style>
 
 <div class="dashboard-header">
     <h1 class="mb-0">Observation Form Details</h1>
@@ -53,7 +91,7 @@ if (!$form) {
             </div>
             <div class="col-md-3">
                 <strong>Date:</strong><br>
-                <?= date('Y/m/d', strtotime($form['date'])) ?>
+                <bdi dir="ltr"><?= htmlspecialchars(jdate('Y/m/d', strtotime($form['date'])), ENT_QUOTES, 'UTF-8') ?></bdi>
             </div>
             <div class="col-md-3">
                 <strong>Class Level:</strong><br>
