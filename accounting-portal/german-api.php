@@ -153,6 +153,20 @@ function ga_ensure_schema(PDO $pdo): void
             INDEX idx_gc_term_teacher (termId, teacherName)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS payroll_remarks (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            termId VARCHAR(64) NOT NULL DEFAULT '',
+            scope ENUM('term','teacher','german','staff') NOT NULL DEFAULT 'term',
+            targetKey VARCHAR(190) NOT NULL DEFAULT '',
+            remark TEXT NOT NULL,
+            updatedBy VARCHAR(100) NOT NULL DEFAULT '',
+            createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uniq_pr_key (termId, scope, targetKey),
+            INDEX idx_pr_term (termId)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
 }
 
 function ga_seed_default_classes(PDO $pdo, string $termId = ''): void
@@ -534,6 +548,47 @@ try {
         if ($id <= 0) throw new RuntimeException('شناسه کلاس نامعتبر است.');
         $pdo->prepare("DELETE FROM german_classes WHERE id = ?")->execute([$id]);
         echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'payroll_remarks') {
+        $termId = trim((string)($_GET['termId'] ?? ''));
+        if ($termId !== '' && $termId !== 'all') {
+            $st = $pdo->prepare("SELECT id, termId, scope, targetKey, remark, updatedBy, updatedAt FROM payroll_remarks WHERE termId = ? ORDER BY updatedAt DESC");
+            $st->execute([$termId]);
+        } else {
+            $st = $pdo->query("SELECT id, termId, scope, targetKey, remark, updatedBy, updatedAt FROM payroll_remarks ORDER BY updatedAt DESC LIMIT 300");
+        }
+        echo json_encode(['ok' => true, 'remarks' => $st->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'save_payroll_remark' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = ga_json_input();
+        $termId = trim((string)($in['termId'] ?? ''));
+        $scope = trim((string)($in['scope'] ?? 'term'));
+        if (!in_array($scope, ['term', 'teacher', 'german', 'staff'], true)) {
+            $scope = 'term';
+        }
+        $targetKey = mb_substr(trim((string)($in['targetKey'] ?? 'general')), 0, 190, 'UTF-8');
+        if ($targetKey === '') $targetKey = 'general';
+        $remark = trim((string)($in['remark'] ?? ''));
+        $updatedBy = trim((string)($user['username'] ?? 'manager'));
+
+        if ($remark === '') {
+            $pdo->prepare("DELETE FROM payroll_remarks WHERE termId = ? AND scope = ? AND targetKey = ?")
+                ->execute([$termId, $scope, $targetKey]);
+        } else {
+            $pdo->prepare("
+                INSERT INTO payroll_remarks (termId, scope, targetKey, remark, updatedBy)
+                VALUES (?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE remark = VALUES(remark), updatedBy = VALUES(updatedBy)
+            ")->execute([$termId, $scope, $targetKey, $remark, $updatedBy]);
+        }
+
+        $st = $pdo->prepare("SELECT id, termId, scope, targetKey, remark, updatedBy, updatedAt FROM payroll_remarks WHERE termId = ? ORDER BY updatedAt DESC");
+        $st->execute([$termId]);
+        echo json_encode(['ok' => true, 'remarks' => $st->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

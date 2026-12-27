@@ -77,6 +77,365 @@
   var teacherReq = 0;
   var teacherTerm = '';
   var payFetchDone = false;
+  var remarksMap = {};
+  var remarksTermLoaded = '';
+  var remarkModalEl = null;
+  var payToastEl = null;
+  var payToastTimer = 0;
+
+  var ICON_REMARK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+  var ICON_NOTE_CARD = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>';
+
+  function remarkKey(scope, targetKey) {
+    return String(scope || 'term') + '::' + normFa(targetKey || 'general');
+  }
+
+  function getRemark(scope, targetKey) {
+    return remarksMap[remarkKey(scope, targetKey)] || '';
+  }
+
+  function setRemarksList(list) {
+    var next = {};
+    (Array.isArray(list) ? list : []).forEach(function (r) {
+      if (!r) return;
+      var txt = String(r.remark || '').trim();
+      if (txt) next[remarkKey(r.scope, r.targetKey)] = txt;
+    });
+    remarksMap = next;
+  }
+
+  function loadRemarks(force) {
+    if (!termId) return;
+    if (!force && remarksTermLoaded === String(termId)) return;
+    remarksTermLoaded = String(termId);
+    api('/german-api.php?action=payroll_remarks&termId=' + encodeURIComponent(termId)).then(function (d) {
+      if (d && d.ok) {
+        setRemarksList(d.remarks || []);
+        if (lastPayroll) render();
+      }
+    }).catch(function () {});
+  }
+
+  function showPayToast(type, text) {
+    if (!payToastEl) {
+      payToastEl = document.createElement('div');
+      payToastEl.className = 'gz-pay-toast';
+      payToastEl.setAttribute('role', 'status');
+      payToastEl.setAttribute('aria-live', 'polite');
+      document.body.appendChild(payToastEl);
+    }
+    payToastEl.className = 'gz-pay-toast ' + (type === 'err' ? 'is-err' : 'is-ok');
+    payToastEl.textContent = text;
+    payToastEl.setAttribute('data-show', '1');
+    window.clearTimeout(payToastTimer);
+    payToastTimer = window.setTimeout(function () {
+      if (payToastEl) payToastEl.setAttribute('data-show', '0');
+    }, 3200);
+  }
+
+  function closeRemarkModal() {
+    if (!remarkModalEl) return;
+    var ref = remarkModalEl;
+    remarkModalEl = null;
+    ref.setAttribute('data-open', '0');
+    window.setTimeout(function () {
+      if (ref.parentNode) ref.parentNode.removeChild(ref);
+    }, 210);
+  }
+
+  function openRemarkModal(scope, targetKey, label) {
+    closeRemarkModal();
+    var existing = getRemark(scope, targetKey);
+    var curT = currentTerm();
+    var termLbl = curT ? curT.name : (termId || 'ترم جاری');
+    var presets = scope === 'term'
+      ? ['تسویه کامل ترم انجام شد', 'برخی فیش‌ها در انتظار تأیید مدیریت', 'پرداخت مرحله اول انجام شد']
+      : ['کسری جلسه / غیبت', 'پاداش و اضافه تدریس', 'پرداخت علی‌الحساب', 'تسویه مرحله‌ای'];
+
+    var wrap = document.createElement('div');
+    wrap.className = 'gz-pay-rmk-bg';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML =
+      '<div class="gz-pay-rmk-modal">' +
+        '<div class="gz-pay-rmk-head">' +
+          '<div>' +
+            '<h3>' + ICON_NOTE_CARD + ' یادداشت (Remark)</h3>' +
+            '<p>' + esc(label) + ' • <bdi dir="ltr">' + esc(termLbl) + '</bdi></p>' +
+          '</div>' +
+          '<button type="button" class="gz-pay-rmk-x" data-rmk-close="1" aria-label="بستن">✕</button>' +
+        '</div>' +
+        '<div class="gz-pay-rmk-presets">' +
+          presets.map(function (p) {
+            return '<button type="button" class="gz-pay-rmk-chip" data-rmk-preset="' + esc(p) + '">+ ' + esc(p) + '</button>';
+          }).join('') +
+        '</div>' +
+        '<form id="gzPayRemarkForm">' +
+          '<textarea id="gzPayRemarkText" class="gz-pay-rmk-ta" rows="4" placeholder="یادداشت مالی، کسورات، پاداش، توضیحات واریز یا نکته مهم این ترم را بنویسید…">' + esc(existing) + '</textarea>' +
+          '<div class="gz-pay-rmk-foot">' +
+            (existing ? '<button type="button" class="gz-pay-btn gz-pay-btn--danger" id="gzPayRemarkClear">پاک کردن یادداشت</button>' : '<span></span>') +
+            '<div class="gz-pay-rmk-acts">' +
+              '<button type="button" class="gz-pay-btn gz-pay-btn--ghost" data-rmk-close="1">انصراف</button>' +
+              '<button type="submit" class="gz-pay-btn" id="gzPayRemarkSave">ذخیره یادداشت</button>' +
+            '</div>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+
+    wrap.addEventListener('click', function (ev) {
+      if (ev.target === wrap || (ev.target.closest && ev.target.closest('[data-rmk-close]'))) {
+        closeRemarkModal();
+      }
+    });
+    document.body.appendChild(wrap);
+    remarkModalEl = wrap;
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        wrap.setAttribute('data-open', '1');
+        var ta = wrap.querySelector('#gzPayRemarkText');
+        if (ta) ta.focus();
+      });
+    });
+
+    wrap.querySelectorAll('[data-rmk-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var ta = wrap.querySelector('#gzPayRemarkText');
+        if (!ta) return;
+        var add = btn.getAttribute('data-rmk-preset') || '';
+        var cur = ta.value.trim();
+        ta.value = cur ? (cur + ' — ' + add) : add;
+        ta.focus();
+      });
+    });
+
+    function commitRemark(val) {
+      var saveBtn = wrap.querySelector('#gzPayRemarkSave');
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'در حال ذخیره…'; }
+      api('/german-api.php?action=save_payroll_remark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          termId: termId || '',
+          scope: scope,
+          targetKey: targetKey,
+          remark: val
+        })
+      }).then(function (res) {
+        if (res && res.ok) {
+          setRemarksList(res.remarks || []);
+        }
+        closeRemarkModal();
+        showPayToast('ok', val ? 'یادداشت با موفقیت ذخیره شد.' : 'یادداشت حذف شد.');
+        render();
+      }).catch(function (err) {
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'ذخیره یادداشت'; }
+        showPayToast('err', err.message || 'خطا در ذخیره یادداشت');
+      });
+    }
+
+    var clearBtn = wrap.querySelector('#gzPayRemarkClear');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () { commitRemark(''); });
+    }
+    var form = wrap.querySelector('#gzPayRemarkForm');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var ta = wrap.querySelector('#gzPayRemarkText');
+        commitRemark(ta ? ta.value.trim() : '');
+      });
+    }
+  }
+
+  function remarkBtnHtml(scope, targetKey, label, compact) {
+    var txt = getRemark(scope, targetKey);
+    var has = txt !== '';
+    var titleAttr = has ? ('یادداشت: ' + txt) : 'افزودن یادداشت (Remark)';
+    return (
+      '<button type="button" class="gz-pay-rmk-btn' + (has ? ' has-note' : '') + (compact ? ' is-compact' : '') + '" ' +
+      'data-pay="remark" data-rscope="' + esc(scope) + '" data-rkey="' + esc(targetKey) + '" data-rlabel="' + esc(label) + '" ' +
+      'title="' + esc(titleAttr) + '" aria-label="' + esc(titleAttr) + '">' +
+        ICON_REMARK +
+        '<span>' + (has ? 'یادداشت' : (compact ? 'نوت' : 'افزودن نوت')) + '</span>' +
+      '</button>'
+    );
+  }
+
+  function remarkPreviewHtml(scope, targetKey, label) {
+    var txt = getRemark(scope, targetKey);
+    if (!txt) return '';
+    return (
+      '<button type="button" class="gz-pay-rmk-pill" data-pay="remark" data-rscope="' + esc(scope) + '" data-rkey="' + esc(targetKey) + '" data-rlabel="' + esc(label) + '" title="ویرایش یادداشت">' +
+        ICON_REMARK +
+        '<span>' + esc(txt) + '</span>' +
+      '</button>'
+    );
+  }
+
+  function termRemarkBarHtml() {
+    var txt = getRemark('term', 'general');
+    var curT = currentTerm();
+    var termLbl = curT ? curT.name : 'این ترم';
+    return (
+      '<section class="gz-pay-term-remark' + (txt ? ' has-note' : '') + '" aria-label="یادداشت کلی پی‌رول">' +
+        '<div class="gz-pay-term-remark__main">' +
+          '<div class="gz-pay-term-remark__ico">' + ICON_NOTE_CARD + '</div>' +
+          '<div class="gz-pay-term-remark__txt">' +
+            '<strong>یادداشت کلی پی‌رول (<bdi dir="ltr">' + esc(termLbl) + '</bdi>)</strong>' +
+            '<p>' + (txt ? esc(txt) : 'هنوز یادداشتی برای حقوق این ترم ثبت نشده — می‌توانید نکات تسویه، کسورات یا یادآوری‌ها را اینجا بنویسید.') + '</p>' +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="gz-pay-btn ' + (txt ? 'gz-pay-btn--amber' : 'gz-pay-btn--ghost') + '" data-pay="remark" data-rscope="term" data-rkey="general" data-rlabel="یادداشت کلی پی‌رول">' +
+          ICON_REMARK +
+          '<span>' + (txt ? 'ویرایش یادداشت' : '+ افزودن یادداشت ترم') + '</span>' +
+        '</button>' +
+      '</section>'
+    );
+  }
+
+  function kpiStripHtml() {
+    var count = 0, total = 0, paidAmt = 0, unpaidAmt = 0, paidCnt = 0;
+    if (tab === TAB_TEACHERS) {
+      count = teachers.length;
+      teachers.forEach(function (t) {
+        var a = amountOf(t);
+        total += a;
+        if (t.salaryStatus === 'paid') { paidAmt += a; paidCnt++; }
+        else unpaidAmt += a;
+      });
+    } else if (tab === TAB_GERMAN) {
+      count = germanSalaries.length;
+      germanSalaries.forEach(function (s) {
+        var a = Number(s.amount) || 0;
+        total += a;
+        if (s.status === 'paid') { paidAmt += a; paidCnt++; }
+        else unpaidAmt += a;
+      });
+    } else {
+      var stRows = filteredStaff();
+      count = stRows.length;
+      stRows.forEach(function (s) {
+        var a = Number(s.amount) || 0;
+        total += a;
+        if (s.status === 'paid') { paidAmt += a; paidCnt++; }
+        else unpaidAmt += a;
+      });
+    }
+    var countLabel = tab === TAB_TEACHERS ? 'تعداد اساتید' : (tab === TAB_GERMAN ? 'فیش‌های آلمانی' : 'فیش‌های کادر');
+    return (
+      '<section class="gz-pay-kpis" aria-label="خلاصه حقوق و دستمزد">' +
+        '<div class="gz-pay-kpi"><small>' + countLabel + '</small><strong>' + count + ' <small>' + (paidCnt ? ('(' + paidCnt + ' تسویه)') : 'مورد') + '</small></strong></div>' +
+        '<div class="gz-pay-kpi"><small>جمع کل حقوق</small><strong>' + money(total) + ' <small>تومان</small></strong></div>' +
+        '<div class="gz-pay-kpi is-paid"><small>پرداخت‌شده</small><strong>' + money(paidAmt) + ' <small>تومان</small></strong></div>' +
+        '<div class="gz-pay-kpi is-unpaid"><small>در انتظار پرداخت</small><strong>' + money(unpaidAmt) + ' <small>تومان</small></strong></div>' +
+      '</section>'
+    );
+  }
+
+  function injectPayrollRedesignCss() {
+    if (document.getElementById('gz-pay-redesign-css')) return;
+    var st = document.createElement('style');
+    st.id = 'gz-pay-redesign-css';
+    st.textContent =
+      ':root{--gzp-ease:cubic-bezier(0.23,1,0.32,1);}' +
+      '#gz-pay{background:#0b0f19!important;color:#f1f5f9!important;overflow-x:clip!important;-webkit-tap-highlight-color:transparent;}' +
+      '#gz-pay .gz-pay__inner{max-width:1380px;margin:0 auto;width:100%;padding:20px 22px 44px;box-sizing:border-box;}' +
+      '#gz-pay button,#gz-pay select,#gz-pay input,#gz-pay textarea{touch-action:manipulation;}' +
+      '#gz-pay .gz-pay__head{background:linear-gradient(145deg,rgba(15,23,42,0.92),rgba(11,15,25,0.96));border:1px solid rgba(255,255,255,0.09);box-shadow:inset 0 1px 0 rgba(255,255,255,0.08),0 14px 36px rgba(0,0,0,0.32);border-radius:20px;padding:18px 20px;margin-bottom:16px;}' +
+      '#gz-pay .gz-pay__head h2{font-size:1.3rem;font-weight:800;letter-spacing:-0.015em;color:#f8fafc;margin:0;}' +
+      '#gz-pay .gz-pay__head p{color:#94a3b8;font-size:0.84rem;margin:4px 0 0;}' +
+      '#gz-pay .gz-pay-tabs{background:rgba(2,6,23,0.7);border:1px solid rgba(255,255,255,0.09);border-radius:14px;padding:4px;gap:4px;}' +
+      '#gz-pay .gz-pay-tabs button{border-radius:10px;font-weight:700;transition:transform 130ms var(--gzp-ease),background-color 150ms ease,color 150ms ease;}' +
+      '#gz-pay .gz-pay-tabs button:active,#gz-pay .gz-pay-btn:active,#gz-pay .gz-pay-rmk-btn:active,#gz-pay .gz-pay-rmk-pill:active,#gz-pay .gz-pay-rmk-chip:active{transform:scale(0.97)!important;}' +
+      '#gz-pay .gz-pay-tabs button.is-on{background:linear-gradient(135deg,#dc2626,#e11d48);color:#fff;box-shadow:0 6px 18px rgba(225,29,72,0.35);}' +
+      /* KPI Strip */
+      '.gz-pay-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px;}' +
+      '.gz-pay-kpi{background:rgba(15,23,42,0.72);border:1px solid rgba(255,255,255,0.08);box-shadow:inset 0 1px 0 rgba(255,255,255,0.07);border-radius:16px;padding:14px 16px;transition:border-color 150ms ease;}' +
+      '.gz-pay-kpi small{display:block;color:#94a3b8;font-size:0.78rem;margin-bottom:5px;font-weight:600;}' +
+      '.gz-pay-kpi strong{display:block;color:#f8fafc;font-size:1.12rem;font-weight:800;font-variant-numeric:tabular-nums;}' +
+      '.gz-pay-kpi strong small{display:inline;font-size:0.74rem;color:#94a3b8;margin:0 3px 0 0;font-weight:600;}' +
+      '.gz-pay-kpi.is-paid{border-color:rgba(16,185,129,0.28);background:rgba(16,185,129,0.07);}' +
+      '.gz-pay-kpi.is-paid strong{color:#6ee7b7;}' +
+      '.gz-pay-kpi.is-unpaid{border-color:rgba(245,158,11,0.28);background:rgba(245,158,11,0.07);}' +
+      '.gz-pay-kpi.is-unpaid strong{color:#fcd34d;}' +
+      /* Term Remark Bar */
+      '.gz-pay-term-remark{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:rgba(15,23,42,0.76);border:1px solid rgba(255,255,255,0.09);box-shadow:inset 0 1px 0 rgba(255,255,255,0.07);border-radius:16px;padding:13px 16px;margin-bottom:16px;}' +
+      '.gz-pay-term-remark.has-note{border-color:rgba(245,158,11,0.38);background:linear-gradient(135deg,rgba(245,158,11,0.11),rgba(15,23,42,0.88));}' +
+      '.gz-pay-term-remark__main{display:flex;align-items:flex-start;gap:12px;flex:1;min-width:220px;}' +
+      '.gz-pay-term-remark__ico{width:38px;height:38px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.32);color:#fcd34d;}' +
+      '.gz-pay-term-remark__txt strong{display:block;font-size:0.88rem;color:#f8fafc;margin-bottom:3px;}' +
+      '.gz-pay-term-remark__txt p{margin:0;font-size:0.82rem;color:#cbd5e1;line-height:1.65;white-space:pre-line;word-break:break-word;}' +
+      /* Remark Button & Pill */
+      '.gz-pay-rmk-btn{display:inline-flex;align-items:center;gap:5px;border-radius:9px;padding:5px 10px;font-size:0.75rem;font-weight:700;cursor:pointer;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.13);color:#cbd5e1;transition:transform 130ms var(--gzp-ease),background-color 150ms ease,border-color 150ms ease,color 150ms ease;white-space:nowrap;}' +
+      '.gz-pay-rmk-btn.has-note{background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.42);color:#fcd34d;}' +
+      '.gz-pay-rmk-btn.is-compact{padding:4px 8px;font-size:0.72rem;}' +
+      '.gz-pay-rmk-pill{display:inline-flex;align-items:center;gap:6px;margin-top:6px;max-width:100%;text-align:right;background:rgba(245,158,11,0.13);border:1px solid rgba(245,158,11,0.34);color:#fde68a;border-radius:10px;padding:5px 10px;font-size:0.76rem;line-height:1.5;cursor:pointer;transition:transform 130ms var(--gzp-ease),background-color 150ms ease;}' +
+      '.gz-pay-rmk-pill svg{flex-shrink:0;color:#fbbf24;}' +
+      '.gz-pay-rmk-pill span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;}' +
+      '.gz-pay-btn--amber{background:rgba(245,158,11,0.18)!important;border:1px solid rgba(245,158,11,0.45)!important;color:#fde68a!important;}' +
+      '.gz-pay-btn--danger{background:rgba(239,68,68,0.14)!important;border:1px solid rgba(239,68,68,0.35)!important;color:#fca5a5!important;}' +
+      /* Cards & Table Polish */
+      '#gz-pay .gz-pay-pane{background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.08);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06);border-radius:20px;padding:16px;}' +
+      '#gz-pay .gz-pay-tcard,#gz-pay .gz-pay-card{background:rgba(15,23,42,0.88);border:1px solid rgba(255,255,255,0.09);box-shadow:inset 0 1px 0 rgba(255,255,255,0.07);border-radius:16px;}' +
+      '#gz-pay .gz-pay-tcard.is-paid{border-color:rgba(16,185,129,0.32);}' +
+      '#gz-pay .gz-pay-amt,#gz-pay .gz-pay-table td{font-variant-numeric:tabular-nums;}' +
+      /* Interruptible CSS-Transition Remark Modal (emil-design-eng) */
+      '.gz-pay-rmk-bg{position:fixed;inset:0;z-index:100020;background:rgba(2,6,23,0.74);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;opacity:0;transition:opacity 200ms var(--gzp-ease);}' +
+      '.gz-pay-rmk-bg[data-open="1"]{opacity:1;}' +
+      '.gz-pay-rmk-modal{width:100%;max-width:520px;background:#0f172a;border:1px solid rgba(255,255,255,0.14);box-shadow:0 24px 64px rgba(0,0,0,0.68),inset 0 1px 0 rgba(255,255,255,0.09);border-radius:20px;padding:20px;color:#f8fafc;transform:scale(0.95);opacity:0;transition:transform 200ms var(--gzp-ease),opacity 200ms var(--gzp-ease);max-height:88dvh;overflow-y:auto;}' +
+      '.gz-pay-rmk-bg[data-open="1"] .gz-pay-rmk-modal{transform:scale(1);opacity:1;}' +
+      '.gz-pay-rmk-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px;}' +
+      '.gz-pay-rmk-head h3{margin:0;font-size:1.05rem;font-weight:800;display:flex;align-items:center;gap:7px;color:#f8fafc;}' +
+      '.gz-pay-rmk-head p{margin:4px 0 0;font-size:0.8rem;color:#94a3b8;}' +
+      '.gz-pay-rmk-x{width:36px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.06);color:#e2e8f0;cursor:pointer;font-size:0.9rem;}' +
+      '.gz-pay-rmk-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}' +
+      '.gz-pay-rmk-chip{border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);color:#cbd5e1;border-radius:999px;padding:5px 11px;font-size:0.76rem;font-weight:600;cursor:pointer;transition:transform 130ms var(--gzp-ease),background-color 150ms ease,border-color 150ms ease;}' +
+      '.gz-pay-rmk-ta{width:100%;box-sizing:border-box;background:#0b0f19;border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:12px 14px;color:#f8fafc;font-family:inherit;font-size:0.92rem;line-height:1.7;resize:vertical;min-height:110px;outline:none;transition:border-color 150ms ease,box-shadow 150ms ease;}' +
+      '.gz-pay-rmk-ta:focus{border-color:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,0.2);}' +
+      '.gz-pay-rmk-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:14px;}' +
+      '.gz-pay-rmk-acts{display:flex;align-items:center;gap:8px;}' +
+      /* Sonner Toast */
+      '.gz-pay-toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:20px;z-index:100030;min-width:240px;max-width:calc(100vw - 40px);background:#151823;border:1px solid rgba(255,255,255,0.14);border-radius:14px;padding:12px 16px;color:#f8fafc;font-size:0.86rem;font-weight:700;box-shadow:0 16px 40px rgba(0,0,0,0.58);direction:rtl;transform:translateY(140%);opacity:0;pointer-events:none;transition:transform 320ms var(--gzp-ease),opacity 220ms ease;}' +
+      '.gz-pay-toast[data-show="1"]{transform:translateY(0);opacity:1;pointer-events:auto;}' +
+      '.gz-pay-toast.is-ok{border-color:rgba(16,185,129,0.5);color:#6ee7b7;}' +
+      '.gz-pay-toast.is-err{border-color:rgba(239,68,68,0.5);color:#fca5a5;}' +
+      /* Hover only on fine-pointer desktop */
+      '@media(hover:hover) and (pointer:fine){' +
+        '.gz-pay-rmk-btn:hover{border-color:rgba(245,158,11,0.5);color:#fde68a;background:rgba(245,158,11,0.14);}' +
+        '.gz-pay-rmk-chip:hover{background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.4);color:#fde68a;}' +
+        '.gz-pay-kpi:hover{border-color:rgba(255,255,255,0.16);}' +
+      '}' +
+      /* Mobile 390px Native Layout */
+      '@media(max-width:768px){' +
+        '#gz-pay .gz-pay__inner{padding:12px 12px calc(44px + env(safe-area-inset-bottom));}' +
+        '#gz-pay .gz-pay__head{padding:14px;border-radius:16px;margin-bottom:12px;}' +
+        '#gz-pay .gz-pay__head h2{font-size:1.12rem;}' +
+        '#gz-pay .gz-pay__head p{font-size:0.78rem;line-height:1.6;}' +
+        '.gz-pay-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;}' +
+        '.gz-pay-kpi{padding:11px 12px;border-radius:13px;}' +
+        '.gz-pay-kpi strong{font-size:0.98rem;}' +
+        '.gz-pay-term-remark{padding:12px;border-radius:14px;gap:10px;}' +
+        '.gz-pay-term-remark .gz-pay-btn{width:100%;justify-content:center;min-height:44px;}' +
+        '#gz-pay .gz-pay-pane{padding:12px;border-radius:16px;}' +
+        '#gz-pay .gz-pay-table-wrap{display:none!important;}' +
+        '#gz-pay .gz-pay-teacher-cards{display:grid!important;grid-template-columns:1fr;gap:12px;}' +
+        '#gz-pay .gz-pay-tcard__rates{display:grid!important;grid-template-columns:1fr!important;gap:8px!important;}' +
+        '#gz-pay input,#gz-pay select,#gz-pay textarea,.gz-pay-rmk-ta{font-size:16px!important;}' +
+        '#gz-pay .gz-pay-btn,.gz-pay-rmk-btn{min-height:40px;}' +
+        '#gz-pay .gz-pay-foot{flex-direction:column;align-items:stretch;gap:10px;}' +
+        '#gz-pay .gz-pay-foot .gz-pay-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;}' +
+        '#gz-pay .gz-pay-foot .gz-pay-btn{width:100%;justify-content:center;min-height:44px;}' +
+        '.gz-pay-rmk-modal{padding:16px;border-radius:18px;}' +
+        '.gz-pay-rmk-foot{flex-direction:column-reverse;align-items:stretch;}' +
+        '.gz-pay-rmk-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;}' +
+        '.gz-pay-rmk-acts button,.gz-pay-rmk-foot > button{width:100%;min-height:44px;justify-content:center;}' +
+        '.gz-pay-toast{left:12px;right:12px;max-width:none;}' +
+      '}' +
+      '@media(prefers-reduced-motion:reduce){' +
+        '#gz-pay *,.gz-pay-rmk-bg,.gz-pay-rmk-modal,.gz-pay-toast{transition-duration:0.01ms!important;animation-duration:0.01ms!important;}' +
+      '}';
+    document.head.appendChild(st);
+  }
 
   var DIGIT_MAP = {
     '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4',
@@ -297,6 +656,15 @@
     var t = e.target.closest('[data-pay]');
     if (!t) return;
     var act = t.getAttribute('data-pay');
+    if (act === 'remark') {
+      e.preventDefault();
+      openRemarkModal(
+        t.getAttribute('data-rscope') || 'term',
+        t.getAttribute('data-rkey') || 'general',
+        t.getAttribute('data-rlabel') || 'یادداشت پی‌رول'
+      );
+      return;
+    }
     if (act === 'tab') {
       var nextTab = t.getAttribute('data-tab');
       tab = nextTab === TAB_STAFF ? TAB_STAFF : (nextTab === TAB_GERMAN ? TAB_GERMAN : TAB_TEACHERS);
@@ -623,6 +991,7 @@
       if (tab === TAB_TEACHERS) loadTeachers(true);
       else if (tab === TAB_GERMAN) loadGermanSalaries();
       else loadStaff();
+      loadRemarks(true);
     }
   }
 
@@ -1075,10 +1444,11 @@
               '<td class="gz-pay-name"><div class="gz-pay-name__row">' +
                 '<span>' + esc(t.teacherName) + '</span>' +
                 '<div class="gz-pay-name__acts">' +
+                  remarkBtnHtml('teacher', t.teacherName, 'استاد ' + t.teacherName, true) +
                   infoBtnHtml(idx) +
                   submitOneHtml(idx, paid, rowBusy) +
                 '</div>' +
-              '</div></td>' +
+              '</div>' + remarkPreviewHtml('teacher', t.teacherName, 'استاد ' + t.teacherName) + '</td>' +
               '<td>' + esc(t.totalClasses) + '</td>' +
               '<td>' + esc(t.offlineClasses) + '</td>' +
               '<td>' + esc(t.onlineClasses) + '</td>' +
@@ -1107,9 +1477,11 @@
             '<strong>' + esc(t.teacherName) + '</strong>' +
             '<div class="gz-pay-tcard__top-end">' +
               statusChip(t.salaryStatus) +
+              remarkBtnHtml('teacher', t.teacherName, 'استاد ' + t.teacherName, true) +
               infoBtnHtml(idx) +
             '</div>' +
           '</div>' +
+          remarkPreviewHtml('teacher', t.teacherName, 'استاد ' + t.teacherName) +
           '<div class="gz-pay-tcard__stats">' +
             '<span>کل کلاس <b>' + esc(t.totalClasses) + '</b></span>' +
             '<span>حضوری <b>' + esc(t.offlineClasses) + '</b></span>' +
@@ -1202,11 +1574,13 @@
                   '<div>' +
                     '<strong>' + esc(s.teacherName) + '</strong>' +
                     '<p>' + esc(s.role || 'کادر') + (s.month ? ' • ' + esc(s.month) : '') + '</p>' +
+                    remarkPreviewHtml('staff', String(s.id || s.teacherName), 'کادر ' + s.teacherName) +
                   '</div>' +
                   '<div class="gz-pay-card__end">' +
                     '<b>' + money(s.amount) + ' <small>تومان</small></b>' +
                     statusChip(s.status) +
                     '<div class="gz-pay-mini">' +
+                      remarkBtnHtml('staff', String(s.id || s.teacherName), 'کادر ' + s.teacherName, true) +
                       '<button type="button" data-pay="staff-edit" data-id="' + esc(s.id) + '">ویرایش</button>' +
                       (s.status === 'paid'
                         ? '<button type="button" data-pay="mark" data-id="' + esc(s.id) + '" data-status="unpaid">برگشت به انتظار</button>'
@@ -1499,9 +1873,11 @@
                 (myCls.length ? (myCls.length + ' کلاس در این ترم') : (item.studentCount > 0 ? (item.studentCount + ' زبان‌آموز • هنوز کلاسی تعریف نشده') : 'هنوز کلاسی تعریف نشده')) +
                 (item.issued.length > 0 ? (' • ' + item.issued.length + ' فیش صادرشده') : '') +
               '</p>' +
+              remarkPreviewHtml('german', d.teacherName, 'استاد آلمانی ' + d.teacherName) +
             '</div>' +
             '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">' +
               '<b style="font-variant-numeric:tabular-nums;">' + money(clsTotal) + ' <small>تومان</small></b>' +
+              remarkBtnHtml('german', d.teacherName, 'استاد آلمانی ' + d.teacherName, true) +
               '<button type="button" class="gz-pay-btn gz-pay-btn--ghost" data-pay="german-add-class-toggle" data-gkey="' + kEsc + '" style="padding:6px 11px;font-size:0.78rem;">' + (isAdding ? 'بستن' : '+ کلاس') + '</button>' +
               (myCls.length ? '<button type="button" class="gz-pay-btn" data-pay="german-issue-classes" data-gkey="' + kEsc + '" style="padding:6px 12px;font-size:0.78rem;"' + (submitting ? ' disabled' : '') + '>صدور فیش</button>' : '') +
             '</div>' +
@@ -1559,6 +1935,7 @@
   }
 
   function render() {
+    injectPayrollRedesignCss();
     var el = ensureRoot();
     if (el.hidden) return;
     dropInfoNode();
@@ -1567,7 +1944,7 @@
         '<div class="gz-pay__head">' +
           '<div>' +
             '<h2>حقوق و دستمزد</h2>' +
-            '<p>اساتید انگلیسی از آمار کلاس‌های پنل؛ اساتید آلمانی و کادر با فیش دستی.</p>' +
+            '<p>اساتید انگلیسی از آمار کلاس‌های پنل؛ اساتید آلمانی و کادر با فیش دستی و یادداشت اختصاصی.</p>' +
           '</div>' +
           '<div class="gz-pay__tools">' +
             '<label class="gz-pay-term">' +
@@ -1581,6 +1958,8 @@
             '</div>' +
           '</div>' +
         '</div>' +
+        kpiStripHtml() +
+        termRemarkBarHtml() +
         (notice.text ? '<div class="gz-pay-msg gz-pay-msg--' + esc(notice.type) + '">' + esc(notice.text) + '</div>' : '') +
         (tab === TAB_TEACHERS ? teacherPane() : (tab === TAB_GERMAN ? germanPane() : staffPane())) +
         infoOverlayHtml() +
@@ -1676,6 +2055,7 @@
           }
           loadTeachers(false);
           if (!staff.length) loadStaff();
+          loadRemarks(false);
         });
       } else {
         parkRoot();
@@ -1709,6 +2089,11 @@
     });
     window.addEventListener('pagehide', function () { flushRateSaves(); });
     document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && remarkModalEl) {
+        e.preventDefault();
+        closeRemarkModal();
+        return;
+      }
       if (e.key === 'Escape' && infoIdx != null) {
         e.preventDefault();
         closeInfo();
