@@ -338,8 +338,10 @@
     st.id = 'gz-pay-redesign-css';
     st.textContent =
       ':root{--gzp-ease:cubic-bezier(0.23,1,0.32,1);}' +
-      '#gz-pay{background:#0b0f19!important;color:#f1f5f9!important;overflow-x:clip!important;-webkit-tap-highlight-color:transparent;}' +
-      '#gz-pay .gz-pay__inner{max-width:1380px;margin:0 auto;width:100%;padding:20px 22px 44px;box-sizing:border-box;}' +
+      '#gz-pay,#gz-pay.gz-pay--page{background:#0b0f19!important;color:#f1f5f9!important;overflow-x:clip!important;overflow-y:visible!important;height:auto!important;max-height:none!important;min-height:100%!important;-webkit-tap-highlight-color:transparent;}' +
+      '#gz-pay .gz-pay__inner{max-width:1380px;margin:0 auto;width:100%;height:auto!important;max-height:none!important;overflow:visible!important;padding:20px 22px 44px;box-sizing:border-box;display:block!important;}' +
+      '#gz-pay .gz-pay-scroll{flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important;}' +
+      '#gz-pay .gz-pay-table-wrap{overflow-x:auto!important;-webkit-overflow-scrolling:touch;max-width:100%;}' +
       '#gz-pay button,#gz-pay select,#gz-pay input,#gz-pay textarea{touch-action:manipulation;}' +
       '#gz-pay .gz-pay__head{background:linear-gradient(145deg,rgba(15,23,42,0.92),rgba(11,15,25,0.96));border:1px solid rgba(255,255,255,0.09);box-shadow:inset 0 1px 0 rgba(255,255,255,0.08),0 14px 36px rgba(0,0,0,0.32);border-radius:20px;padding:18px 20px;margin-bottom:16px;}' +
       '#gz-pay .gz-pay__head h2{font-size:1.3rem;font-weight:800;letter-spacing:-0.015em;color:#f8fafc;margin:0;}' +
@@ -375,7 +377,7 @@
       '.gz-pay-btn--amber{background:rgba(245,158,11,0.18)!important;border:1px solid rgba(245,158,11,0.45)!important;color:#fde68a!important;}' +
       '.gz-pay-btn--danger{background:rgba(239,68,68,0.14)!important;border:1px solid rgba(239,68,68,0.35)!important;color:#fca5a5!important;}' +
       /* Cards & Table Polish */
-      '#gz-pay .gz-pay-pane{background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.08);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06);border-radius:20px;padding:16px;}' +
+      '#gz-pay .gz-pay-pane{background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.08);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06);border-radius:20px;padding:16px;height:auto!important;max-height:none!important;overflow:visible!important;display:block!important;}' +
       '#gz-pay .gz-pay-tcard,#gz-pay .gz-pay-card{background:rgba(15,23,42,0.88);border:1px solid rgba(255,255,255,0.09);box-shadow:inset 0 1px 0 rgba(255,255,255,0.07);border-radius:16px;}' +
       '#gz-pay .gz-pay-tcard.is-paid{border-color:rgba(16,185,129,0.32);}' +
       '#gz-pay .gz-pay-amt,#gz-pay .gz-pay-table td{font-variant-numeric:tabular-nums;}' +
