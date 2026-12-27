@@ -339,9 +339,26 @@
     st.textContent =
       ':root{--gzp-ease:cubic-bezier(0.23,1,0.32,1);}' +
       '#gz-pay,#gz-pay.gz-pay--page{background:#0b0f19!important;color:#f1f5f9!important;overflow-x:clip!important;overflow-y:visible!important;height:auto!important;max-height:none!important;min-height:100%!important;-webkit-tap-highlight-color:transparent;}' +
-      '#gz-pay .gz-pay__inner{max-width:1380px;margin:0 auto;width:100%;height:auto!important;max-height:none!important;overflow:visible!important;padding:20px 22px 44px;box-sizing:border-box;display:block!important;}' +
+      '#gz-pay .gz-pay__inner{max-width:1420px;margin:0 auto;width:100%;height:auto!important;max-height:none!important;overflow:visible!important;padding:18px 18px 44px;box-sizing:border-box;display:block!important;}' +
       '#gz-pay .gz-pay-scroll{flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important;}' +
-      '#gz-pay .gz-pay-table-wrap{overflow-x:auto!important;-webkit-overflow-scrolling:touch;max-width:100%;}' +
+      '#gz-pay .gz-pay-table-wrap{overflow-x:auto!important;-webkit-overflow-scrolling:touch;max-width:100%;border-radius:14px;border:1px solid rgba(255,255,255,0.08);background:rgba(8,11,20,0.55);}' +
+      '#gz-pay .gz-pay-table{width:100%!important;min-width:880px!important;border-collapse:collapse;table-layout:auto;}' +
+      '#gz-pay .gz-pay-table thead th{padding:10px 5px!important;font-size:0.71rem!important;font-weight:700!important;line-height:1.4!important;color:#cbd5e1!important;text-align:center!important;vertical-align:middle!important;white-space:normal!important;background:rgba(15,23,42,0.88)!important;border-bottom:1px solid rgba(255,255,255,0.1)!important;}' +
+      '#gz-pay .gz-pay-table thead th:first-child{text-align:right!important;padding-right:12px!important;min-width:144px;}' +
+      '#gz-pay .gz-pay-table thead th:last-child{min-width:116px;padding-left:10px!important;}' +
+      '#gz-pay .gz-pay-table tbody td{padding:10px 5px!important;font-size:0.8rem!important;text-align:center!important;vertical-align:middle!important;border-bottom:1px solid rgba(255,255,255,0.06)!important;font-variant-numeric:tabular-nums;}' +
+      '#gz-pay .gz-pay-table tbody tr:last-child td{border-bottom:0!important;}' +
+      '#gz-pay .gz-pay-table tbody td:first-child{text-align:right!important;padding-right:12px!important;min-width:144px;max-width:190px;}' +
+      '#gz-pay .gz-pay-table tbody td:last-child{text-align:center!important;padding-left:10px!important;min-width:116px;white-space:nowrap;}' +
+      '#gz-pay .gz-pay-table .gz-pay-rate{width:76px!important;min-width:72px!important;max-width:84px!important;height:34px!important;padding:0 6px!important;font-size:0.78rem!important;text-align:center!important;border-radius:9px!important;box-sizing:border-box!important;font-variant-numeric:tabular-nums;}' +
+      '#gz-pay .gz-pay-table .gz-pay-amt{font-size:0.82rem!important;font-weight:800!important;white-space:nowrap!important;padding-left:6px!important;padding-right:6px!important;}' +
+      '#gz-pay .gz-pay-table .gz-pay-name__tools{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:5px;}' +
+      '#gz-pay .gz-pay-table .gz-pay-info-btn{padding:4px 9px!important;font-size:0.72rem!important;border-radius:8px!important;}' +
+      '#gz-pay .gz-pay-table .gz-pay-btn--sm{height:30px!important;padding:0 12px!important;font-size:0.74rem!important;border-radius:9px!important;margin-top:6px!important;}' +
+      '#gz-pay .gz-pay-table .gz-pay-st{display:inline-flex;align-items:center;justify-content:center;padding:3px 9px!important;font-size:0.71rem!important;font-weight:700!important;border-radius:999px!important;white-space:nowrap!important;}' +
+      '#gz-pay .gz-pay-table .gz-pay-mini{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:5px;}' +
+      '#gz-pay .gz-pay-table .gz-pay-mini button{font-size:0.7rem!important;padding:2px 6px!important;white-space:nowrap!important;}' +
+      '#gz-pay .gz-pay-th-sub{display:block;font-size:0.65rem;color:#94a3b8;font-weight:600;margin-top:1px;}' +
       '#gz-pay button,#gz-pay select,#gz-pay input,#gz-pay textarea{touch-action:manipulation;}' +
       '#gz-pay .gz-pay__head{background:linear-gradient(145deg,rgba(15,23,42,0.92),rgba(11,15,25,0.96));border:1px solid rgba(255,255,255,0.09);box-shadow:inset 0 1px 0 rgba(255,255,255,0.08),0 14px 36px rgba(0,0,0,0.32);border-radius:20px;padding:18px 20px;margin-bottom:16px;}' +
       '#gz-pay .gz-pay__head h2{font-size:1.3rem;font-weight:800;letter-spacing:-0.015em;color:#f8fafc;margin:0;}' +
@@ -1423,16 +1440,16 @@
       '<div class="gz-pay-table-wrap"><table class="gz-pay-table">' +
         '<thead><tr>' +
           '<th>نام مدرس</th>' +
-          '<th>کل کلاس</th>' +
+          '<th>کل<span class="gz-pay-th-sub">کلاس</span></th>' +
           '<th>حضوری</th>' +
           '<th>آنلاین</th>' +
           '<th>خصوصی</th>' +
-          '<th>جلسات حضوری ×۱۳</th>' +
-          '<th>جلسات آنلاین ×۱۳</th>' +
-          '<th>جلسات خصوصی ×۱۰</th>' +
-          '<th>پیمنت حضوری</th>' +
-          '<th>پیمنت آنلاین</th>' +
-          '<th>پیمنت خصوصی</th>' +
+          '<th>جلسه حضوری<span class="gz-pay-th-sub">×۱۳</span></th>' +
+          '<th>جلسه آنلاین<span class="gz-pay-th-sub">×۱۳</span></th>' +
+          '<th>جلسه خصوصی<span class="gz-pay-th-sub">×۱۰</span></th>' +
+          '<th>پیمنت<span class="gz-pay-th-sub">حضوری</span></th>' +
+          '<th>پیمنت<span class="gz-pay-th-sub">آنلاین</span></th>' +
+          '<th>پیمنت<span class="gz-pay-th-sub">خصوصی</span></th>' +
           '<th>حقوق</th>' +
           '<th>وضعیت</th>' +
         '</tr></thead><tbody>' +
