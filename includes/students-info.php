@@ -191,13 +191,19 @@ function students_info_create(PDO $pdo, $file_number, $first_name, $last_name, $
     return students_info_find_student($pdo, $user_id);
 }
 
-function students_info_delete(PDO $pdo, $user_id) {
+function students_info_delete(PDO $pdo, $user_id, $actor = '') {
     $student = students_info_find_student($pdo, $user_id);
     if (!$student) {
         throw new Exception('دانش‌آموز پیدا نشد.');
     }
+    if ($actor === '' && isset($_SESSION)) {
+        $uname = trim((string)($_SESSION['username'] ?? ''));
+        $fname = trim((string)($_SESSION['full_name'] ?? ''));
+        $uid = (int)($_SESSION['user_id'] ?? 0);
+        $actor = $uname !== '' ? $uname : ($fname !== '' ? $fname : ($uid > 0 ? 'uid:' . $uid : ''));
+    }
     require_once __DIR__ . '/identity-sync.php';
-    $result = identity_delete_panel_student($pdo, $student['file_number'], $student['full_name']);
+    $result = identity_delete_panel_student($pdo, $student['file_number'], $student['full_name'], 'students-info', $actor);
     if (empty($result['deleted'])) {
         $pdo->prepare("UPDATE users SET is_deleted = 1 WHERE id = ? AND role = 'student'")
             ->execute([(int)$student['id']]);

@@ -1560,7 +1560,7 @@ function identity_enroll_student_in_class(PDO $panel_pdo, $code, $class_id) {
     return ['ok' => true, 'user_id' => $user_id, 'class_id' => $class_id, 'alocom' => $alocom];
 }
 
-function identity_delete_panel_student(PDO $panel_pdo, $code, $full_name = '') {
+function identity_delete_panel_student(PDO $panel_pdo, $code, $full_name = '', $source = '', $actor = '') {
     $code = identity_normalize_code($code);
     $user = null;
     if (identity_is_file_number($code)) {
@@ -1597,7 +1597,14 @@ function identity_delete_panel_student(PDO $panel_pdo, $code, $full_name = '') {
         $panel_pdo->prepare("UPDATE class_students SET is_deleted = 1 WHERE user_id = ?")->execute([(int)$user['id']]);
     }
     $out_code = identity_normalize_code($user['username'] ?? '') ?: $code;
-    identity_log('panel delete code=' . $out_code . ' id=' . $user['id']);
+    $src_s = trim((string)$source);
+    $act_s = trim((string)$actor);
+    identity_log(
+        'panel delete code=' . $out_code
+        . ' id=' . $user['id']
+        . ($src_s !== '' ? ' source=' . $src_s : '')
+        . ($act_s !== '' ? ' by=' . $act_s : '')
+    );
     return ['ok' => true, 'deleted' => true, 'id' => (int)$user['id'], 'code' => $out_code];
 }
 

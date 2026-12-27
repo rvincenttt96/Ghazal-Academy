@@ -61,7 +61,9 @@ try {
         $result = identity_delete_panel_student(
             $pdo,
             $input['code'] ?? '',
-            $input['full_name'] ?? trim(($input['first_name'] ?? '') . ' ' . ($input['last_name'] ?? ''))
+            $input['full_name'] ?? trim(($input['first_name'] ?? '') . ' ' . ($input['last_name'] ?? '')),
+            $input['source'] ?? 'identity-ensure',
+            $input['deleted_by'] ?? ''
         );
         echo json_encode($result, JSON_UNESCAPED_UNICODE);
         exit;
