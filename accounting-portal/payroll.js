@@ -1959,7 +1959,6 @@
           '</div>' +
         '</div>' +
         kpiStripHtml() +
-        termRemarkBarHtml() +
         (notice.text ? '<div class="gz-pay-msg gz-pay-msg--' + esc(notice.type) + '">' + esc(notice.text) + '</div>' : '') +
         (tab === TAB_TEACHERS ? teacherPane() : (tab === TAB_GERMAN ? germanPane() : staffPane())) +
         infoOverlayHtml() +
