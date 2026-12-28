@@ -261,6 +261,129 @@
     );
   }
 
+  function openGermanManualSalaryModal(teacherName) {
+    injectPayrollRedesignCss();
+    var old = document.getElementById('gzPayManualOverlay');
+    if (old) old.remove();
+    var curT = currentTerm();
+    var termLbl = curT ? curT.name : 'ترم جاری';
+
+    var wrap = document.createElement('div');
+    wrap.id = 'gzPayManualOverlay';
+    wrap.className = 'gz-pay-rmk-bg';
+    wrap.innerHTML =
+      '<div class="gz-pay-rmk-modal" role="dialog" aria-modal="true" aria-labelledby="gzPayManTitle">' +
+        '<div class="gz-pay-rmk-head">' +
+          '<div>' +
+            '<h3 id="gzPayManTitle">ثبت حقوق دستی استاد آلمانی</h3>' +
+            '<p>' + esc(teacherName) + ' • <bdi dir="ltr">' + esc(termLbl) + '</bdi></p>' +
+          '</div>' +
+          '<button type="button" class="gz-pay-rmk-x" id="gzPayManClose" aria-label="بستن">✕</button>' +
+        '</div>' +
+        '<form id="gzPayManForm">' +
+          '<div style="display:flex;flex-direction:column;gap:12px;">' +
+            '<label style="display:flex;flex-direction:column;gap:6px;font-size:0.82rem;color:#cbd5e1;font-weight:600;">' +
+              '<span>مبلغ حقوق (تومان)</span>' +
+              '<input id="gzPayManAmt" name="amount" type="text" inputmode="numeric" dir="ltr" required placeholder="مثلاً 3500000" ' +
+                'style="width:100%;box-sizing:border-box;background:#0b0f19;border:1px solid rgba(255,255,255,0.16);border-radius:12px;padding:11px 14px;color:#f8fafc;font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums;outline:none;">' +
+              '<span id="gzPayManAmtPreview" style="font-size:0.78rem;color:#6ee7b7;font-variant-numeric:tabular-nums;min-height:18px;"></span>' +
+            '</label>' +
+            '<label style="display:flex;flex-direction:column;gap:6px;font-size:0.82rem;color:#cbd5e1;font-weight:600;">' +
+              '<span>وضعیت پرداخت</span>' +
+              '<select id="gzPayManStatus" name="status" ' +
+                'style="width:100%;box-sizing:border-box;background:#0b0f19;border:1px solid rgba(255,255,255,0.16);border-radius:12px;padding:11px 12px;color:#f8fafc;font-size:0.9rem;outline:none;">' +
+                '<option value="unpaid" selected>در انتظار پرداخت</option>' +
+                '<option value="paid">پرداخت شده</option>' +
+              '</select>' +
+            '</label>' +
+            '<label style="display:flex;flex-direction:column;gap:6px;font-size:0.82rem;color:#cbd5e1;font-weight:600;">' +
+              '<span>توضیحات (اختیاری)</span>' +
+              '<input id="gzPayManNote" name="note" type="text" placeholder="مثلاً بابت کلاس A1، جلسات جبرانی یا پاداش" ' +
+                'style="width:100%;box-sizing:border-box;background:#0b0f19;border:1px solid rgba(255,255,255,0.16);border-radius:12px;padding:11px 14px;color:#f8fafc;font-size:0.9rem;outline:none;">' +
+            '</label>' +
+          '</div>' +
+          '<div class="gz-pay-rmk-foot" style="justify-content:flex-end;">' +
+            '<div class="gz-pay-rmk-acts">' +
+              '<button type="button" class="gz-pay-btn gz-pay-btn--ghost" id="gzPayManCancel">انصراف</button>' +
+              '<button type="submit" class="gz-pay-btn" id="gzPayManSave">ثبت فیش حقوق</button>' +
+            '</div>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+
+    document.body.appendChild(wrap);
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        wrap.setAttribute('data-open', '1');
+        var inp = wrap.querySelector('#gzPayManAmt');
+        if (inp) inp.focus();
+      });
+    });
+
+    function closeMan() {
+      wrap.removeAttribute('data-open');
+      window.setTimeout(function () { if (wrap.parentNode) wrap.remove(); }, 210);
+      document.removeEventListener('keydown', onEscMan);
+    }
+    function onEscMan(ev) {
+      if (ev.key === 'Escape') closeMan();
+    }
+    document.addEventListener('keydown', onEscMan);
+    wrap.addEventListener('click', function (ev) {
+      if (ev.target === wrap) closeMan();
+    });
+    wrap.querySelector('#gzPayManClose').addEventListener('click', closeMan);
+    wrap.querySelector('#gzPayManCancel').addEventListener('click', closeMan);
+
+    var amtInp = wrap.querySelector('#gzPayManAmt');
+    var preview = wrap.querySelector('#gzPayManAmtPreview');
+    if (amtInp && preview) {
+      amtInp.addEventListener('input', function () {
+        var n = digits(amtInp.value);
+        preview.textContent = n > 0 ? (money(n) + ' تومان') : '';
+      });
+    }
+
+    var form = wrap.querySelector('#gzPayManForm');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var amt = digits(amtInp ? amtInp.value : '');
+        if (amt <= 0) {
+          showPayToast('err', 'لطفاً مبلغ معتبر (بیشتر از صفر) وارد کنید.');
+          if (amtInp) amtInp.focus();
+          return;
+        }
+        var stVal = (wrap.querySelector('#gzPayManStatus') || {}).value || 'unpaid';
+        var noteVal = ((wrap.querySelector('#gzPayManNote') || {}).value || '').trim();
+        var saveBtn = wrap.querySelector('#gzPayManSave');
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'در حال ثبت…'; }
+        api('/german-api.php?action=create_salary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            termId: termId || '',
+            teacherName: teacherName,
+            manualTerm: curT ? curT.name : '',
+            role: 'استاد آلمانی (فیش دستی)',
+            sessionsCount: 0,
+            ratePerSession: 0,
+            amount: amt,
+            status: stVal,
+            note: noteVal || 'فیش حقوق دستی'
+          })
+        }).then(function () {
+          closeMan();
+          showPayToast('ok', 'فیش حقوق دستی «' + teacherName + '» ثبت شد.');
+          loadGermanSalaries();
+        }).catch(function (err) {
+          if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'ثبت فیش حقوق'; }
+          showPayToast('err', err.message || 'ثبت فیش دستی انجام نشد');
+        });
+      });
+    }
+  }
+
   function remarkPreviewHtml(scope, targetKey, label) {
     var txt = getRemark(scope, targetKey);
     if (!txt) return '';
@@ -790,6 +913,11 @@
         submitting = false;
         setNotice('err', err.message || 'صدور فیش انجام نشد');
       });
+      return;
+    }
+    if (act === 'german-manual') {
+      var gKeyM = t.getAttribute('data-gkey') || '';
+      if (gKeyM) openGermanManualSalaryModal(gKeyM);
       return;
     }
     if (act === 'german-issue') {
@@ -1842,6 +1970,10 @@
         var r = Number(c.ratePerSession) || resolveGermanRate(c.teacherName, c.classType, c.level).rate;
         return sum + ((Number(c.sessionsCount) || 0) * r);
       }, 0);
+      var issuedTotal = item.issued.reduce(function (sum, s) {
+        return sum + (Number(s.amount) || 0);
+      }, 0);
+      var displayTotal = clsTotal > 0 ? clsTotal : issuedTotal;
       var isAdding = germanAddClassTeacher === item.key;
       var defAddRate = resolveGermanRate(d.teacherName, 'group', 'A1').rate;
 
@@ -1895,10 +2027,11 @@
               remarkPreviewHtml('german', d.teacherName, 'استاد آلمانی ' + d.teacherName) +
             '</div>' +
             '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">' +
-              '<b style="font-variant-numeric:tabular-nums;">' + money(clsTotal) + ' <small>تومان</small></b>' +
+              '<b style="font-variant-numeric:tabular-nums;">' + money(displayTotal) + ' <small>تومان</small></b>' +
               remarkBtnHtml('german', d.teacherName, 'استاد آلمانی ' + d.teacherName, true) +
               '<button type="button" class="gz-pay-btn gz-pay-btn--ghost" data-pay="german-add-class-toggle" data-gkey="' + kEsc + '" style="padding:6px 11px;font-size:0.78rem;">' + (isAdding ? 'بستن' : '+ کلاس') + '</button>' +
-              (myCls.length ? '<button type="button" class="gz-pay-btn" data-pay="german-issue-classes" data-gkey="' + kEsc + '" style="padding:6px 12px;font-size:0.78rem;"' + (submitting ? ' disabled' : '') + '>صدور فیش</button>' : '') +
+              '<button type="button" class="gz-pay-btn" data-pay="german-manual" data-gkey="' + kEsc + '" style="padding:6px 12px;font-size:0.78rem;">+ فیش دستی</button>' +
+              (myCls.length ? '<button type="button" class="gz-pay-btn" data-pay="german-issue-classes" data-gkey="' + kEsc + '" style="padding:6px 12px;font-size:0.78rem;"' + (submitting ? ' disabled' : '') + '>صدور از کلاس</button>' : '') +
             '</div>' +
           '</div>' +
           clsListHtml +
