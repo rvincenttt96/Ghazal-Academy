@@ -1204,72 +1204,105 @@ add_action('wp_head', static function () {
     }
     echo <<<'CSS'
 <style id="gz-editorial-prose">
-.content-single-shkrn {
+article.content-single-shkrn,
+article.posts-content-shkrn,
+.single-page-main-part .content-single-shkrn,
+.entry-content,
+.elementor-widget-theme-post-content {
   line-height: 2.05 !important;
   font-size: 16px !important;
   color: #1e293b;
 }
-.content-single-shkrn p {
+article.content-single-shkrn p,
+article.posts-content-shkrn p,
+.single-page-main-part .content-single-shkrn p,
+.entry-content p,
+.elementor-widget-theme-post-content p {
   margin: 0 0 18px !important;
   line-height: 2.05 !important;
   color: #334155;
 }
-.content-single-shkrn h1 {
+article.content-single-shkrn h1,
+article.posts-content-shkrn h1,
+.single-page-main-part .content-single-shkrn h1 {
   margin: 0 0 22px !important;
   font-size: 1.65rem !important;
   font-weight: 800 !important;
   line-height: 1.5 !important;
   color: #0f172a !important;
 }
-.content-single-shkrn h2 {
-  margin: 34px 0 16px !important;
+article.content-single-shkrn h2,
+article.posts-content-shkrn h2,
+.single-page-main-part .content-single-shkrn h2,
+.entry-content h2,
+.elementor-widget-theme-post-content h2 {
+  margin: 36px 0 16px !important;
   padding: 0 0 10px !important;
-  border-bottom: 2px solid rgba(225, 29, 72, 0.18) !important;
+  border-bottom: 2px solid rgba(225, 29, 72, 0.2) !important;
   font-size: 1.28rem !important;
   font-weight: 800 !important;
   line-height: 1.55 !important;
   color: #0f172a !important;
 }
-.content-single-shkrn h3 {
-  margin: 24px 0 10px !important;
+article.content-single-shkrn h3,
+article.posts-content-shkrn h3,
+.single-page-main-part .content-single-shkrn h3,
+.entry-content h3,
+.elementor-widget-theme-post-content h3 {
+  margin: 26px 0 10px !important;
   font-size: 1.06rem !important;
   font-weight: 800 !important;
   line-height: 1.65 !important;
   color: #1e293b !important;
 }
-.content-single-shkrn ul,
-.content-single-shkrn ol {
+article.content-single-shkrn ul,
+article.content-single-shkrn ol,
+article.posts-content-shkrn ul,
+article.posts-content-shkrn ol,
+.entry-content ul,
+.entry-content ol {
   margin: 14px 0 22px !important;
   padding-right: 22px !important;
   padding-left: 0 !important;
 }
-.content-single-shkrn li {
+article.content-single-shkrn li,
+article.posts-content-shkrn li,
+.entry-content li {
   margin: 0 0 11px !important;
   line-height: 1.95 !important;
   color: #334155;
 }
-.content-single-shkrn a {
+article.content-single-shkrn a:not(.button):not(.btn),
+article.posts-content-shkrn a:not(.button):not(.btn),
+.entry-content a:not(.button):not(.btn) {
   color: #be123c !important;
   text-decoration: underline !important;
   text-underline-offset: 4px !important;
   font-weight: 600;
 }
-.content-single-shkrn a:hover {
+article.content-single-shkrn a:not(.button):not(.btn):hover,
+article.posts-content-shkrn a:not(.button):not(.btn):hover {
   color: #881337 !important;
 }
-.content-single-shkrn table {
+article.content-single-shkrn table,
+article.posts-content-shkrn table,
+.single-page-main-part .content-single-shkrn table,
+.entry-content table,
+.elementor-widget-theme-post-content table {
   width: 100% !important;
   border-collapse: separate !important;
   border-spacing: 0 !important;
-  margin: 24px 0 28px !important;
+  margin: 26px 0 30px !important;
   border: 1px solid #cbd5e1 !important;
   border-radius: 14px !important;
   overflow: hidden;
-  background: #ffffff;
+  background: #ffffff !important;
   font-size: 0.92rem !important;
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
 }
-.content-single-shkrn thead th {
+article.content-single-shkrn thead th,
+article.posts-content-shkrn thead th,
+.entry-content thead th {
   background: #0f172a !important;
   color: #ffffff !important;
   font-weight: 700 !important;
@@ -1278,7 +1311,9 @@ add_action('wp_head', static function () {
   border-bottom: 2px solid #e11d48 !important;
   white-space: nowrap;
 }
-.content-single-shkrn tbody td {
+article.content-single-shkrn tbody td,
+article.posts-content-shkrn tbody td,
+.entry-content tbody td {
   padding: 13px 16px !important;
   border-bottom: 1px solid #e2e8f0 !important;
   border-left: 1px solid #f1f5f9 !important;
@@ -1286,26 +1321,39 @@ add_action('wp_head', static function () {
   line-height: 1.85 !important;
   color: #334155 !important;
 }
-.content-single-shkrn tbody td:last-child {
+article.content-single-shkrn tbody td:last-child,
+article.posts-content-shkrn tbody td:last-child,
+.entry-content tbody td:last-child {
   border-left: 0 !important;
 }
-.content-single-shkrn tbody tr:nth-child(even) td {
+article.content-single-shkrn tbody tr:nth-child(even) td,
+article.posts-content-shkrn tbody tr:nth-child(even) td,
+.entry-content tbody tr:nth-child(even) td {
   background: #f8fafc !important;
 }
-.content-single-shkrn tbody tr:last-child td {
+article.content-single-shkrn tbody tr:last-child td,
+article.posts-content-shkrn tbody tr:last-child td,
+.entry-content tbody tr:last-child td {
   border-bottom: 0 !important;
 }
 @media (max-width: 768px) {
-  .content-single-shkrn { font-size: 15px !important; }
-  .content-single-shkrn h1 { font-size: 1.35rem !important; }
-  .content-single-shkrn h2 { font-size: 1.15rem !important; margin-top: 28px !important; }
-  .content-single-shkrn table { display: block !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
-  .content-single-shkrn thead th,
-  .content-single-shkrn tbody td { padding: 10px 12px !important; font-size: 0.85rem !important; }
+  article.content-single-shkrn,
+  article.posts-content-shkrn { font-size: 15px !important; }
+  article.content-single-shkrn h1,
+  article.posts-content-shkrn h1 { font-size: 1.35rem !important; }
+  article.content-single-shkrn h2,
+  article.posts-content-shkrn h2 { font-size: 1.15rem !important; margin-top: 28px !important; }
+  article.content-single-shkrn table,
+  article.posts-content-shkrn table,
+  .entry-content table { display: block !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+  article.content-single-shkrn thead th,
+  article.content-single-shkrn tbody td,
+  article.posts-content-shkrn thead th,
+  article.posts-content-shkrn tbody td { padding: 10px 12px !important; font-size: 0.85rem !important; }
 }
 </style>
 CSS;
-}, 99);
+}, 9999);
 
 add_action('wp_footer', static function () {
     if (is_admin()) {
