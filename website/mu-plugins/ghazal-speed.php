@@ -2,9 +2,45 @@
 /**
  * Plugin Name: Ghazal Speed
  * Description: Dequeue unused front-end assets, externalize 275KB hero SVG, and lazy-load below-fold images without breaking Digits login.
- * Version: 1.1.0
+ * Version: 1.2.0
  */
 defined('ABSPATH') || exit;
+
+// Enable Rank Math sitemap caching + LiteSpeed public cache (1h) for XML sitemaps
+add_filter('rank_math/sitemap/enable_caching', '__return_true', 999);
+
+function ghazal_speed_is_sitemap_request() {
+    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    return (bool) preg_match('#/(sitemap_index|[a-z0-9_-]+-sitemap[0-9]*)\.xml(\?|$)#i', $uri);
+}
+
+add_action('send_headers', static function () {
+    if (!ghazal_speed_is_sitemap_request() || is_user_logged_in() || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+        return;
+    }
+    header_remove('Cache-Control');
+    header_remove('Pragma');
+    header_remove('X-LiteSpeed-Cache-Control');
+    header('Cache-Control: public, max-age=1800');
+    header('X-LiteSpeed-Cache-Control: public,max-age=3600');
+}, 99999);
+
+add_filter('litespeed_control_finalize', static function () {
+    if (ghazal_speed_is_sitemap_request() && !is_user_logged_in() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        if (defined('LSCWP_V') && class_exists('\LiteSpeed\Control')) {
+            \LiteSpeed\Control::set_cacheable('Ghazal XML Sitemap');
+            \LiteSpeed\Control::set_custom_ttl(3600, 'Ghazal XML Sitemap');
+        }
+    }
+}, 99999);
+
+add_action('transition_post_status', static function ($new_status, $old_status) {
+    if ($new_status === 'publish' || $old_status === 'publish') {
+        do_action('litespeed_purge_url', home_url('/sitemap_index.xml'));
+        do_action('litespeed_purge_url', home_url('/post-sitemap.xml'));
+        do_action('litespeed_purge_url', home_url('/page-sitemap.xml'));
+    }
+}, 20, 2);
 
 function ghazal_speed_is_commerce() {
     if (function_exists('is_cart') && (is_cart() || is_checkout() || is_account_page())) {
@@ -70,7 +106,7 @@ function ghazal_speed_dequeue_misc() {
 add_action('wp_enqueue_scripts', 'ghazal_speed_dequeue_misc', 99999);
 
 add_action('template_redirect', static function () {
-    if (is_admin() || wp_doing_ajax() || ghazal_speed_is_digits_auth()) {
+    if (is_admin() || wp_doing_ajax() || ghazal_speed_is_digits_auth() || ghazal_speed_is_sitemap_request()) {
         return;
     }
     ob_start(static function ($html) {
