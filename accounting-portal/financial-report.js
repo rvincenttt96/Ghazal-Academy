@@ -172,8 +172,8 @@
           var rem = Math.max(0, (row.calculated || 0) - (row.paid || 0));
           return '<tr>' +
             '<td><strong>' + esc(row.teacherName) + '</strong></td>' +
-            '<td>' + row.classes + ' کلاس</td>' +
-            '<td>' + row.sessions + ' جلسه</td>' +
+            '<td>' + (row.classes > 0 ? (row.classes + ' کلاس') : (row.slipsCount ? (row.slipsCount + ' فیش دستی') : '—')) + '</td>' +
+            '<td>' + (row.sessions > 0 ? (row.sessions + ' جلسه') : 'دستی') + '</td>' +
             '<td class="gfr-warn">' + money(row.calculated) + ' ت</td>' +
             '<td class="gfr-pos">' + money(row.paid) + ' ت</td>' +
             '<td class="' + (rem > 0 ? 'gfr-neg' : 'gfr-pos') + '">' + money(rem) + ' ت</td>' +
@@ -255,7 +255,11 @@
             '<thead><tr><th>ردیف هزینه</th><th>جزئیات</th><th>جمع کل تعهد (تومان)</th></tr></thead>' +
             '<tbody>' +
               '<tr><td>حقوق اساتید انگلیسی</td><td>' + enTeachersCount + ' استاد</td><td class="gfr-neg">' + money(enTeachersTotal) + '</td></tr>' +
-              '<tr><td>حقوق اساتید آلمانی</td><td>' + t.dePay.classesCount + ' کلاس · ' + t.dePay.sessionsCount + ' جلسه</td><td class="gfr-neg">' + money(t.dePay.total) + '</td></tr>' +
+              '<tr><td>حقوق اساتید آلمانی</td><td>' +
+                (t.dePay.classesCount > 0
+                  ? (t.dePay.classesCount + ' کلاس · ' + t.dePay.sessionsCount + ' جلسه' + (t.dePay.slipsCount > 0 ? (' · ' + t.dePay.slipsCount + ' فیش') : ''))
+                  : (t.dePay.slipsCount > 0 ? (t.dePay.slipsCount + ' فیش دستی') : '۰ کلاس · ۰ جلسه')) +
+              '</td><td class="gfr-neg">' + money(t.dePay.total) + '</td></tr>' +
               '<tr><td>حقوق کادر و پرسنل</td><td>' + t.stPay.count + ' فیش</td><td class="gfr-neg">' + money(t.stPay.total) + '</td></tr>' +
               '<tr><td>هزینه‌های جاری آموزشگاه</td><td>' + t.exp.count + ' ردیف</td><td class="gfr-neg">' + money(t.exp.total) + '</td></tr>' +
               '<tr class="is-total"><td>جمع کل هزینه‌ها و حقوق</td><td>—</td><td class="gfr-neg">' + money(t.totalCosts) + '</td></tr>' +

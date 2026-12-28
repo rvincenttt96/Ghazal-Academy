@@ -796,8 +796,8 @@ try {
             }
         } catch (Throwable $e) {}
 
-        // 3. German teacher liabilities (german_classes + german_salaries)
-        $dePay = ['total' => 0, 'paid' => 0, 'unpaid' => 0, 'classesCount' => 0, 'sessionsCount' => 0, 'byTeacher' => []];
+        // 3. German teacher liabilities (german_classes + german_salaries including manual slips)
+        $dePay = ['total' => 0, 'paid' => 0, 'unpaid' => 0, 'classesCount' => 0, 'sessionsCount' => 0, 'slipsCount' => 0, 'byTeacher' => []];
         try {
             if ($filterTerm) {
                 $stC = $pdo->prepare("SELECT * FROM german_classes WHERE termId = ? OR termId = '' ORDER BY id ASC");
@@ -815,27 +815,41 @@ try {
                 $tName = trim((string)($c['teacherName'] ?? ''));
                 if ($tName === '') continue;
                 if (!isset($byT[$tName])) {
-                    $byT[$tName] = ['teacherName' => $tName, 'classes' => 0, 'sessions' => 0, 'calculated' => 0, 'paid' => 0];
+                    $byT[$tName] = ['teacherName' => $tName, 'classes' => 0, 'sessions' => 0, 'classCalc' => 0, 'fromClassIssued' => 0, 'manualIssued' => 0, 'slipsCount' => 0, 'calculated' => 0, 'paid' => 0];
                 }
                 $sess = max(0, (int)($c['sessionsCount'] ?? 0));
                 $rate = max(0, (int)($c['ratePerSession'] ?? 0));
                 $amt = $sess * $rate;
                 $byT[$tName]['classes']++;
                 $byT[$tName]['sessions'] += $sess;
-                $byT[$tName]['calculated'] += $amt;
+                $byT[$tName]['classCalc'] += $amt;
                 $dePay['classesCount']++;
                 $dePay['sessionsCount'] += $sess;
-                $dePay['total'] += $amt;
             }
             foreach ($salRows as $s) {
                 $tName = trim((string)($s['teacherName'] ?? ''));
-                $amt = max(0, (int)($s['amount'] ?? 0));
-                if (($s['status'] ?? '') === 'paid') {
-                    $dePay['paid'] += $amt;
-                    if ($tName !== '' && isset($byT[$tName])) {
-                        $byT[$tName]['paid'] += $amt;
-                    }
+                if ($tName === '') continue;
+                if (!isset($byT[$tName])) {
+                    $byT[$tName] = ['teacherName' => $tName, 'classes' => 0, 'sessions' => 0, 'classCalc' => 0, 'fromClassIssued' => 0, 'manualIssued' => 0, 'slipsCount' => 0, 'calculated' => 0, 'paid' => 0];
                 }
+                $amt = max(0, (int)($s['amount'] ?? 0));
+                $sSess = max(0, (int)($s['sessionsCount'] ?? 0));
+                $byT[$tName]['slipsCount']++;
+                $dePay['slipsCount']++;
+                if ($sSess > 0) {
+                    $byT[$tName]['fromClassIssued'] += $amt;
+                } else {
+                    $byT[$tName]['manualIssued'] += $amt;
+                }
+                if (($s['status'] ?? '') === 'paid') {
+                    $byT[$tName]['paid'] += $amt;
+                }
+            }
+            foreach ($byT as $k => $row) {
+                $calc = max($row['classCalc'], $row['fromClassIssued']) + $row['manualIssued'];
+                $byT[$k]['calculated'] = $calc;
+                $dePay['total'] += $calc;
+                $dePay['paid'] += $row['paid'];
             }
             $dePay['unpaid'] = max(0, $dePay['total'] - $dePay['paid']);
             $dePay['byTeacher'] = array_values($byT);
