@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ghazal Speed
  * Description: Dequeue unused front-end assets, externalize 275KB hero SVG, and lazy-load below-fold images without breaking Digits login.
- * Version: 1.2.0
+ * Version: 1.2.1
  */
 defined('ABSPATH') || exit;
 
@@ -14,25 +14,22 @@ function ghazal_speed_is_sitemap_request() {
     return (bool) preg_match('#/(sitemap_index|[a-z0-9_-]+-sitemap[0-9]*)\.xml(\?|$)#i', $uri);
 }
 
-add_action('send_headers', static function () {
-    if (!ghazal_speed_is_sitemap_request() || is_user_logged_in() || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
-        return;
-    }
-    header_remove('Cache-Control');
-    header_remove('Pragma');
-    header_remove('X-LiteSpeed-Cache-Control');
-    header('Cache-Control: public, max-age=1800');
-    header('X-LiteSpeed-Cache-Control: public,max-age=3600');
-}, 99999);
-
-add_filter('litespeed_control_finalize', static function () {
-    if (ghazal_speed_is_sitemap_request() && !is_user_logged_in() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
-        if (defined('LSCWP_V') && class_exists('\LiteSpeed\Control')) {
-            \LiteSpeed\Control::set_cacheable('Ghazal XML Sitemap');
-            \LiteSpeed\Control::set_custom_ttl(3600, 'Ghazal XML Sitemap');
+if (ghazal_speed_is_sitemap_request() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && function_exists('header_register_callback')) {
+    header_register_callback(static function () {
+        if (function_exists('is_user_logged_in') && is_user_logged_in()) {
+            return;
         }
-    }
-}, 99999);
+        if (http_response_code() !== 200) {
+            return;
+        }
+        header_remove('Cache-Control');
+        header_remove('Pragma');
+        header_remove('Expires');
+        header_remove('X-LiteSpeed-Cache-Control');
+        header('Cache-Control: public, max-age=1800', true);
+        header('X-LiteSpeed-Cache-Control: public,max-age=3600', true);
+    });
+}
 
 add_action('transition_post_status', static function ($new_status, $old_status) {
     if ($new_status === 'publish' || $old_status === 'publish') {
