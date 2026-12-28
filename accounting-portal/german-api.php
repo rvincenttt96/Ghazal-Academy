@@ -949,12 +949,16 @@ try {
             curl_close($ch);
             $dec = json_decode((string)$raw, true);
             if (is_array($dec) && !empty($dec['ok'])) {
+                $sellT = (int)($dec['sell_total'] ?? ($dec['sales_total'] ?? 0));
+                $buyT = (int)($dec['buy_total'] ?? 0);
+                $netP = isset($dec['profit_total']) ? (int)$dec['profit_total']
+                      : (isset($dec['net_profit']) ? (int)$dec['net_profit'] : ($sellT - $buyT));
                 $books = [
-                    'sales_total' => (int)($dec['sales_total'] ?? 0),
-                    'buy_total' => (int)($dec['buy_total'] ?? 0),
-                    'net_profit' => (int)($dec['net_profit'] ?? 0),
+                    'sales_total' => $sellT,
+                    'buy_total' => $buyT,
+                    'net_profit' => $netP,
                     'postage_total' => (int)($dec['postage_total'] ?? 0),
-                    'order_count' => (int)($dec['order_count'] ?? 0),
+                    'order_count' => (int)($dec['orders_count'] ?? ($dec['order_count'] ?? 0)),
                 ];
             }
         } catch (Throwable $e) {}
