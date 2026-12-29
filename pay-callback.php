@@ -175,9 +175,33 @@ if ($token !== '' && $track_id > 0) {
     <h2 style="margin:0 0 8px"><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></h2>
     <p style="color:#cbd5e1; line-height:1.8; margin:0"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></p>
 
-    <?php if ($link): ?>
+    <?php if ($link):
+        $rc_term = trim((string)($link['term_label'] ?? ''));
+        $rc_lvl  = trim((string)($link['level_name'] ?? ''));
+        $rc_term_line = $rc_term . ($rc_lvl !== '' ? ($rc_term !== '' ? ' — ' : '') . $rc_lvl : '');
+        $rc_ts = !empty($link['paid_at']) ? strtotime((string)$link['paid_at']) : time();
+        if (!$rc_ts) { $rc_ts = time(); }
+        $rc_jalali = '';
+        if (is_file(__DIR__ . '/includes/jdf.php')) {
+            require_once __DIR__ . '/includes/jdf.php';
+            if (function_exists('jdate')) {
+                $rc_jalali = jdate('Y/m/d — H:i', $rc_ts, '', 'Asia/Tehran', 'en');
+            }
+        }
+        if ($rc_jalali === '' && class_exists('IntlDateFormatter')) {
+            $fmt = new IntlDateFormatter('fa_IR@calendar=persian', IntlDateFormatter::SHORT, IntlDateFormatter::SHORT, 'Asia/Tehran', IntlDateFormatter::TRADITIONAL, 'yyyy/MM/dd — HH:mm');
+            $rc_jalali = (string)$fmt->format($rc_ts);
+        }
+        if ($rc_jalali === '') {
+            $rc_jalali = date('Y/m/d — H:i', $rc_ts);
+        }
+    ?>
         <div class="rows">
             <div class="row"><span>زبان‌آموز</span><strong><?= htmlspecialchars((string)$link['student_name'], ENT_QUOTES, 'UTF-8') ?></strong></div>
+            <?php if ($rc_term_line !== ''): ?>
+                <div class="row"><span>ترم / سطح</span><strong dir="ltr"><bdi><?= htmlspecialchars($rc_term_line, ENT_QUOTES, 'UTF-8') ?></bdi></strong></div>
+            <?php endif; ?>
+            <div class="row"><span>تاریخ و ساعت پرداخت</span><strong dir="ltr"><bdi><?= htmlspecialchars($rc_jalali, ENT_QUOTES, 'UTF-8') ?></bdi></strong></div>
             <div class="row"><span>مبلغ</span><strong><?= htmlspecialchars(zibal_format_toman((int)$link['amount_toman']), ENT_QUOTES, 'UTF-8') ?></strong></div>
             <div class="row"><span>شناسه پیگیری زیبال</span><strong dir="ltr"><?= htmlspecialchars((string)$track_id, ENT_QUOTES, 'UTF-8') ?></strong></div>
             <?php if ($ref_number !== ''): ?>
