@@ -139,6 +139,18 @@ try {
         exit;
     }
 
+    if ($action === 'preview_interview_sms') {
+        $class_id = (int)($_POST['class_id'] ?? 0);
+        echo json_encode(interviews_preview_class_reminder($pdo, $class_id), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'send_interview_sms') {
+        $class_id = (int)($_POST['class_id'] ?? 0);
+        echo json_encode(interviews_send_class_reminder_manual($pdo, $class_id, $user_id), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'run_tomorrow_reminders') {
         $summary = interviews_send_tomorrow_reminders($pdo, false);
         echo json_encode([
