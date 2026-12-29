@@ -68,7 +68,7 @@
 | خوشه Connectivity | `کتاب Connectivity`، `مقایسه Connectivity و Top Notch` | `/connectivity-book-guide/` |
 | خوشه Wider World | `کتاب Wider World`، `مقایسه Wider World و Teen2Teen` | `/wider-world-book-guide/` |
 | مسیر آیلتس | `مسیر Connectivity تا آیلتس`، `چقدر زمان تا آیلتس ۶.۵` | `/connectivity-to-ielts-roadmap/` |
-| تعیین سطح | `تعیین سطح زبان انگلیسی`، `تعیین سطح آنلاین رایگان` | `/تعیین-سطح/` |
+| تعیین سطح | `تعیین سطح زبان انگلیسی`، `تعیین سطح زبان آلمانی` | `/تعیین-سطح/` |
 
 ---
 
