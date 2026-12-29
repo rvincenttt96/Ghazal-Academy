@@ -561,7 +561,7 @@ require_once 'layout.php';
                         </div>
                     </div>
                     <?php
-                    $int_sent_for = interviews_normalize_jdate($class['interview_reminder_sent_for'] ?? '');
+                    $int_sent_for = interviews_normalize_jdate(str_replace('manual:', '', (string)($class['interview_reminder_sent_for'] ?? '')));
                     $int_cur_date = interviews_normalize_jdate($class['interview_date'] ?? '');
                     $int_sms_sent = ($int_sent_for !== '' && $int_cur_date !== '' && $int_sent_for === $int_cur_date);
                     $int_sms_ready = ($has_int && $int_cur_date !== '');
@@ -574,6 +574,7 @@ require_once 'layout.php';
                             <button type="button"
                                     class="interview-sms-btn <?= $int_sms_sent ? 'is-sent' : '' ?>"
                                     id="int-sms-btn-<?= $cid_int ?>"
+                                    data-sent-for="<?= htmlspecialchars($int_sent_for) ?>"
                                     <?= $int_sms_ready ? '' : 'disabled' ?>
                                     onclick="openEasInterviewSmsModal(<?= $cid_int ?>)"
                                     title="<?= $int_sms_ready ? 'ارسال پیامک یادآوری مصاحبه به زبان‌آموزان کلاس' : 'ابتدا تاریخ مصاحبه را ثبت و ذخیره کنید' ?>">
@@ -634,8 +635,8 @@ require_once 'layout.php';
   .interview-sms-btn:hover:not(:disabled){border-color:rgba(251,191,36,0.7);background:rgba(245,158,11,0.26);color:#fef3c7;}
   .interview-sms-btn.is-sent:hover:not(:disabled){border-color:rgba(52,211,153,0.7);background:rgba(16,185,129,0.22);}
 }
-.eas-sms-bg{position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,0.74);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;opacity:0;pointer-events:none;transition:opacity 200ms cubic-bezier(0.23,1,0.32,1);}
-.eas-sms-bg.is-open{opacity:1;pointer-events:auto;}
+.eas-sms-bg{position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,0.74);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;opacity:0;visibility:hidden;pointer-events:none;transition:opacity 200ms cubic-bezier(0.23,1,0.32,1),visibility 0s linear 200ms;}
+.eas-sms-bg.is-open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity 200ms cubic-bezier(0.23,1,0.32,1),visibility 0s;}
 .eas-sms-modal{width:100%;max-width:480px;background:#0f172a;border:1px solid rgba(255,255,255,0.14);box-shadow:0 24px 64px rgba(0,0,0,0.68),inset 0 1px 0 rgba(255,255,255,0.09);border-radius:20px;padding:20px;color:#f8fafc;transform:scale(0.95);opacity:0;transition:transform 200ms cubic-bezier(0.23,1,0.32,1),opacity 200ms cubic-bezier(0.23,1,0.32,1);max-height:88dvh;overflow-y:auto;}
 .eas-sms-bg.is-open .eas-sms-modal{transform:scale(1);opacity:1;}
 .eas-sms-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px;}
@@ -663,7 +664,7 @@ require_once 'layout.php';
 }
 </style>
 
-<div class="eas-sms-bg" id="easSmsModal" role="dialog" aria-modal="true" aria-labelledby="easSmsTitle">
+<div class="eas-sms-bg" id="easSmsModal" role="dialog" aria-modal="true" aria-labelledby="easSmsTitle" inert>
     <div class="eas-sms-modal">
         <div class="eas-sms-head">
             <div>
@@ -813,6 +814,21 @@ require_once 'layout.php';
             .then(r => r.json())
             .then(res => {
                 if (res && res.success) {
+                    if (!enabled) {
+                        selectEasSupervisor(classId, '', 'انتخاب سوپروایزر...', '');
+                        box.querySelector('.interview-date-input').value = '';
+                        box.querySelector('.interview-time-input').value = '';
+                        const doneChk = box.querySelector('.js-interview-status');
+                        if (doneChk) doneChk.checked = false;
+                        const badge = document.getElementById('int-badge-' + classId);
+                        if (badge) badge.innerHTML = '<span style="color:#64748b;">پس از انتخاب مصاحبه‌گیرنده، تاریخ و ساعت، دکمه ثبت را بزنید</span>';
+                        const smsBtn = document.getElementById('int-sms-btn-' + classId);
+                        if (smsBtn) {
+                            smsBtn.disabled = true;
+                            smsBtn.title = 'ابتدا تاریخ مصاحبه را ثبت و ذخیره کنید';
+                            setEasSmsBtnSent(smsBtn, false);
+                        }
+                    }
                     showEasToast(enabled ? '✓ بخش مصاحبه فعال شد' : '✓ مصاحبه برای این کلاس غیرفعال شد', false);
                 }
             })
@@ -873,6 +889,7 @@ require_once 'layout.php';
                         if (smsBtn && res.data.interview_date) {
                             smsBtn.disabled = false;
                             smsBtn.title = 'ارسال پیامک یادآوری مصاحبه به زبان‌آموزان کلاس';
+                            setEasSmsBtnSent(smsBtn, smsBtn.dataset.sentFor === res.data.interview_date);
                         }
                     }
                 } else {
@@ -887,19 +904,33 @@ require_once 'layout.php';
     }
 
     let easSmsClassId = 0;
+    let easSmsRequest = 0;
+    let easSmsSending = false;
+    let easSmsPreview = null;
+
+    function setEasSmsBtnSent(btn, sent) {
+        btn.classList.toggle('is-sent', sent);
+        const sp = btn.querySelector('span');
+        if (sp) sp.textContent = sent ? 'یادآوری ارسال شد' : 'یادآوری پیامکی';
+    }
 
     function openEasInterviewSmsModal(classId) {
-        easSmsClassId = classId;
+        if (easSmsSending) return;
         const ov = document.getElementById('easSmsModal');
         const sub = document.getElementById('easSmsSub');
         const body = document.getElementById('easSmsBody');
         const sendBtn = document.getElementById('easSmsConfirmBtn');
         if (!ov) return;
+        easSmsClassId = classId;
+        easSmsPreview = null;
+        const reqId = ++easSmsRequest;
         sub.textContent = 'در حال بررسی لیست زبان‌آموزان...';
         body.innerHTML = '<div style="padding:18px;text-align:center;color:#94a3b8;font-size:0.85rem;">در حال دریافت اطلاعات...</div>';
         sendBtn.disabled = true;
         sendBtn.textContent = 'ارسال پیامک';
+        ov.inert = false;
         ov.classList.add('is-open');
+        ov.querySelector('.eas-sms-btn-cancel').focus();
 
         const fd = new FormData();
         fd.append('action', 'preview_interview_sms');
@@ -907,9 +938,10 @@ require_once 'layout.php';
         fetch('ajax_interviews.php', { method: 'POST', body: fd })
             .then(r => r.json())
             .then(res => {
+                if (reqId !== easSmsRequest) return;
                 if (!res || !res.success) {
                     sub.textContent = 'امکان ارسال وجود ندارد';
-                    body.innerHTML = '<div class="eas-sms-warn">' + ((res && res.message) ? res.message : 'خطا در دریافت اطلاعات کلاس') + '</div>';
+                    body.innerHTML = '<div class="eas-sms-warn">' + escapeHtmlEas((res && res.message) ? res.message : 'خطا در دریافت اطلاعات کلاس') + '</div>';
                     return;
                 }
                 const readyCnt = (res.students_ready || []).length;
@@ -926,13 +958,18 @@ require_once 'layout.php';
                     html += '<div class="eas-sms-warn">شماره موبایل ثبت‌نشده (' + miss.length + ' نفر): ' + escapeHtmlEas(miss.join('، ')) + '</div>';
                 }
                 html += '<div class="eas-sms-preview">' + escapeHtmlEas(res.preview_text || '') + '</div>';
+                if (readyCnt === 0) {
+                    html = '<div class="eas-sms-warn">هیچ زبان‌آموزی با شماره موبایل معتبر در این کلاس ثبت نشده است.</div>' + html;
+                }
                 body.innerHTML = html;
                 if (readyCnt > 0) {
+                    easSmsPreview = { date: res.interview_date, time: res.interview_time };
                     sendBtn.disabled = false;
                     sendBtn.textContent = 'ارسال پیامک به ' + readyCnt + ' زبان‌آموز';
                 }
             })
             .catch(() => {
+                if (reqId !== easSmsRequest) return;
                 sub.textContent = 'خطا در ارتباط';
                 body.innerHTML = '<div class="eas-sms-warn">خطا در ارتباط با سرور. لطفاً دوباره تلاش کنید.</div>';
             });
@@ -940,36 +977,49 @@ require_once 'layout.php';
 
     function closeEasInterviewSmsModal() {
         const ov = document.getElementById('easSmsModal');
-        if (ov) ov.classList.remove('is-open');
+        if (!ov || !ov.classList.contains('is-open') || easSmsSending) return;
+        const cardBtn = document.getElementById('int-sms-btn-' + easSmsClassId);
+        easSmsRequest++;
+        easSmsClassId = 0;
+        easSmsPreview = null;
+        document.getElementById('easSmsConfirmBtn').disabled = true;
+        ov.classList.remove('is-open');
+        ov.inert = true;
+        if (cardBtn) cardBtn.focus();
     }
 
     function confirmSendEasInterviewSms() {
-        if (!easSmsClassId) return;
+        if (!easSmsClassId || !easSmsPreview || easSmsSending) return;
+        const classId = easSmsClassId;
+        easSmsSending = true;
         const sendBtn = document.getElementById('easSmsConfirmBtn');
         sendBtn.disabled = true;
         sendBtn.textContent = 'در حال ارسال...';
         const fd = new FormData();
         fd.append('action', 'send_interview_sms');
-        fd.append('class_id', easSmsClassId);
+        fd.append('class_id', classId);
+        fd.append('interview_date', easSmsPreview.date);
+        fd.append('interview_time', easSmsPreview.time);
         fetch('ajax_interviews.php', { method: 'POST', body: fd })
             .then(r => r.json())
             .then(res => {
+                easSmsSending = false;
                 closeEasInterviewSmsModal();
                 if (res && res.success) {
                     showEasToast('✓ ' + (res.message || 'پیامک یادآوری ارسال شد'), false);
-                    const cardBtn = document.getElementById('int-sms-btn-' + easSmsClassId);
+                    const cardBtn = document.getElementById('int-sms-btn-' + classId);
                     if (cardBtn) {
-                        cardBtn.classList.add('is-sent');
-                        const sp = cardBtn.querySelector('span');
-                        if (sp) sp.textContent = 'یادآوری ارسال شد';
+                        cardBtn.dataset.sentFor = res.sent_for || '';
+                        setEasSmsBtnSent(cardBtn, true);
                     }
                 } else {
                     showEasToast((res && res.message) ? res.message : 'ارسال پیامک ناموفق بود', true);
                 }
             })
             .catch(() => {
+                easSmsSending = false;
                 closeEasInterviewSmsModal();
-                showEasToast('خطا در ارتباط با سرور', true);
+                showEasToast('پاسخ سرور دریافت نشد. پیش از ارسال دوباره، وضعیت پیامک را بررسی کنید.', true);
             });
     }
 

@@ -999,7 +999,7 @@ require_once 'layout.php';
                         <span class="mi-sup-badge">
                             🎙 مصاحبه‌گیرنده: <?= htmlspecialchars($item['_resolved_sup_name']) ?> (<?= htmlspecialchars($item['_resolved_sup_fa']) ?>)
                         </span>
-                        <?php if (!empty($item['interview_reminder_sent_for']) && $item['interview_reminder_sent_for'] === $item['_norm_date']): ?>
+                        <?php if (!empty($item['interview_reminder_sent_for']) && str_replace('manual:', '', (string)$item['interview_reminder_sent_for']) === $item['_norm_date']): ?>
                             <span style="font-size:0.72rem; font-weight:800; color:#15803d; background:#dcfce7; padding:3px 8px; border-radius:7px;">
                                 📩 پیامک یادآوری ارسال شده
                             </span>

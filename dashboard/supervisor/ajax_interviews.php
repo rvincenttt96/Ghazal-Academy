@@ -147,7 +147,16 @@ try {
 
     if ($action === 'send_interview_sms') {
         $class_id = (int)($_POST['class_id'] ?? 0);
-        echo json_encode(interviews_send_class_reminder_manual($pdo, $class_id, $user_id), JSON_UNESCAPED_UNICODE);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        echo json_encode(interviews_send_class_reminder_manual(
+            $pdo,
+            $class_id,
+            $user_id,
+            trim((string)($_POST['interview_date'] ?? '')),
+            trim((string)($_POST['interview_time'] ?? ''))
+        ), JSON_UNESCAPED_UNICODE);
         exit;
     }
 

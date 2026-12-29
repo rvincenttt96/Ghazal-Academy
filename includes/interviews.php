@@ -13,6 +13,8 @@ define('INTERVIEW_PATTERN_STUDENT_MANUAL', 'viLON358NV');
 define('INTERVIEW_PATTERN_STUDENT_MANUAL_FALLBACK', 'JTFbPrghSv');
 define('INTERVIEW_PATTERN_SUPERVISOR_REMINDER', 'PByqw4ZuJ0');
 define('INTERVIEW_PATTERN_TRANSFER_REQUEST', 'jYD30vMuFV');
+// Marks a manual student-only reminder so the daily job still notifies the interviewer.
+define('INTERVIEW_MANUAL_SENT_PREFIX', 'manual:');
 
 /**
  * Normalize digits (Persian/Arabic -> English)
@@ -669,6 +671,7 @@ function interviews_send_tomorrow_reminders(PDO $pdo, bool $force = false): arra
         if (!$force && interviews_normalize_jdate($r['interview_reminder_sent_for'] ?? '') === $tomorrow_jalali) {
             continue;
         }
+        $students_already_sent = !$force && (string)($r['interview_reminder_sent_for'] ?? '') === INTERVIEW_MANUAL_SENT_PREFIX . $tomorrow_jalali;
 
         $summary['classes_matched']++;
         $cid = (int)$r['class_id'];
@@ -679,8 +682,11 @@ function interviews_send_tomorrow_reminders(PDO $pdo, bool $force = false): arra
         }
 
         // 1. Send to students in the class
-        $st_students->execute([$cid]);
-        $students = $st_students->fetchAll(PDO::FETCH_ASSOC);
+        $students = [];
+        if (!$students_already_sent) {
+            $st_students->execute([$cid]);
+            $students = $st_students->fetchAll(PDO::FETCH_ASSOC);
+        }
         $class_student_sent = 0;
 
         foreach ($students as $stu) {
@@ -806,7 +812,8 @@ function interviews_preview_class_reminder(PDO $pdo, int $class_id): array {
         $ph = sms_normalize_phone($s['phone'] ?? '');
         if ($ph === '') $ph = sms_normalize_phone($s['mother_phone'] ?? '');
         if ($ph === '') $ph = sms_normalize_phone($s['father_phone'] ?? '');
-        $nm = trim((string)($s['full_name'] ?? 'زبان‌آموز'));
+        $nm = trim((string)($s['full_name'] ?? ''));
+        if ($nm === '') $nm = 'زبان‌آموز';
         if ($ph !== '') {
             $ready[] = ['id' => (int)$s['id'], 'name' => $nm, 'phone' => $ph];
         } else {
@@ -823,7 +830,7 @@ function interviews_preview_class_reminder(PDO $pdo, int $class_id): array {
         . "لطفاً رأس ساعت مقرر حضور داشته باشید.\n"
         . "آموزشگاه زبان‌های خارجه غزال";
 
-    $sent_for = interviews_normalize_jdate($row['interview_reminder_sent_for'] ?? '');
+    $sent_for = interviews_normalize_jdate(str_replace(INTERVIEW_MANUAL_SENT_PREFIX, '', (string)($row['interview_reminder_sent_for'] ?? '')));
     return [
         'success' => true,
         'class_id' => $class_id,
@@ -840,7 +847,35 @@ function interviews_preview_class_reminder(PDO $pdo, int $class_id): array {
 /**
  * Send manual interview reminder SMS to all students of a class (tries viLON358NV, falls back to JTFbPrghSv)
  */
-function interviews_send_class_reminder_manual(PDO $pdo, int $class_id, int $sender_id = 0): array {
+function interviews_send_class_reminder_manual(PDO $pdo, int $class_id, int $sender_id = 0, string $expected_date = '', string $expected_time = ''): array {
+    $lock_name = 'ghazal_interview_sms_' . $class_id;
+    $lock = $pdo->prepare("SELECT GET_LOCK(?, 0)");
+    $lock->execute([$lock_name]);
+    $locked = (int)$lock->fetchColumn() === 1;
+    $lock->closeCursor();
+    if (!$locked) {
+        return ['success' => false, 'message' => 'ارسال پیامک یادآوری این کلاس هم‌اکنون در حال انجام است.'];
+    }
+    try {
+        return interviews_send_class_reminder_batch($pdo, $class_id, $sender_id, $expected_date, $expected_time);
+    } finally {
+        $unlock = $pdo->prepare("SELECT RELEASE_LOCK(?)");
+        $unlock->execute([$lock_name]);
+        $unlock->closeCursor();
+    }
+}
+
+function interviews_send_pattern_sms(string $phone, string $pattern, array $vars): array {
+    $res = sendFarazSMS($phone, $pattern, $vars);
+    $code = (int)($res['http_code'] ?? 0);
+    $api_status = is_array($res['response'] ?? null) ? (string)($res['response']['status'] ?? '') : '';
+    $res['ok'] = empty($res['curl_error']) && $code >= 200 && $code < 300 && ($api_status === '' || $api_status === 'success');
+    // A dropped connection may still have been accepted, so callers must not resend.
+    $res['unknown'] = !$res['ok'] && (!empty($res['curl_error']) || $code === 0);
+    return $res;
+}
+
+function interviews_send_class_reminder_batch(PDO $pdo, int $class_id, int $sender_id, string $expected_date, string $expected_time): array {
     $prev = interviews_preview_class_reminder($pdo, $class_id);
     if (empty($prev['success'])) {
         return $prev;
@@ -854,6 +889,13 @@ function interviews_send_class_reminder_manual(PDO $pdo, int $class_id, int $sen
     $time = (string)$prev['interview_time'];
     $class_title = (string)$prev['class_title'];
 
+    if (($expected_date !== '' && $expected_date !== $date) || ($expected_time !== '' && $expected_time !== $time)) {
+        return ['success' => false, 'message' => 'تاریخ یا ساعت مصاحبه تغییر کرده است. لطفاً دوباره پیش‌نمایش را باز کنید.'];
+    }
+
+    @set_time_limit(180);
+    ignore_user_abort(true);
+
     // Pick active pattern: prefer viLON358NV, fallback to JTFbPrghSv while viLON358NV is pending review
     $primary = INTERVIEW_PATTERN_STUDENT_MANUAL;
     $fallback_pat = INTERVIEW_PATTERN_STUDENT_MANUAL_FALLBACK;
@@ -864,7 +906,12 @@ function interviews_send_class_reminder_manual(PDO $pdo, int $class_id, int $sen
     $used_pat = $primary;
     $first_checked = false;
 
+    $provider_down = false;
     foreach ($ready as $stu) {
+        if ($provider_down) {
+            $failed++;
+            continue;
+        }
         $stu_name = (string)$stu['name'];
         $phone = (string)$stu['phone'];
         $vars = [
@@ -882,54 +929,65 @@ function interviews_send_class_reminder_manual(PDO $pdo, int $class_id, int $sen
             . "آموزشگاه زبان‌های خارجه غزال";
 
         // Try primary pattern first; if rejected (e.g. pending review), switch to fallback pattern for this batch
-        $try_res = sms_send_pattern($phone, $active_pattern, $vars);
-        if (empty($try_res['ok']) && !$first_checked && $active_pattern === $primary && $fallback_pat !== '') {
+        $try_res = interviews_send_pattern_sms($phone, $active_pattern, $vars);
+        if (!$try_res['ok'] && !$try_res['unknown'] && !$first_checked && $active_pattern === $primary && $fallback_pat !== '') {
             $active_pattern = $fallback_pat;
             $used_pat = $fallback_pat;
-            $try_res = sms_send_pattern($phone, $active_pattern, $vars);
+            $try_res = interviews_send_pattern_sms($phone, $active_pattern, $vars);
         }
-        $first_checked = true;
+        if (!$try_res['unknown']) {
+            $first_checked = true;
+        }
 
-        $ok_now = !empty($try_res['ok']);
+        $ok_now = $try_res['ok'];
         $send_type = 'pattern';
         $log_pat = $active_pattern;
-        if (!$ok_now) {
-            $plain_res = sms_send_simple($phone, $plain);
+        if (!$ok_now && !$try_res['unknown']) {
+            $plain_res = sms_send_once($phone, $plain);
             $ok_now = !empty($plain_res['ok']);
             $send_type = 'simple';
             $log_pat = '';
             $try_res = $plain_res;
         }
 
-        if (function_exists('sms_log_manual')) {
+        try {
             sms_log_manual($pdo, [
                 'sender_id' => $sender_id,
                 'send_type' => $send_type,
                 'pattern_code' => $log_pat,
                 'recipient_phone' => $phone,
-                'recipient_name' => $stu_name,
+                'recipient_name' => mb_substr($stu_name, 0, 100, 'UTF-8'),
                 'recipient_role' => 'student',
                 'message_text' => $plain,
-                'variables_json' => json_encode($vars, JSON_UNESCAPED_UNICODE),
+                'variables_json' => $vars,
                 'status' => $ok_now ? 'sent' : 'failed',
-                'response_info' => json_encode($try_res, JSON_UNESCAPED_UNICODE),
+                'response_info' => $try_res,
             ]);
+        } catch (Throwable $e) {
+            error_log('interview reminder sms log: ' . $e->getMessage());
         }
 
         if ($ok_now) {
             $sent++;
         } else {
             $failed++;
+            $provider_down = !empty($try_res['curl_error']);
         }
     }
 
     if ($sent > 0) {
-        $pdo->prepare("UPDATE eas_management SET interview_reminder_sent_for = ? WHERE class_id = ?")
-            ->execute([$date, $class_id]);
+        try {
+            $pdo->prepare("UPDATE eas_management SET interview_reminder_sent_for = ? WHERE class_id = ? AND (interview_reminder_sent_for IS NULL OR interview_reminder_sent_for <> ?)")
+                ->execute([INTERVIEW_MANUAL_SENT_PREFIX . $date, $class_id, $date]);
+        } catch (Throwable $e) {
+            error_log('interview reminder sent marker: ' . $e->getMessage());
+        }
     }
 
     $missing_cnt = count($prev['students_missing_phone'] ?? []);
-    $msg = "پیامک یادآوری مصاحبه برای {$sent} زبان‌آموز ارسال شد.";
+    $msg = $sent > 0
+        ? "پیامک یادآوری مصاحبه برای {$sent} زبان‌آموز ارسال شد."
+        : 'ارسال پیامک یادآوری مصاحبه ناموفق بود.';
     if ($failed > 0) {
         $msg .= " ({$failed} مورد ناموفق)";
     }
