@@ -2,9 +2,51 @@
 /**
  * Plugin Name: Ghazal Speed
  * Description: Dequeue unused front-end assets, externalize 275KB hero SVG, and lazy-load below-fold images without breaking Digits login.
- * Version: 1.2.1
+ * Version: 1.3.0
  */
 defined('ABSPATH') || exit;
+
+// Exclude above-the-fold featured images from LiteSpeed JS lazy-load & preload LCP hero image
+add_filter('litespeed_media_lazy_img_excludes', static function ($list) {
+    if (!is_array($list)) {
+        $list = [];
+    }
+    $list[] = 'wp-post-image';
+    $list[] = 'post-thumbnail';
+    $list[] = 'ghazal-hero-education.svg';
+    return array_values(array_unique($list));
+}, 99);
+
+add_filter('wp_get_attachment_image_attributes', static function ($attr, $attachment, $size) {
+    if (is_admin() || !is_singular(['post', 'page'])) {
+        return $attr;
+    }
+    $thumb_id = (int) get_post_thumbnail_id();
+    if ($thumb_id > 0 && isset($attachment->ID) && (int) $attachment->ID === $thumb_id) {
+        $attr['loading'] = 'eager';
+        $attr['fetchpriority'] = 'high';
+        $attr['decoding'] = 'async';
+        $attr['data-no-lazy'] = '1';
+        $attr['class'] = trim((string) ($attr['class'] ?? '') . ' skip-lazy no-lazy');
+    }
+    return $attr;
+}, 99, 3);
+
+add_action('wp_head', static function () {
+    if (is_admin() || !is_singular(['post', 'page'])) {
+        return;
+    }
+    $thumb_id = (int) get_post_thumbnail_id();
+    if ($thumb_id > 0) {
+        $url = wp_get_attachment_image_url($thumb_id, 'large');
+        if (!$url) {
+            $url = wp_get_attachment_image_url($thumb_id, 'full');
+        }
+        if ($url) {
+            echo '<link rel="preload" as="image" href="' . esc_url($url) . '" fetchpriority="high">' . "\n";
+        }
+    }
+}, 2);
 
 // Enable Rank Math sitemap caching + LiteSpeed public cache (1h) for XML sitemaps
 add_filter('rank_math/sitemap/enable_caching', '__return_true', 999);
