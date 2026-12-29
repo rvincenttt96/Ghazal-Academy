@@ -60,8 +60,8 @@ function ghazal_seo_meta_map() {
             'focus' => 'آموزشگاه زبان غزال,آموزشگاه زبان شهرری',
         ],
         5783 => [
-            'title' => 'آموزشگاه زبان غزال شهرری | کلاس انگلیسی، آلمانی و کودکان (حضوری و آنلاین)',
-            'description' => 'آموزشگاه زبان غزال در شهرری (خیابان ۲۴ متری) با مجوز رسمی آموزش و پرورش؛ کلاس انگلیسی، آلمانی، فونیکس کودکان، آیلتس و TTC حضوری و آنلاین با تعیین سطح تخصصی.',
+            'title' => 'آموزشگاه زبان غزال شهرری | انگلیسی، آلمانی و کودکان',
+            'description' => 'آموزشگاه زبان غزال در شهرری (خیابان ۲۴ متری، شیرمحمدی پلاک ۱۴) با مجوز رسمی آموزش و پرورش؛ کلاس انگلیسی، آلمانی، فونیکس کودکان، آیلتس و TTC حضوری و آنلاین.',
             'focus' => 'آموزشگاه زبان شهرری,آموزشگاه زبان غزال,آموزشگاه زبان جنوب تهران',
         ],
         8356 => [
@@ -217,8 +217,10 @@ add_filter('widget_text', static function ($text) {
         return $text;
     }
     $local = home_url('/amoozeshgah-zabane-shahrrey/');
+    $en_url = home_url('/kelas-english-shahrrey/');
+    $de_url = home_url('/kelas-almani-shahrrey/');
     $level = home_url('/تعیین-سطح/');
-    $links = '<p class="ghazal-seo-footer-links" style="margin-top:.55rem;font-size:.88em;opacity:.88"><a href="' . esc_url($local) . '">آموزشگاه زبان شهرری</a> · <a href="' . esc_url($level) . '">تعیین سطح</a></p>';
+    $links = '<p class="ghazal-seo-footer-links" style="margin-top:.55rem;font-size:.88em;opacity:.88"><a href="' . esc_url($local) . '">آموزشگاه زبان غزال شهرری</a> · <a href="' . esc_url($en_url) . '">کلاس انگلیسی شهرری</a> · <a href="' . esc_url($de_url) . '">کلاس آلمانی شهرری</a> · <a href="' . esc_url($level) . '">تعیین سطح زبان</a></p>';
     return $text . $links;
 }, 20);
 
@@ -384,7 +386,7 @@ function ghazal_seo_ensure_landing_page() {
         'amoozeshgah-zabane-shahrrey',
         'آموزشگاه زبان شهرری',
         ghazal_seo_landing_html(),
-        'آموزشگاه زبان شهرری | غزال جنوب تهران',
+        'آموزشگاه زبان غزال در شهرری | آدرس و ثبت‌نام',
         'آموزشگاه زبان غزال در شهرری، خیابان ۲۴ متری شیرمحمدی پلاک ۱۴؛ کلاس انگلیسی و آلمانی حضوری و آنلاین، تعیین سطح و دوره TTC در جنوب تهران.',
         'آموزشگاه زبان شهرری,آموزشگاه زبان جنوب تهران,کلاس زبان شهرری'
     );

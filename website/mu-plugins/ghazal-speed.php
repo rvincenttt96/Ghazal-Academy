@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ghazal Speed
  * Description: Dequeue unused front-end assets, externalize 275KB hero SVG, and lazy-load below-fold images without breaking Digits login.
- * Version: 1.3.0
+ * Version: 1.3.1
  */
 defined('ABSPATH') || exit;
 
@@ -160,6 +160,9 @@ add_action('template_redirect', static function () {
             $svg_img = '<img src="/wp-content/uploads/ghazal-hero-education.svg" alt="آموزشگاه زبان غزال شهرری" width="750" height="500" decoding="async" fetchpriority="high" style="width:100%;height:auto;max-width:750px;display:block;margin:0 auto;">';
             $html = preg_replace('#<svg\b[^>]*id="freepik_stories-education"[^>]*>.*?</svg>#si', $svg_img, $html, 1);
         }
+
+        // Prevent Google from using repetitive footer boilerplate as SERP sitelink snippets
+        $html = preg_replace('/<footer\b(?![^>]*\bdata-nosnippet\b)/i', '<footer data-nosnippet', $html);
 
         // Add loading="lazy" decoding="async" to below-the-fold images (keep first 3 eager for LCP)
         $img_idx = 0;
