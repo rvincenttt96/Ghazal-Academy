@@ -1372,6 +1372,35 @@ article.posts-content-shkrn tbody tr:last-child td,
   article.posts-content-shkrn thead th,
   article.posts-content-shkrn tbody td { padding: 10px 12px !important; font-size: 0.85rem !important; }
 }
+/* Homepage course cards (box-flag): clean gap & subtle hover lift without overlapping neighbors */
+.elementor-element-aae0bd3 > .elementor-container {
+  gap: 18px !important;
+}
+.elementor-element-aae0bd3 > .elementor-container > .elementor-column {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  padding: 0 !important;
+}
+.elementor-element-aae0bd3 .box-flag.e-transform > .elementor-widget-container {
+  --e-transform-scaleX: 1 !important;
+  --e-transform-scaleY: 1 !important;
+  transform: translateY(0) !important;
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 180ms ease !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  .elementor-element-aae0bd3 .box-flag.e-transform:hover > .elementor-widget-container {
+    --e-transform-scaleX: 1 !important;
+    --e-transform-scaleY: 1 !important;
+    transform: translateY(-4px) !important;
+    box-shadow: 0 14px 30px rgba(15, 23, 42, 0.12) !important;
+  }
+}
+@media (max-width: 768px) {
+  .elementor-element-aae0bd3 > .elementor-container {
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+}
 </style>
 CSS;
 }, 9999);
