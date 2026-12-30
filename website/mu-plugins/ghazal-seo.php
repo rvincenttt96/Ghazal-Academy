@@ -219,8 +219,9 @@ add_filter('widget_text', static function ($text) {
     $local = home_url('/amoozeshgah-zabane-shahrrey/');
     $en_url = home_url('/kelas-english-shahrrey/');
     $de_url = home_url('/kelas-almani-shahrrey/');
+    $kids_url = home_url('/ghazal-school/');
     $level = home_url('/تعیین-سطح/');
-    $links = '<p class="ghazal-seo-footer-links" style="margin-top:.55rem;font-size:.88em;opacity:.88"><a href="' . esc_url($local) . '">آموزشگاه زبان غزال شهرری</a> · <a href="' . esc_url($en_url) . '">کلاس انگلیسی شهرری</a> · <a href="' . esc_url($de_url) . '">کلاس آلمانی شهرری</a> · <a href="' . esc_url($level) . '">تعیین سطح زبان</a></p>';
+    $links = '<p class="ghazal-seo-footer-links" style="margin-top:.55rem;font-size:.88em;opacity:.88"><a href="' . esc_url($local) . '">آموزشگاه زبان غزال شهرری</a> · <a href="' . esc_url($en_url) . '">کلاس انگلیسی شهرری</a> · <a href="' . esc_url($de_url) . '">کلاس آلمانی شهرری</a> · <a href="' . esc_url($kids_url) . '">فونیکس کودکان شهرری</a> · <a href="' . esc_url($level) . '">تعیین سطح زبان</a></p>';
     return $text . $links;
 }, 20);
 
@@ -312,20 +313,24 @@ function ghazal_seo_english_html() {
         $faq .= '<h3>' . esc_html($row['q']) . '</h3><p>' . esc_html($row['a']) . '</p>';
     }
     return '<h1>کلاس انگلیسی شهرری | دوره‌های مکالمه، نوجوانان و آیلتس آموزشگاه غزال</h1>
-<p><strong>کلاس انگلیسی شهرری</strong> در آموزشگاه زبان غزال (خیابان ۲۴ متری، شیرمحمدی پلاک ۱۴) با تمرکز بر مکالمه کاربردی، گرامر در بستر واقعی و مهارت‌های چهارگانه برگزار می‌شود. تمام زبان‌آموزان پیش از شروع ترم به‌صورت رایگان تعیین سطح می‌شوند تا در کلاس متناسب با سن و سطح خود قرار بگیرند.</p>
-<h2>سطح‌بندی و کتاب‌های کلاس زبان انگلیسی غزال</h2>
-<ul>
-<li><strong>نوجوانان:</strong> دوره‌های جذاب و تعاملی با کتاب‌های <a href="' . esc_url(home_url('/wider-world-book-guide/')) . '"><strong>Wider World</strong></a> و <strong>Teen2Teen</strong> همراه با تقویت مکالمه و لیسنینگ.</li>
-<li><strong>بزرگسالان (پایه تا پیشرفته):</strong> مجموعه به‌روز <a href="' . esc_url(home_url('/connectivity-book-guide/')) . '"><strong>Connectivity</strong></a> و <strong>Top Notch / Summit</strong> از سطح Foundation تا Advanced.</li>
-<li><strong>آمادگی آزمون‌های بین‌المللی:</strong> دوره‌های تخصصی <strong>IELTS</strong>، <strong>TOEFL</strong>، <strong>FCE</strong> و <strong>CAE</strong> با تمرین آزمون‌های ماک و بازخورد دقیق رایتینگ و اسپیکینگ.</li>
-</ul>
+<p><strong>کلاس انگلیسی شهرری</strong> در آموزشگاه زبان غزال (خیابان ۲۴ متری، خیابان پیلغوش، شیرمحمدی پلاک ۱۴) با تمرکز بر مکالمه کاربردی، گرامر در بستر واقعی و مهارت‌های چهارگانه برگزار می‌شود. تمام زبان‌آموزان پیش از شروع ترم به‌صورت تخصصی تعیین سطح می‌شوند تا دقیقاً در کلاس متناسب با سن و سطح خود قرار بگیرند.</p>
+<h2>جدول دوره‌ها و کتاب‌های کلاس زبان انگلیسی در غزال</h2>
+<table>
+<thead><tr><th>رده سنی / دوره</th><th>منبع اصلی</th><th>هدف آموزشی</th><th>شیوه برگزاری</th></tr></thead>
+<tbody>
+<tr><td><strong>کودکان (۷ تا ۱۰ سال)</strong></td><td><a href="' . esc_url($school) . '">فونیکس و Let\'s Go</a></td><td>تلفظ صحیح، خواندن مستقل و علاقه‌مندی بدون فشار</td><td>حضوری شهرری / آنلاین</td></tr>
+<tr><td><strong>نوجوانان (۱۱ تا ۱۶ سال)</strong></td><td><a href="' . esc_url(home_url('/wider-world-book-guide/')) . '">Wider World (BBC)</a></td><td>مکالمه واقعی، اعتمادبه‌نفس و گرامر کاربردی</td><td>حضوری شهرری / آنلاین</td></tr>
+<tr><td><strong>بزرگسالان (۱۷+ سال)</strong></td><td><a href="' . esc_url(home_url('/connectivity-book-guide/')) . '">Connectivity</a></td><td>مکالمه روان روزمره و کاری از پایه تا پیشرفته</td><td>حضوری شهرری / آنلاین</td></tr>
+<tr><td><strong>آیلتس و آزمون‌ها</strong></td><td><a href="' . esc_url(home_url('/connectivity-to-ielts-roadmap/')) . '">مسیر آیلتس ۶.۵+</a></td><td>آمادگی IELTS، TOEFL، FCE و CAE با ماک و بازخورد دقیق</td><td>حضوری شهرری / آنلاین</td></tr>
+</tbody>
+</table>
 <h2>کلاس انگلیسی حضوری در شهرری یا آنلاین؟</h2>
-<p>اگر ساکن شهرری، دولت‌آباد، باقرشهر، کهریزک، جوانمرد قصاب، صفائیه یا فیروزآبادی هستید، <a href="' . esc_url($inperson) . '">کلاس حضوری شهرری</a> بهترین گزینه بدون ترافیک مرکز تهران است (شنبه تا پنجشنبه، ۹ تا ۲۱). همچنین اگر برنامه کاری یا تحصیلی شلوغی دارید، <a href="' . esc_url($online) . '">کلاس آنلاین زبان غزال</a> با همان اساتید، پنل تکالیف و کارنامه ترمی در دسترس است. لیست کامل دوره‌ها را در صفحه <a href="' . esc_url($courses) . '">دوره‌های زبان انگلیسی</a> ببینید.</p>
+<p>اگر ساکن شهرری، دولت‌آباد، باقرشهر، کهریزک، جوانمرد قصاب، صفائیه یا فیروزآبادی هستید، <a href="' . esc_url($inperson) . '">کلاس حضوری شهرری</a> بهترین گزینه بدون ترافیک مرکز تهران است (شنبه تا پنجشنبه، ۹ تا ۲۱). همچنین اگر برنامه کاری یا تحصیلی شلوغی دارید، <a href="' . esc_url($online) . '">کلاس آنلاین زبان غزال</a> با همان اساتید، پنل تکالیف، مصاحبه پایان ترم و کارنامه ترمی در دسترس است. اگر والدین نوجوان هستید، حتماً <a href="' . esc_url(home_url('/teen-english-shahrrey-guide/')) . '">راهنمای انتخاب کلاس زبان نوجوانان در شهرری</a> را ببینید.</p>
 <h2>کلاس کودکان و زبان آلمانی</h2>
 <p>برای کودکان ۵ تا ۱۱ سال، بخش مجزای <a href="' . esc_url($school) . '">مدرسه زبان و فونیکس کودکان غزال</a> فعال است. برای یادگیری آلمانی نیز به صفحه <a href="' . esc_url($german) . '">کلاس آلمانی شهرری</a> مراجعه کنید.</p>
 <h2>سؤالات رایج کلاس انگلیسی شهرری</h2>
 ' . $faq . '
-<p><a href="' . esc_url($level) . '">ثبت‌نام تعیین سطح تخصصی انگلیسی</a> · <a href="' . esc_url($local) . '">آموزشگاه زبان شهرری</a></p>';
+<p><a href="' . esc_url($level) . '">ثبت‌نام تعیین سطح تخصصی انگلیسی</a> · <a href="' . esc_url($local) . '">آموزشگاه زبان شهرری</a> · <a href="' . esc_url($courses) . '">دوره‌های زبان انگلیسی</a></p>';
 }
 
 function ghazal_seo_german_html() {
@@ -982,6 +987,13 @@ add_filter('body_class', static function ($classes) {
     return $classes;
 });
 
+// Prevent RSS feeds from cluttering Search Console "Crawled - currently not indexed"
+add_action('template_redirect', static function () {
+    if (is_feed()) {
+        header('X-Robots-Tag: noindex, follow', true);
+    }
+}, 1);
+
 add_action('wp_head', static function () {
     echo "<style id=\"ghazal-seo\">.ghazal-seo-h1{font-size:1.75rem;margin:0 0 1rem}.ghazal-seo-local{margin:1.5rem 0;padding:1rem 1.25rem;border:1px solid #e8e8e8;border-radius:8px;background:#fafafa}.shkrn-archive-title-desc.woocommerce-products-header{display:none!important}.page-id-spoke .page-title-shkrn.entry-title,body.ghazal-seo-spoke .page-title-shkrn.entry-title{display:none!important}</style>\n";
     $local_pages = [
@@ -1199,6 +1211,13 @@ add_filter('rank_math/sitemap/excluded_post_types', static function ($types) {
     }
     return $types;
 });
+
+// Prevent RSS feeds from cluttering Search Console "Crawled - currently not indexed"
+add_action('template_redirect', static function () {
+    if (is_feed()) {
+        header('X-Robots-Tag: noindex, follow', true);
+    }
+}, 1);
 
 add_action('wp_head', static function () {
     if (is_admin() || !is_singular(['post', 'page'])) {
