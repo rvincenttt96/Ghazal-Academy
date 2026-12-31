@@ -67,6 +67,34 @@ function class_live_window($class, $now = null) {
     if ($starts !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $starts) && $starts > date('Y-m-d', $now)) {
         return null;
     }
+    if (!empty($class['is_off_calendar'])) {
+        if (!function_exists('term_plan_offcal_weekdays') && is_file(__DIR__ . '/term-plan.php')) {
+            require_once __DIR__ . '/term-plan.php';
+        }
+        $off_start = '';
+        if (function_exists('term_plan_offcal_start_ymd')) {
+            $off_start = term_plan_offcal_start_ymd($class);
+        }
+        if ($off_start !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $off_start) && $off_start > date('Y-m-d', $now)) {
+            return null;
+        }
+        $allowed = [];
+        if (function_exists('term_plan_offcal_weekdays')) {
+            $allowed = term_plan_offcal_weekdays($class, $off_start);
+        } else {
+            foreach (explode(',', (string)($class['week_days'] ?? '')) as $part) {
+                $part = trim($part);
+                if ($part !== '' && ctype_digit($part)) {
+                    $allowed[] = (int)$part;
+                }
+            }
+        }
+        $weekday = (int)date('w', $now);
+        if (!$allowed || !in_array($weekday, $allowed, true)) {
+            return null;
+        }
+        return class_live_parse_schedule($class['schedule'] ?? ($class['class_time'] ?? ''), $now);
+    }
     $want = strtolower(trim((string)($class['schedule_type'] ?? '')));
     $today = class_live_today_type($now);
     if ($today === null || ($want !== 'odd' && $want !== 'even') || $want !== $today) {

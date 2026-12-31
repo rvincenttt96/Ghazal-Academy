@@ -400,13 +400,66 @@ function term_plan_calendar_dates($class, $limit) {
     return $out;
 }
 
+function term_plan_class_allows_same_day_sessions(array $class): bool {
+    if (empty($class['is_off_calendar'])) {
+        return false;
+    }
+    $days = term_plan_offcal_weekdays($class, term_plan_offcal_start_ymd($class));
+    $per_week = (int)($class['sessions_per_week'] ?? 0);
+    return $days && $per_week > count($days);
+}
+
+/**
+ * نقشه کامل تاریخ‌های ذخیره‌شده اگر تکراری، نامرتب، تعطیل، یا خارج از روز کلاس باشد، تقویم قفل‌شده خراب است.
+ * ویرایش تکیِ یک جلسه با این قاعده پاک نمی‌شود.
+ */
+function term_plan_saved_session_dates_are_stale(array $class, $total = null): bool {
+    $total = $total === null ? term_plan_session_total($class) : max(1, (int)$total);
+    $saved = term_plan_eas_dates($class);
+    if (count($saved) < $total) {
+        return false;
+    }
+    $allow_same_day = term_plan_class_allows_same_day_sessions($class);
+    $prev = '';
+    $seen = [];
+    for ($i = 1; $i <= $total; $i++) {
+        $ymd = (string)($saved[$i] ?? '');
+        if ($ymd === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $ymd)) {
+            return true;
+        }
+        if (function_exists('ghazal_is_holiday') && ghazal_is_holiday($ymd)) {
+            return true;
+        }
+        $ts = strtotime($ymd . ' 12:00:00');
+        if (!$ts || !term_plan_day_matches($class, $ts)) {
+            return true;
+        }
+        if ($prev !== '' && $ymd < $prev) {
+            return true;
+        }
+        if (!$allow_same_day && isset($seen[$ymd])) {
+            return true;
+        }
+        $seen[$ymd] = true;
+        $prev = $ymd;
+    }
+    return false;
+}
+
 function term_plan_session_dates($class) {
     $total = term_plan_session_total($class);
-    $eas = term_plan_eas_dates($class);
+    $eas = term_plan_saved_session_dates_are_stale($class, $total) ? [] : term_plan_eas_dates($class);
     $cal = term_plan_calendar_dates($class, $total);
     $out = [];
     for ($i = 1; $i <= $total; $i++) {
-        $out[$i] = $eas[$i] ?? $cal[$i] ?? null;
+        $eas_ymd = $eas[$i] ?? null;
+        $cal_ymd = $cal[$i] ?? null;
+        // تاریخی که عیناً همان تقویم است ویرایش دستی نیست و با تغییر تقویم جلو می‌رود.
+        if ($eas_ymd && $cal_ymd && $eas_ymd !== $cal_ymd) {
+            $out[$i] = $eas_ymd;
+        } else {
+            $out[$i] = $cal_ymd ?: $eas_ymd;
+        }
     }
     return $out;
 }

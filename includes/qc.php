@@ -219,15 +219,37 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
         $start = date('Y-m-d');
     }
 
+    // سقف تقویم مثل ترم‌پلن: کلاس عادی تا پایان ترم، آف‌کلندر تا ۲۴۰ روز بعد از شروع خودش.
+    $end_ymd = null;
+    if ($is_off_cal) {
+        $end_ymd = date('Y-m-d', strtotime($start . ' +240 days'));
+    } else {
+        $end_ymd = trim((string)($class['ends_on'] ?? $class['term_ends_on'] ?? ''));
+        if ($end_ymd === '' || $end_ymd === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_ymd)) {
+            if (!empty($class['term_id'])) {
+                $st_end = $pdo->prepare("SELECT ends_on FROM terms WHERE id = ?");
+                $st_end->execute([(int)$class['term_id']]);
+                $end_ymd = trim((string)($st_end->fetchColumn() ?: ''));
+            }
+        }
+        if ($end_ymd === '' || $end_ymd === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_ymd)) {
+            $end_ymd = date('Y-m-d', strtotime($start . ' +120 days'));
+        }
+    }
+
     // Generate class calendar dates according to schedule_type or off-calendar days & sessions_per_week
     if (function_exists('term_plan_generate_session_ymd_list')) {
-        $class_days = term_plan_generate_session_ymd_list($class, $start, null, $total_sessions + 20);
+        $class_days = term_plan_generate_session_ymd_list($class, $start, $end_ymd, $total_sessions + 20);
     } else {
         $class_days = [];
         $ts = strtotime($start . ' 12:00:00');
+        $end_ts = $end_ymd ? strtotime($end_ymd . ' 12:00:00') : null;
         $guard = 0;
         while (count($class_days) < ($total_sessions + 20) && $guard < 300) {
             $guard++;
+            if ($end_ts !== null && $ts > $end_ts) {
+                break;
+            }
             if (term_plan_day_matches($class, $ts)) {
                 $class_days[] = date('Y-m-d', $ts);
             }
@@ -248,6 +270,10 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
             ? $class['session_dates_json']
             : (json_decode($class['session_dates_json'], true) ?: []);
     }
+    if ($saved_dates && function_exists('term_plan_saved_session_dates_are_stale')
+        && term_plan_saved_session_dates_are_stale($class, $total_sessions)) {
+        $saved_dates = [];
+    }
 
     $sched_str = trim((string)($class['schedule'] ?: ($class['class_time'] ?? '')));
 
@@ -258,7 +284,7 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
         $status = (int)($class['session_' . $i] ?? 0); // 0: unset, 1: held, 2: cancelled
         $is_cancelled = ($status === 2);
 
-        $cal_day = $class_days[$cal_index] ?? date('Y-m-d', strtotime("$start +" . ($i * 2) . " days"));
+        $cal_day = $class_days[$cal_index] ?? '';
         $cal_index++;
 
         $makeup_raw = trim((string)($makeups['makeup_' . $i] ?? ''));
@@ -267,29 +293,38 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
             $makeup_ymd = term_plan_parse_date_value($makeup_raw);
         }
 
-        // If cancelled without an explicit makeup date on another day,
-        // this cancelled day was skipped and the session shifted forward.
+        // جلسه لغوشده روی همان روز تقویم می‌ماند. اگر تاریخ جبرانی ثبت شده باشد، همان جلسه به روز جبرانی می‌رود.
+        // جلسه‌های بعدی یک روز کلاس جلو نمی‌روند.
         $session_ymd = $cal_day;
         if ($makeup_ymd && $is_cancelled) {
             $session_ymd = $makeup_ymd;
         }
 
-        $jalali_date = qc_format_jalali($session_ymd);
+        $auto_ymd = $session_ymd;
+        $jalali_date = $session_ymd !== '' ? qc_format_jalali($session_ymd) : '';
+        $auto_jalali = $jalali_date;
+        $is_manual_date = false;
 
-        // Check if supervisor explicitly edited/saved the date for this session
+        // تاریخ ذخیره‌شده فقط وقتی دستی حساب می‌شود که با تاریخ خودکار همین جلسه فرق کند.
+        // تاریخ‌هایی که قبلاً عیناً از تقویم ذخیره شده‌اند، قفل تقویم نیستند.
         $saved_raw = trim((string)($saved_dates['date_' . $i] ?? ''));
         if ($saved_raw !== '') {
             $manual_ymd = term_plan_parse_date_value($saved_raw);
-            if ($manual_ymd) {
+            if ($manual_ymd && $manual_ymd !== $auto_ymd) {
                 $session_ymd = $manual_ymd;
-                $jalali_date = $saved_raw;
+                $jalali_date = qc_format_jalali($manual_ymd) ?: $saved_raw;
+                $is_manual_date = true;
             }
         }
 
-        $day_ts = strtotime($session_ymd . ' 12:00:00');
-        $window = class_live_parse_schedule($sched_str, $day_ts);
-        $start_ts = $window ? (int)$window[0] : strtotime($session_ymd . ' 16:00:00');
-        $end_ts = $window ? (int)$window[1] : ($start_ts + 90 * 60);
+        $start_ts = 0;
+        $end_ts = 0;
+        if ($session_ymd !== '') {
+            $day_ts = strtotime($session_ymd . ' 12:00:00');
+            $window = $day_ts ? class_live_parse_schedule($sched_str, $day_ts) : null;
+            $start_ts = $window ? (int)$window[0] : ($day_ts ? strtotime($session_ymd . ' 16:00:00') : 0);
+            $end_ts = $window ? (int)$window[1] : ($start_ts > 0 ? $start_ts + 90 * 60 : 0);
+        }
 
         $sessions[$i] = [
             'session_no' => $i,
@@ -298,6 +333,9 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
             'is_cancelled' => $is_cancelled,
             'date_ymd' => $session_ymd,
             'date_jalali' => $jalali_date,
+            'auto_ymd' => $auto_ymd,
+            'auto_jalali' => $auto_jalali,
+            'is_manual_date' => $is_manual_date,
             'start_ts' => $start_ts,
             'end_ts' => $end_ts,
             'makeup_raw' => $makeup_raw,
@@ -306,6 +344,75 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
     }
 
     return $sessions;
+}
+
+/**
+ * تاریخ‌های ذخیره‌شده‌ای که با تقویم خودکار یکی هستند، ویرایش دستی نیستند.
+ */
+function eas_saved_session_dates_are_redundant(PDO $pdo, array $class, $total_sessions = null): bool {
+    $raw = $class['session_dates_json'] ?? '';
+    if ($raw === null || $raw === '' || $raw === '{}' || $raw === '[]') {
+        return false;
+    }
+    if (function_exists('term_plan_saved_session_dates_are_stale')
+        && term_plan_saved_session_dates_are_stale($class, $total_sessions)) {
+        return true;
+    }
+    $saved = is_array($raw) ? $raw : (json_decode((string)$raw, true) ?: []);
+    if (!$saved) {
+        return false;
+    }
+    $probe = $class;
+    $probe['session_dates_json'] = null;
+    $auto = eas_compute_class_session_dates($pdo, $probe, $total_sessions);
+    $saw_date = false;
+    foreach ($saved as $key => $val) {
+        if (!preg_match('/(\d+)/', (string)$key, $m)) {
+            continue;
+        }
+        $n = (int)$m[1];
+        $saved_raw = trim((string)$val);
+        if ($saved_raw === '') {
+            continue;
+        }
+        $saw_date = true;
+        $saved_ymd = term_plan_parse_date_value($saved_raw);
+        $auto_ymd = (string)($auto[$n]['auto_ymd'] ?? '');
+        if (!$saved_ymd || $auto_ymd === '' || $saved_ymd !== $auto_ymd) {
+            return false;
+        }
+    }
+    return $saw_date;
+}
+
+/**
+ * فقط تاریخ‌هایی را نگه می‌دارد که سوپروایزر جدا از تقویم عوض کرده است.
+ */
+function eas_manual_session_dates_json(PDO $pdo, array $class, array $incoming, $total_sessions = null): array {
+    $probe = $class;
+    $probe['session_dates_json'] = null;
+    $auto = eas_compute_class_session_dates($pdo, $probe, $total_sessions);
+    $manual = [];
+    foreach ($incoming as $key => $val) {
+        if (!preg_match('/(\d+)/', (string)$key, $m)) {
+            continue;
+        }
+        $n = (int)$m[1];
+        if ($n < 1 || $n > 13) {
+            continue;
+        }
+        $saved_raw = trim((string)$val);
+        if ($saved_raw === '') {
+            continue;
+        }
+        $saved_ymd = term_plan_parse_date_value($saved_raw);
+        $auto_ymd = (string)($auto[$n]['auto_ymd'] ?? '');
+        if (!$saved_ymd || ($auto_ymd !== '' && $saved_ymd === $auto_ymd)) {
+            continue;
+        }
+        $manual['date_' . $n] = qc_format_jalali($saved_ymd) ?: $saved_raw;
+    }
+    return $manual;
 }
 
 /**
