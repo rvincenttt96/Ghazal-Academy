@@ -1,4 +1,4 @@
-name: Auto-Deploy to DirectAdmin (Panel & Accounting)
+name: Auto-Deploy to DirectAdmin (Panel, Accounting & Website)
 
 on:
   push:
@@ -80,13 +80,13 @@ jobs:
             [ -z "$f" ] && continue
             [ ! -f "$f" ] && continue
 
-            # Never deploy repo metadata, docs, temp files, or secret configs
+            # Never deploy repo metadata, mobile app, docs, temp files, or secret configs
             case "$f" in
-              .github/*|.git*|GEMINI.md|README.md|LICENSE|*.bak*|*_tmp_*|.env*)
-                echo "SKIP (meta/temp): $f"
+              .github/*|.git*|mobile-app/*|docs/*|*.md|LICENSE|*.bak*|*_tmp_*|.env*|LOCAL-SECRETS*)
+                echo "SKIP (meta/docs/mobile/temp): $f"
                 continue
                 ;;
-              *zibal-config.php|*rollcall-config.php|*config.php)
+              *zibal-config.php|*rollcall-config.php|*bookstore-config.php|*cloud-config.php|*config.php)
                 case "$f" in
                   *.example.php) ;;
                   *)
@@ -97,10 +97,19 @@ jobs:
                 ;;
             esac
 
-            # Route accounting-portal/* -> acccounting.ghazalify.com, everything else -> panel.ghazalify.com
+            # Route accounting-portal/* -> acccounting.ghazalify.com
+            # Route website/mu-plugins/* -> ghazalify.com/wp-content/mu-plugins
+            # Route website/* -> ghazalify.com
+            # Everything else -> panel.ghazalify.com
             if [[ "$f" == accounting-portal/* ]]; then
               REL="${f#accounting-portal/}"
               DOMAIN_ROOT="/domains/acccounting.ghazalify.com/public_html"
+            elif [[ "$f" == website/mu-plugins/* ]]; then
+              REL="${f#website/mu-plugins/}"
+              DOMAIN_ROOT="/domains/ghazalify.com/public_html/wp-content/mu-plugins"
+            elif [[ "$f" == website/* ]]; then
+              REL="${f#website/}"
+              DOMAIN_ROOT="/domains/ghazalify.com/public_html"
             else
               REL="$f"
               DOMAIN_ROOT="/domains/panel.ghazalify.com/public_html"
