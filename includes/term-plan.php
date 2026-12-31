@@ -360,10 +360,12 @@ function term_plan_class_holiday_slots(PDO $pdo, array $class, array $sessions):
                     $jalali = $parts[0] . '/' . str_pad((string)$parts[1], 2, '0', STR_PAD_LEFT) . '/' . str_pad((string)$parts[2], 2, '0', STR_PAD_LEFT);
                 }
             }
+            $academy = function_exists('ghazal_holiday_is_academy') && ghazal_holiday_is_academy($ymd, $pdo);
             $out[] = [
                 'ymd' => $ymd,
                 'jalali' => $jalali,
-                'label' => ghazal_holiday_label($ymd, $pdo) ?: 'تعطیل رسمی',
+                'label' => ghazal_holiday_label($ymd, $pdo) ?: ($academy ? 'تعطیل آموزشگاه' : 'تعطیل رسمی'),
+                'kind' => $academy ? 'academy' : 'official',
                 'held' => ghazal_class_holiday_is_held($class, $ymd, $pdo),
             ];
         }

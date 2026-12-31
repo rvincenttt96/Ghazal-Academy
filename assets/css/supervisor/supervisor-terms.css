@@ -11,6 +11,48 @@
     --text-light: rgba(255, 255, 255, 0.7);
 }
 
+.academy-holiday-card .card-header {
+    background: linear-gradient(135deg, #4c1d95, #7c3aed) !important;
+}
+.academy-holiday-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-weight: 700;
+    color: #fff;
+}
+.academy-holiday-switch input {
+    width: 18px;
+    height: 18px;
+    accent-color: #f5d0fe;
+}
+.academy-holiday-date {
+    max-width: 180px;
+    direction: ltr;
+    text-align: center;
+}
+.academy-holiday-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-top: 8px;
+    border-radius: 12px;
+    background: rgba(124, 58, 237, 0.18);
+    border: 1px solid rgba(196, 181, 253, 0.45);
+    color: #f5f3ff;
+    font-weight: 700;
+}
+@media (max-width: 767.98px) {
+    .academy-holiday-date {
+        max-width: 100%;
+        width: 100%;
+    }
+}
+
 /* هدر داشبورد */
 .dashboard-header h1 {
     color: var(--text-primary) !important;

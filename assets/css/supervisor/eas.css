@@ -724,6 +724,30 @@
     box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.7);
 }
 
+#cardsContainer .eas-card .holiday-item.is-academy .session-box.status-holiday,
+#zoomModal .holiday-item.is-academy .session-box.status-holiday {
+    background: rgba(124, 58, 237, 0.28) !important;
+    color: #ede9fe !important;
+    border-color: rgba(167, 139, 250, 0.75) !important;
+}
+
+#cardsContainer .eas-card .holiday-item.is-academy.is-held .session-box.status-holiday,
+#zoomModal .holiday-item.is-academy.is-held .session-box.status-holiday {
+    background: rgba(14, 165, 233, 0.22) !important;
+    color: #7dd3fc !important;
+    border-color: rgba(56, 189, 248, 0.55) !important;
+}
+
+#cardsContainer .eas-card .session-box.status-holiday-session.is-academy,
+#zoomModal .session-box.status-holiday-session.is-academy {
+    box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.9);
+}
+
+.holiday-item.is-academy .holiday-date,
+.session-item.is-academy-holiday .holiday-session-label {
+    color: #ddd6fe;
+}
+
 .holiday-hold {
     display: flex;
     align-items: center;
