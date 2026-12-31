@@ -12,6 +12,8 @@ require_once '../../includes/alocom.php';
 require_once '../../includes/accounting.php';
 require_role('supervisor');
 interviews_ensure_schema($pdo);
+require_once '../../includes/holidays.php';
+ghazal_holiday_holds_ensure_schema($pdo);
 $interview_supervisors = interviews_supervisors_catalog($pdo); 
 
 $current_page = 'eas.php';
@@ -196,7 +198,7 @@ function getDayBadgeClass($type) {
     return ['day-even', 'نامشخص', 'all']; 
 }
 
-$page_styles = ['../../assets/css/jalalidatepicker.min.css', '../../assets/css/supervisor/eas.css?v=eas3'];
+$page_styles = ['../../assets/css/jalalidatepicker.min.css', '../../assets/css/supervisor/eas.css?v=eas4'];
 require_once 'layout.php';
 ?>
 
@@ -360,6 +362,8 @@ require_once 'layout.php';
                         'custom_start_date' => $class['custom_start_date'] ?? '',
                         'created_at' => $class['created_at'] ?? '',
                         'starts_on' => $class['starts_on'] ?? '',
+                        'id' => (int)$class['main_class_id'],
+                        'holiday_holds_json' => $class['holiday_holds_json'] ?? '',
                     ]) ?></h2>
                     <div class="teacher<?= $teacher_id > 0 ? ' eas-teacher' : '' ?>"
                          data-teachername="<?= htmlspecialchars($teacherName, ENT_QUOTES, 'UTF-8') ?>"
@@ -461,16 +465,58 @@ require_once 'layout.php';
                             if (eas_saved_session_dates_are_redundant($pdo, $class, $total_sessions)) {
                                 $eas_redundant_date_classes[] = (int)$class['main_class_id'];
                             }
+                            $holiday_slots = function_exists('term_plan_class_holiday_slots')
+                                ? term_plan_class_holiday_slots($pdo, $class, $computed_sessions)
+                                : [];
+                            $holiday_slot_index = 0;
+                            $render_holiday_slot = static function(array $slot) use ($class) {
+                                $held = !empty($slot['held']);
+                                $ymd = htmlspecialchars((string)$slot['ymd'], ENT_QUOTES, 'UTF-8');
+                                $jalali = htmlspecialchars((string)$slot['jalali'], ENT_QUOTES, 'UTF-8');
+                                $label = htmlspecialchars((string)$slot['label'], ENT_QUOTES, 'UTF-8');
+                                $held_class = $held ? ' is-held' : '';
+                                $checked = $held ? ' checked' : '';
+                                $state = $held ? 'برگزاری' : 'تعطیل';
+                                echo "<div class='session-item holiday-item{$held_class}' data-holiday-ymd='{$ymd}'>
+                                        <div class='session-box status-holiday' title='{$label}'>{$state}</div>
+                                        <input type='text' readonly class='date-input holiday-date' value='{$jalali}' title='{$label}'>
+                                        <label class='holiday-hold'>
+                                            <input type='checkbox' class='holiday-hold-input' data-holiday-ymd='{$ymd}'{$checked} onchange='saveHolidayHold(this)'>
+                                            <span>برگزاری</span>
+                                        </label>
+                                      </div>";
+                            };
                             for($i=1; $i<=$total_sessions; $i++) {
                                 $session_status = $class['session_'.$i] ?? 0;
                                 $status_class = ($session_status == 1) ? 'status-tick' : (($session_status == 2) ? 'status-cross' : '');
                                 $content = ($session_status == 1) ? '✔' : (($session_status == 2) ? '✖' : $i);
                                 $saved_date = $computed_sessions[$i]['date_jalali'] ?? ($session_dates['date_'.$i] ?? '');
                                 $auto_date = $computed_sessions[$i]['auto_jalali'] ?? $saved_date;
+                                $session_ymd = (string)($computed_sessions[$i]['date_ymd'] ?? '');
+
+                                while ($holiday_slot_index < count($holiday_slots) && $session_ymd !== '' && $holiday_slots[$holiday_slot_index]['ymd'] < $session_ymd) {
+                                    $render_holiday_slot($holiday_slots[$holiday_slot_index]);
+                                    $holiday_slot_index++;
+                                }
+
+                                $session_holiday = ($session_ymd !== '' && ghazal_is_holiday($session_ymd, $pdo));
+                                $session_held = $session_holiday && ghazal_class_holiday_is_held($class, $session_ymd, $pdo);
+                                $holiday_note = '';
+                                if ($session_holiday) {
+                                    $status_class .= ' status-holiday-session';
+                                    $holiday_label = ghazal_holiday_label($session_ymd, $pdo) ?: 'تعطیل رسمی';
+                                    $checked = $session_held ? ' checked' : '';
+                                    $holiday_note = "<span class='holiday-session-label'>" . htmlspecialchars($session_held ? 'برگزاری در تعطیل' : $holiday_label, ENT_QUOTES, 'UTF-8') . "</span>
+                                        <label class='holiday-hold'>
+                                            <input type='checkbox' class='holiday-hold-input' data-holiday-ymd='" . htmlspecialchars($session_ymd, ENT_QUOTES, 'UTF-8') . "'{$checked} onchange='saveHolidayHold(this)'>
+                                            <span>برگزاری</span>
+                                        </label>";
+                                }
                                 
-                                echo "<div class='session-item'>
+                                echo "<div class='session-item" . ($session_holiday ? ' is-holiday-session' : '') . "'>
                                         <div class='session-box {$status_class}' data-num='{$i}' onclick='toggleSession(this)'>{$content}</div>
                                         <input type='text' data-jdp readonly class='date-input regular-date' data-session='{$i}' data-auto-date='".htmlspecialchars($auto_date, ENT_QUOTES, 'UTF-8')."' placeholder='تاریخ' value='".htmlspecialchars($saved_date, ENT_QUOTES, 'UTF-8')."'>
+                                        {$holiday_note}
                                       </div>";
                                       
                                 if(isset($makeup_sessions['makeup_'.$i])) {
@@ -479,6 +525,10 @@ require_once 'layout.php';
                                             <input type='text' data-jdp readonly class='date-input makeup-date' data-num='{$i}' value='".htmlspecialchars($makeup_sessions['makeup_'.$i], ENT_QUOTES, 'UTF-8')."'>
                                           </div>";
                                 }
+                            }
+                            while ($holiday_slot_index < count($holiday_slots)) {
+                                $render_holiday_slot($holiday_slots[$holiday_slot_index]);
+                                $holiday_slot_index++;
                             }
                         ?>
                     </div>
@@ -1336,10 +1386,24 @@ require_once 'layout.php';
                     let finalStr = status;
                     if (dateVal) finalStr += ` (${dateVal})`;
                     if (makeupStr) finalStr += ` [جبرانی: ${makeupStr}]`;
+                    const sessionItem = sessionBox.closest('.session-item');
+                    if (sessionItem && sessionItem.classList.contains('is-holiday-session')) {
+                        const hold = sessionItem.querySelector('.holiday-hold-input');
+                        finalStr += (hold && hold.checked) ? ' [تعطیل، برگزاری]' : ' [تعطیل رسمی]';
+                    }
 
                     rowData[`جلسه ${i}`] = finalStr;
                 }
             }
+
+            const holidayBits = [];
+            card.querySelectorAll('.holiday-item').forEach(item => {
+                const dateVal = item.querySelector('.holiday-date')?.value.trim() || '';
+                const hold = item.querySelector('.holiday-hold-input');
+                if (!dateVal) return;
+                holidayBits.push(dateVal + (hold && hold.checked ? ' برگزاری' : ' تعطیل'));
+            });
+            if (holidayBits.length) rowData['تعطیل رسمی'] = holidayBits.join('، ');
 
             exportData.push(rowData);
         });
@@ -1396,6 +1460,55 @@ require_once 'layout.php';
             if(inp.value.trim() !== '') obj['makeup_' + inp.getAttribute('data-num')] = inp.value;
         });
         saveEasData(classId, 'makeup_sessions_json', JSON.stringify(obj));
+    }
+
+    function holidayHoldMap(card) {
+        const map = {};
+        card.querySelectorAll('.holiday-hold-input').forEach(inp => {
+            const ymd = inp.getAttribute('data-holiday-ymd') || '';
+            if (ymd && inp.checked) map[ymd] = 1;
+        });
+        return map;
+    }
+
+    function holidayHoldCard(inp) {
+        const direct = inp.closest('.eas-card');
+        if (direct) return direct;
+        const placeholder = document.getElementById('placeholder-' + currentZoomClassId);
+        return placeholder ? placeholder.closest('.eas-card') : null;
+    }
+
+    function saveHolidayHold(inp) {
+        const card = holidayHoldCard(inp);
+        if (!card) return;
+        const classId = card.getAttribute('data-classid');
+        const ymd = inp.getAttribute('data-holiday-ymd') || '';
+        const previous = !inp.checked;
+        const grid = document.getElementById('grid-' + classId) || card;
+        const map = {};
+        grid.querySelectorAll('.holiday-hold-input').forEach(item => {
+            const key = item.getAttribute('data-holiday-ymd') || '';
+            if (key && item.checked) map[key] = 1;
+        });
+        saveEasData(classId, 'holiday_holds_json', JSON.stringify(map)).then(ok => {
+            if (!ok) {
+                inp.checked = previous;
+                return;
+            }
+            grid.querySelectorAll('.holiday-hold-input').forEach(other => {
+                if ((other.getAttribute('data-holiday-ymd') || '') !== ymd) return;
+                other.checked = inp.checked;
+                const item = other.closest('.holiday-item');
+                if (item) {
+                    item.classList.toggle('is-held', other.checked);
+                    const box = item.querySelector('.session-box');
+                    if (box) box.textContent = other.checked ? 'برگزاری' : 'تعطیل';
+                }
+                const sessionItem = other.closest('.session-item');
+                const label = sessionItem ? sessionItem.querySelector('.holiday-session-label') : null;
+                if (label) label.textContent = other.checked ? 'برگزاری در تعطیل' : 'تعطیل رسمی';
+            });
+        });
     }
 
     function toggleSession(el) {

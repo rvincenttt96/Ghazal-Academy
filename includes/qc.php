@@ -518,6 +518,9 @@ function qc_toggle_teacher_manual_exemption(PDO $pdo, $teacher_id, $term_id, $it
  */
 function qc_calculate_class(PDO $pdo, array $class) {
     qc_ensure_schema($pdo);
+    if (function_exists('ghazal_holiday_holds_ensure_schema')) {
+        ghazal_holiday_holds_ensure_schema($pdo);
+    }
     $now = time();
     $class_id = (int)($class['id'] ?? $class['main_class_id'] ?? 0);
     $teacher_id = (int)($class['teacher_id'] ?? 0);
@@ -586,7 +589,8 @@ function qc_calculate_class(PDO $pdo, array $class) {
 
     for ($i = 1; $i <= $total_sessions; $i++) {
         $sess = $sessions[$i];
-        if ($sess['is_cancelled'] || ghazal_is_holiday((string)$sess['date_ymd'], $pdo)) {
+        $sess_holiday = ghazal_is_holiday((string)$sess['date_ymd'], $pdo);
+        if ($sess['is_cancelled'] || ($sess_holiday && !ghazal_class_holiday_is_held($class, (string)$sess['date_ymd'], $pdo))) {
             continue;
         }
         $deadline_ts = $sess['start_ts'] + 30 * 60;
@@ -1181,13 +1185,17 @@ function qc_save_teacher_supervisor_scores(PDO $pdo, $teacher_id, $term_id, arra
  */
 function qc_calculate_teacher_overall(PDO $pdo, $teacher_id, $term_id = null) {
     qc_ensure_schema($pdo);
+    if (function_exists('ghazal_holiday_holds_ensure_schema')) {
+        ghazal_holiday_holds_ensure_schema($pdo);
+    }
     $teacher_id = (int)$teacher_id;
 
     // Get active classes for this teacher in the term
     $sql = "
         SELECT c.*, t.starts_on, t.ends_on, e.session_1, e.session_2, e.session_3, e.session_4,
                e.session_5, e.session_6, e.session_7, e.session_8, e.session_9, e.session_10,
-               e.session_11, e.session_12, e.session_13, e.session_dates_json, e.makeup_sessions_json
+               e.session_11, e.session_12, e.session_13, e.session_dates_json, e.makeup_sessions_json,
+               e.holiday_holds_json
         FROM classes c
         JOIN terms t ON c.term_id = t.id
         LEFT JOIN eas_management e ON c.id = e.class_id
@@ -1323,6 +1331,9 @@ function qc_send_sms_alert(PDO $pdo, $teacher_id, $class_id, $item_key, $teacher
  */
 function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
     qc_ensure_schema($pdo);
+    if (function_exists('ghazal_holiday_holds_ensure_schema')) {
+        ghazal_holiday_holds_ensure_schema($pdo);
+    }
 
     // Working hours check: 08:00 to 22:30 Asia/Tehran
     date_default_timezone_set('Asia/Tehran');
@@ -1333,9 +1344,7 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
     }
 
     $today_ymd = date('Y-m-d');
-    if (ghazal_is_holiday($today_ymd, $pdo)) {
-        return ['skipped' => 'official_holiday', 'date' => $today_ymd, 'label' => ghazal_holiday_label($today_ymd, $pdo), 'sent' => 0];
-    }
+    $today_is_holiday = ghazal_is_holiday($today_ymd, $pdo);
     $now = time();
 
     // Load active teaching classes with teacher phone
@@ -1344,6 +1353,7 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
                e.session_1, e.session_2, e.session_3, e.session_4,
                e.session_5, e.session_6, e.session_7, e.session_8, e.session_9, e.session_10,
                e.session_11, e.session_12, e.session_13, e.session_dates_json, e.makeup_sessions_json,
+               e.holiday_holds_json,
                u.full_name as teacher_name, u.phone as teacher_phone
         FROM classes c
         JOIN terms t ON c.term_id = t.id
@@ -1368,6 +1378,9 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
         if (empty($phone) || $tid <= 0 || $cid <= 0) {
             continue;
         }
+        if ($today_is_holiday && !ghazal_class_holiday_is_held($cl, $today_ymd, $pdo)) {
+            continue;
+        }
 
         // Exemptions for this class
         $exemptions = qc_get_class_exemptions($pdo, $cid);
@@ -1386,8 +1399,26 @@ function qc_check_and_dispatch_sms_alerts(PDO $pdo) {
             }
         }
 
-        // If no session scheduled for today, skip this class entirely!
+        // روز تعطیلِ برگزارشونده جلسهٔ شماره‌دار ندارد؛ فقط رول‌کال همان روز پیگیری می‌شود.
         if (empty($today_sessions)) {
+            if ($today_is_holiday && ghazal_class_holiday_is_held($cl, $today_ymd, $pdo) && !in_array('roll_call', $exemptions, true)) {
+                $sched_str = trim((string)($cl['schedule'] ?: ($cl['class_time'] ?? '')));
+                $day_ts = strtotime($today_ymd . ' 12:00:00');
+                $window = ($sched_str !== '' && $day_ts) ? class_live_parse_schedule($sched_str, $day_ts) : null;
+                $hold_start = $window ? (int)$window[0] : ($day_ts ? strtotime($today_ymd . ' 16:00:00') : 0);
+                $rc_deadline = $hold_start + 30 * 60;
+                if ($hold_start > 0 && $now >= $rc_deadline && $now <= ($rc_deadline + 25 * 60)) {
+                    $st_rc = $pdo->prepare("SELECT COUNT(*) FROM attendance WHERE class_id = ? AND class_date = ?");
+                    $st_rc->execute([$cid, $today_ymd]);
+                    if ((int)$st_rc->fetchColumn() === 0) {
+                        $item_key = "rollcall_holiday_{$today_ymd}";
+                        $ok = qc_send_sms_alert($pdo, $tid, $cid, $item_key, $tname, $ctitle, "رول‌کال روز تعطیل", $phone);
+                        if ($ok) {
+                            $sent_count++;
+                        }
+                    }
+                }
+            }
             continue;
         }
 

@@ -60,23 +60,21 @@ $today_type = in_array($today_eng_weekday, [6, 1, 3]) ? 'even' : 'odd';
 $today_date = date('Y-m-d');
 $now = time();
 
-if (ghazal_is_holiday($today_date, $pdo)) {
-    try {
-        alocom_sync_class_access($pdo, false, false);
-    } catch (Exception $e) {
-        error_log(date('[Y-m-d H:i:s] ') . "AloCom access sync (holiday): " . $e->getMessage() . "\n", 3, __DIR__ . '/cron_error_log.txt');
-    }
-    exit("Today ($today_date) is an official holiday. Skipping Roll Call alerts.");
+$today_is_holiday = ghazal_is_holiday($today_date, $pdo);
+if ($today_is_holiday && function_exists('ghazal_holiday_holds_ensure_schema')) {
+    ghazal_holiday_holds_ensure_schema($pdo);
 }
 
 try {
     // 2. پیدا کردن تمام کلاس‌های فعال امروز که حذف یا آرشیو نشده‌اند
     $stmt = $pdo->prepare("
         SELECT c.id, c.title, c.schedule, c.schedule_type, c.teacher_id, c.is_off_calendar, c.week_days,
+               e.holiday_holds_json,
                u.full_name as teacher_name, u.phone as teacher_phone
         FROM classes c
         JOIN terms t ON c.term_id = t.id
         JOIN users u ON c.teacher_id = u.id
+        LEFT JOIN eas_management e ON e.class_id = c.id
         WHERE ((IFNULL(c.is_off_calendar, 0) = 0 AND c.schedule_type = ?) OR (IFNULL(c.is_off_calendar, 0) = 1))
           AND c.is_deleted = 0 AND " . term_sql_teaching('t') . "
           AND IFNULL(c.is_archived, 0) = 0
@@ -90,6 +88,9 @@ try {
             if (!in_array((int)$today_eng_weekday, $allowed, true)) {
                 continue;
             }
+        }
+        if (!empty($today_is_holiday) && !ghazal_class_holiday_is_held($class, $today_date, $pdo)) {
+            continue;
         }
         if (empty($class['schedule']) || $class['schedule'] == 'تنظیم نشده') {
             continue;

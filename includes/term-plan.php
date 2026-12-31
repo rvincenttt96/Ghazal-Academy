@@ -312,6 +312,66 @@ function term_plan_generate_session_ymd_list(array $class, $start, $end_ymd, $co
     return $out;
 }
 
+/**
+ * روز برگزاری کلاس که تعطیل رسمی است و جلسهٔ شماره‌دار روی آن نیفتاده.
+ * شماره جلسه‌ها عوض نمی‌شود؛ کارت EAS همان روز را جدا نشان می‌دهد.
+ */
+function term_plan_class_holiday_slots(PDO $pdo, array $class, array $sessions): array {
+    $taken = [];
+    foreach ($sessions as $sess) {
+        $ymd = trim((string)($sess['date_ymd'] ?? ''));
+        if ($ymd !== '') {
+            $taken[$ymd] = true;
+        }
+    }
+
+    $start = trim((string)($class['starts_on'] ?? $class['term_starts_on'] ?? ''));
+    $end = trim((string)($class['ends_on'] ?? $class['term_ends_on'] ?? ''));
+    if (!empty($class['is_off_calendar']) && function_exists('term_plan_offcal_start_ymd')) {
+        $off_start = term_plan_offcal_start_ymd($class);
+        if ($off_start !== '') {
+            $start = $off_start;
+        }
+    }
+    $session_ymds = array_keys($taken);
+    sort($session_ymds);
+    if ($start === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $start)) {
+        $start = $session_ymds[0] ?? '';
+    }
+    if ($end === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) {
+        $end = $session_ymds ? $session_ymds[count($session_ymds) - 1] : '';
+    }
+    if ($start === '' || $end === '' || $start > $end) {
+        return [];
+    }
+
+    $out = [];
+    $ts = strtotime($start . ' 12:00:00');
+    $end_ts = strtotime($end . ' 12:00:00');
+    $guard = 0;
+    while ($ts && $end_ts && $ts <= $end_ts && $guard < 450) {
+        $guard++;
+        $ymd = date('Y-m-d', $ts);
+        if (term_plan_day_matches($class, $ts) && ghazal_is_holiday($ymd, $pdo) && empty($taken[$ymd])) {
+            $jalali = '';
+            if (function_exists('jalali_from_ymd')) {
+                $parts = jalali_from_ymd($ymd);
+                if ($parts) {
+                    $jalali = $parts[0] . '/' . str_pad((string)$parts[1], 2, '0', STR_PAD_LEFT) . '/' . str_pad((string)$parts[2], 2, '0', STR_PAD_LEFT);
+                }
+            }
+            $out[] = [
+                'ymd' => $ymd,
+                'jalali' => $jalali,
+                'label' => ghazal_holiday_label($ymd, $pdo) ?: 'تعطیل رسمی',
+                'held' => ghazal_class_holiday_is_held($class, $ymd, $pdo),
+            ];
+        }
+        $ts = strtotime('+1 day', $ts);
+    }
+    return $out;
+}
+
 function term_plan_day_matches($class, $ts) {
     $w = (int)date('w', $ts);
     if (!empty($class['is_off_calendar'])) {

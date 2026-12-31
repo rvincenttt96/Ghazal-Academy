@@ -63,6 +63,16 @@ function class_live_window($class, $now = null) {
     if (!empty($class['is_archived']) || !empty($class['term_archived'])) {
         return null;
     }
+    if (!function_exists('ghazal_is_holiday') && is_file(__DIR__ . '/holidays.php')) {
+        require_once __DIR__ . '/holidays.php';
+    }
+    $today_ymd = date('Y-m-d', $now);
+    $holiday_pdo = (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) ? $GLOBALS['pdo'] : null;
+    if (function_exists('ghazal_is_holiday') && ghazal_is_holiday($today_ymd, $holiday_pdo)) {
+        if (!function_exists('ghazal_class_holiday_is_held') || !ghazal_class_holiday_is_held($class, $today_ymd, $holiday_pdo)) {
+            return null;
+        }
+    }
     $starts = trim((string)($class['starts_on'] ?? $class['term_starts_on'] ?? ''));
     if ($starts !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $starts) && $starts > date('Y-m-d', $now)) {
         return null;

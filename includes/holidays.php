@@ -91,3 +91,86 @@ function ghazal_holiday_label(string $ymd, ?PDO $pdo = null): string {
     $map = ghazal_holidays_map($pdo);
     return $map[$ymd] ?? '';
 }
+
+function ghazal_holiday_holds_ensure_schema(PDO $pdo): void {
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM eas_management LIKE 'holiday_holds_json'")->fetch();
+        if (!$col) {
+            $pdo->exec("ALTER TABLE eas_management ADD COLUMN holiday_holds_json TEXT NULL");
+        }
+    } catch (Throwable $e) {
+        error_log('ghazal_holiday_holds_ensure_schema: ' . $e->getMessage());
+    }
+}
+
+function ghazal_holiday_holds_map($raw): array {
+    if (is_array($raw)) {
+        $decoded = $raw;
+    } else {
+        $decoded = json_decode((string)$raw, true);
+    }
+    if (!is_array($decoded)) {
+        return [];
+    }
+    $out = [];
+    foreach ($decoded as $key => $val) {
+        $ymd = trim((string)$key);
+        if (function_exists('jalali_parse_any_date')) {
+            $parsed = jalali_parse_any_date($ymd);
+            if ($parsed) {
+                $ymd = $parsed;
+            }
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $ymd)) {
+            continue;
+        }
+        if ((string)$val === '1' || $val === 1 || $val === true) {
+            $out[$ymd] = 1;
+        }
+    }
+    return $out;
+}
+
+function ghazal_class_holiday_is_held(array $class, string $ymd, ?PDO $pdo = null): bool {
+    $ymd = trim($ymd);
+    if ($ymd === '') {
+        return false;
+    }
+    $raw = $class['holiday_holds_json'] ?? null;
+    if (($raw === null || $raw === '') && $pdo instanceof PDO) {
+        $cid = (int)($class['id'] ?? $class['main_class_id'] ?? $class['class_id'] ?? 0);
+        if ($cid > 0) {
+            static $cache = [];
+            if (!array_key_exists($cid, $cache)) {
+                $cache[$cid] = '';
+                try {
+                    ghazal_holiday_holds_ensure_schema($pdo);
+                    $st = $pdo->prepare("SELECT holiday_holds_json FROM eas_management WHERE class_id = ? LIMIT 1");
+                    $st->execute([$cid]);
+                    $cache[$cid] = (string)($st->fetchColumn() ?: '');
+                } catch (Throwable $e) {
+                    $cache[$cid] = '';
+                }
+            }
+            $raw = $cache[$cid];
+        }
+    }
+    $map = ghazal_holiday_holds_map($raw);
+    return !empty($map[$ymd]);
+}
+
+function ghazal_holiday_holds_json_for_save($raw, ?PDO $pdo = null): ?string {
+    $map = ghazal_holiday_holds_map($raw);
+    $clean = [];
+    foreach ($map as $ymd => $on) {
+        if ($on && ghazal_is_holiday($ymd, $pdo)) {
+            $clean[$ymd] = 1;
+        }
+    }
+    return $clean ? json_encode($clean, JSON_UNESCAPED_UNICODE) : null;
+}
