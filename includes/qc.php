@@ -270,6 +270,10 @@ function eas_compute_class_session_dates(PDO $pdo, array $class, $total_sessions
             ? $class['session_dates_json']
             : (json_decode($class['session_dates_json'], true) ?: []);
     }
+    if ($saved_dates && function_exists('term_plan_saved_session_dates_are_stale')
+        && term_plan_saved_session_dates_are_stale($class, $total_sessions)) {
+        $saved_dates = [];
+    }
 
     $sched_str = trim((string)($class['schedule'] ?: ($class['class_time'] ?? '')));
 
@@ -349,6 +353,10 @@ function eas_saved_session_dates_are_redundant(PDO $pdo, array $class, $total_se
     $raw = $class['session_dates_json'] ?? '';
     if ($raw === null || $raw === '' || $raw === '{}' || $raw === '[]') {
         return false;
+    }
+    if (function_exists('term_plan_saved_session_dates_are_stale')
+        && term_plan_saved_session_dates_are_stale($class, $total_sessions)) {
+        return true;
     }
     $saved = is_array($raw) ? $raw : (json_decode((string)$raw, true) ?: []);
     if (!$saved) {
