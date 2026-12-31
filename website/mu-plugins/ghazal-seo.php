@@ -16,10 +16,69 @@ function ghazal_seo_h1_map() {
     return [
         9977 => 'دوره TTC آموزشگاه زبان غزال',
         9729 => 'دوره حضوری زبان در شهرری',
-        10103 => 'دوره آنلاین زبان غزال',
+        10103 => 'کلاس آنلاین زبان انگلیسی و آلمانی',
         7713 => 'مدرسه زبان غزال (Ghazal School)',
         7 => 'فروشگاه کتاب آموزشگاه زبان غزال',
+        6259 => 'کتابخانه غزال',
+        7196 => 'تقویم آموزشی آموزشگاه زبان غزال',
+        6692 => 'پکیج آموزشی اختصاصی غزال',
+        6482 => 'کتاب Teen2Teen برای نوجوانان',
+        6501 => 'کتاب Top Notch',
+        6431 => 'کتاب Let’s Go برای کودکان',
+        6507 => 'کتاب Summit',
+        8193 => 'کتاب Starten Wir',
     ];
+}
+
+function ghazal_seo_hide_theme_h1_ids() {
+    return [10103, 6482, 6501, 6431, 6507, 8193];
+}
+
+function ghazal_seo_expired_event_ids() {
+    return [
+        6983, // کارگاه پاییز ۱۴۰۱
+        6964, // کارگاه زمستان ۱۴۰۱
+        7002, // کارگاه بهار ۱۴۰۲
+        7010, // کارگاه پاییز ۱۴۰۲
+        7467, // کارگاه بهار ۱۴۰۳
+        7663, // اردو تابستانه
+        7990, // روز معلم
+        7699, // هم‌نشینی اولیا
+        6998, // دورهمی اساتید
+        9486, // ایونت تابستانی ۱۴۰۴
+        9485, // دورهمی خانواده غزال ۱۴۰۴
+    ];
+}
+
+function ghazal_seo_book_intro_html($post_id) {
+    $post_id = (int) $post_id;
+    $placement = esc_url(home_url('/تعیین-سطح/'));
+    $english = esc_url(home_url('/kelas-english-shahrrey/'));
+    $german = esc_url(home_url('/kelas-almani-shahrrey/'));
+    $school = esc_url(home_url('/ghazal-school/'));
+    $teens = esc_url(home_url('/teen-english-shahrrey-guide/'));
+    $library = esc_url(home_url('/ghazal-library/'));
+    $intros = [
+        6482 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل کتاب، صوت و ویدیوی Teen2Teen را برای زبان‌آموزان آموزشگاه غزال نگه می‌دارد. مجموعه برای نوجوانان طراحی شده و دانلود هر سطح جداست. اگر سطح زبان‌آموز هنوز مشخص نیست، ابتدا <a href="' . $placement . '">تعیین سطح</a> انجام شود. توضیح کلاس نوجوانان در <a href="' . $english . '">کلاس زبان انگلیسی شهرری</a> آمده و راهنمای انتخاب کلاس در <a href="' . $teens . '">راهنمای والدین</a> است.</p></div>',
+        6501 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل کتاب، صوت و ویدیوی Top Notch را از سطح A و B تا سطح ۳ نگه می‌دارد. فایل‌ها برای مرور درس و تمرین شنیداری زبان‌آموزان است. مسیر کلاس بزرگسال و نوجوان در <a href="' . $english . '">کلاس زبان انگلیسی شهرری</a> توضیح داده شده و شروع کلاس بعد از <a href="' . $placement . '">تعیین سطح</a> است. فهرست بقیه منابع در <a href="' . $library . '">کتابخانه غزال</a> قرار دارد.</p></div>',
+        6431 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل‌های Let’s Begin و Let’s Go را برای زبان‌آموزان کودک نگه می‌دارد. هر سطح لینک کتاب، صوت یا ویدیوی خودش را دارد. کلاس کودک با متد فونیکس در <a href="' . $school . '">مدرسه زبان غزال</a> برگزار می‌شود. اگر نمی‌دانید کودک از کدام سطح شروع کند، <a href="' . $placement . '">تعیین سطح</a> مسیر را مشخص می‌کند.</p></div>',
+        6507 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل صوتی و ویدیوی Summit 1 و Summit 2 را نگه می‌دارد. این مجموعه برای سطح‌های بالاتر بزرگسال است. فایل هر بخش جدا دانلود می‌شود. برای اینکه معلوم شود زبان‌آموز در این سطح هست یا نه، <a href="' . $placement . '">تعیین سطح</a> انجام شود. برنامه کلاس در <a href="' . $english . '">کلاس زبان انگلیسی شهرری</a> آمده است.</p></div>',
+        8193 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل Starten Wir را برای سطح‌های A1 و A2 زبان آلمانی نگه می‌دارد. دانلود هر سطح جداست و برای مرور درس زبان‌آموزان استفاده می‌شود. برنامه کلاس آلمانی از مبتدی تا B2 در <a href="' . $german . '">کلاس آلمانی شهرری</a> توضیح داده شده است. تعیین سطح آلمانی هم از صفحه <a href="' . $placement . '">تعیین سطح</a> انجام می‌شود.</p></div>',
+    ];
+    return $intros[$post_id] ?? '';
+}
+
+function ghazal_seo_prepend_book_intro($content) {
+    $id = (int) get_the_ID();
+    $content = (string) $content;
+    if ($id === 8193) {
+        $content = str_replace('Audio + Summit TV', 'صوت و ویدیو', $content);
+    }
+    $intro = ghazal_seo_book_intro_html($id);
+    if ($intro === '' || strpos($content, 'ghazal-seo-book-intro') !== false) {
+        return $content;
+    }
+    return $intro . $content;
 }
 
 function ghazal_seo_meta_map() {
@@ -78,6 +137,41 @@ function ghazal_seo_meta_map() {
             'title' => 'تقویم آموزشی ترم‌های ۱۴۰۵ آموزشگاه زبان غزال شهرری',
             'description' => 'برنامه دقیق شروع و پایان ترم‌ها و تعطیلات رسمی کلاس‌های حضوری و آنلاین انگلیسی، آلمانی و TTC در آموزشگاه زبان غزال شهرری.',
             'focus' => 'تقویم آموزشی غزال,شروع ترم آموزشگاه زبان غزال',
+        ],
+        6259 => [
+            'title' => 'کتابخانه غزال | دانلود منابع، کتاب‌ها و فایل‌های صوتی',
+            'description' => 'فایل‌های کتاب، صوت و ویدیوی دوره‌های آموزشگاه زبان غزال، دسته‌بندی‌شده برای زبان‌آموزان، در کتابخانه غزال.',
+            'focus' => 'کتابخانه غزال,دانلود فایل کتاب زبان',
+        ],
+        6692 => [
+            'title' => 'پکیج آموزشی اختصاصی غزال | یادگیری جامع زبان در منزل',
+            'description' => 'پکیج آموزشی اختصاصی غزال شامل ۶ حلقه DVD، ویدیوهای انیمیشن، کتاب کار اختصاصی و تمرینات جهت تسلط بر مکالمه انگلیسی.',
+            'focus' => 'پکیج آموزشی غزال,پکیج آموزش زبان کودکان',
+        ],
+        6482 => [
+            'title' => 'کتاب Teen2Teen | دانلود فایل نوجوانان | آموزشگاه غزال',
+            'description' => 'دانلود کتاب، فایل صوتی و ویدیوی Teen2Teen برای نوجوانان در آموزشگاه زبان غزال شهرری. سطح را با تعیین سطح مشخص کنید.',
+            'focus' => 'کتاب Teen2Teen,دانلود Teen2Teen',
+        ],
+        6501 => [
+            'title' => 'کتاب Top Notch | دانلود فایل صوتی و ویدیو | آموزشگاه غزال',
+            'description' => 'دانلود کتاب، فایل صوتی و ویدیوی Top Notch از سطح A و B تا ۳ برای زبان‌آموزان آموزشگاه زبان غزال.',
+            'focus' => 'کتاب Top Notch,دانلود Top Notch',
+        ],
+        6431 => [
+            'title' => 'کتاب Let’s Go | دانلود فایل کودکان | مدرسه زبان غزال',
+            'description' => 'دانلود کتاب، فایل صوتی و ویدیوی Let’s Go و Let’s Begin برای کودکان در مدرسه زبان غزال شهرری.',
+            'focus' => 'کتاب Let’s Go,دانلود Let’s Go',
+        ],
+        6507 => [
+            'title' => 'کتاب Summit | دانلود فایل صوتی و ویدیو | آموزشگاه غزال',
+            'description' => 'دانلود فایل صوتی و ویدیوی Summit 1 و Summit 2 برای زبان‌آموزان سطح بالاتر در آموزشگاه زبان غزال.',
+            'focus' => 'کتاب Summit,دانلود Summit',
+        ],
+        8193 => [
+            'title' => 'کتاب Starten Wir | دانلود فایل آلمانی A1 و A2',
+            'description' => 'دانلود فایل Starten Wir برای سطح A1 و A2 زبان آلمانی در آموزشگاه زبان غزال شهرری.',
+            'focus' => 'کتاب Starten Wir,دانلود Starten Wir',
         ],
     ];
 }
@@ -934,6 +1028,7 @@ add_filter('the_content', static function ($content) {
         return $content;
     }
     $content = ghazal_seo_fix_typos((string) $content);
+    $content = ghazal_seo_prepend_book_intro($content);
     $id = (int) get_the_ID();
     $h1s = ghazal_seo_h1_map();
     if (isset($h1s[$id]) && !preg_match('/<h1\b/i', $content)) {
@@ -950,6 +1045,7 @@ add_filter('the_content', static function ($content) {
 
 add_filter('elementor/frontend/the_content', static function ($content) {
     $content = ghazal_seo_fix_typos((string) $content);
+    $content = ghazal_seo_prepend_book_intro($content);
     $id = (int) get_the_ID();
     $h1s = ghazal_seo_h1_map();
     if (isset($h1s[$id]) && !preg_match('/<h1\b/i', $content)) {
@@ -995,7 +1091,7 @@ add_action('template_redirect', static function () {
 }, 1);
 
 add_action('wp_head', static function () {
-    echo "<style id=\"ghazal-seo\">.ghazal-seo-h1{font-size:1.75rem;margin:0 0 1rem}.ghazal-seo-local{margin:1.5rem 0;padding:1rem 1.25rem;border:1px solid #e8e8e8;border-radius:8px;background:#fafafa}.shkrn-archive-title-desc.woocommerce-products-header{display:none!important}.page-id-spoke .page-title-shkrn.entry-title,body.ghazal-seo-spoke .page-title-shkrn.entry-title{display:none!important}</style>\n";
+    echo "<style id=\"ghazal-seo\">.ghazal-seo-h1{font-size:1.75rem;margin:0 0 1rem}.ghazal-seo-book-intro{margin:0 0 1.25rem;line-height:2}.ghazal-seo-local{margin:1.5rem 0;padding:1rem 1.25rem;border:1px solid #e8e8e8;border-radius:8px;background:#fafafa}.shkrn-archive-title-desc.woocommerce-products-header{display:none!important}.page-id-spoke .page-title-shkrn.entry-title,body.ghazal-seo-spoke .page-title-shkrn.entry-title{display:none!important}</style>\n";
     $local_pages = [
         'amoozeshgah-zabane-shahrrey',
         'kelas-english-shahrrey',
@@ -1128,7 +1224,14 @@ add_action('template_redirect', static function () {
         return;
     }
     $is_spoke = is_page(['amoozeshgah-zabane-shahrrey', 'kelas-english-shahrrey', 'kelas-almani-shahrrey', 'ghazal-school']);
-    ob_start(static function ($html) use ($is_spoke) {
+    $hide_theme_h1 = $is_spoke || is_page(ghazal_seo_hide_theme_h1_ids());
+    $mapped_h1 = '';
+    $queried_id = (int) get_queried_object_id();
+    $h1s = ghazal_seo_h1_map();
+    if ($queried_id && isset($h1s[$queried_id])) {
+        $mapped_h1 = $h1s[$queried_id];
+    }
+    ob_start(static function ($html) use ($hide_theme_h1, $mapped_h1) {
         if (!is_string($html) || $html === '') {
             return $html;
         }
@@ -1136,15 +1239,28 @@ add_action('template_redirect', static function () {
         if (preg_match('/<html\b[^>]*>/i', $html, $m) && stripos($m[0], 'lang=') === false) {
             $html = preg_replace('/<html\b/i', '<html lang="fa-IR" dir="rtl"', $html, 1);
         }
-        // Remove theme's duplicate hidden <h1> on spoke pages so strictly ONE <h1> exists in DOM
-        if ($is_spoke) {
+        // Remove theme's duplicate title H1 when the page already has an intended H1
+        if ($hide_theme_h1) {
             $html = preg_replace('/<h1\b[^>]*class=["\'][^"\']*page-title-shkrn[^"\']*["\'][^>]*>.*?<\/h1>/is', '', $html, 1);
+        }
+        // Elementor canvas pages can skip the content filters; add the mapped H1 if the page still has none
+        if ($mapped_h1 !== '' && !preg_match('/<h1\b/i', $html)) {
+            $h1 = '<h1 class="ghazal-seo-h1">' . esc_html($mapped_h1) . '</h1>';
+            $replaced = preg_replace('/(<div[^>]*class=["\'][^"\']*elementor[^"\']*["\'][^>]*>)/i', '$1' . $h1, $html, 1, $count);
+            if (is_string($replaced) && !empty($count)) {
+                $html = $replaced;
+            }
         }
         return ghazal_seo_fix_typos($html);
     });
 }, 20);
 
 add_filter('rank_math/frontend/robots', static function ($robots) {
+    if (is_singular('post') && in_array((int) get_queried_object_id(), ghazal_seo_expired_event_ids(), true)) {
+        $robots['index'] = 'noindex';
+        $robots['follow'] = 'follow';
+        unset($robots['max-snippet'], $robots['max-video-preview'], $robots['max-image-preview']);
+    }
     if (function_exists('is_shop') && is_shop()) {
         $q = new WP_Query([
             'post_type' => 'product',
@@ -1211,6 +1327,33 @@ add_filter('rank_math/sitemap/excluded_post_types', static function ($types) {
     }
     return $types;
 });
+
+add_filter('rank_math/sitemap/posts_to_exclude', static function ($excluded) {
+    if (!is_array($excluded)) {
+        $excluded = [];
+    }
+    return array_values(array_unique(array_merge(array_map('intval', $excluded), ghazal_seo_expired_event_ids())));
+});
+
+add_filter('rank_math/sitemap/entry', static function ($url, $type, $object) {
+    if ($type === 'post' && is_object($object) && isset($object->ID) && in_array((int) $object->ID, ghazal_seo_expired_event_ids(), true)) {
+        return false;
+    }
+    return $url;
+}, 10, 3);
+
+add_action('init', static function () {
+    if (get_option('ghazal_seo_sitemap_flush') === 'expired-events-1401-1404') {
+        return;
+    }
+    if (class_exists('\RankMath\Sitemap\Cache') && method_exists('\RankMath\Sitemap\Cache', 'invalidate_storage')) {
+        \RankMath\Sitemap\Cache::invalidate_storage();
+    }
+    if (has_action('litespeed_purge_all')) {
+        do_action('litespeed_purge_all');
+    }
+    update_option('ghazal_seo_sitemap_flush', 'expired-events-1401-1404', false);
+}, 40);
 
 // Prevent RSS feeds from cluttering Search Console "Crawled - currently not indexed"
 add_action('template_redirect', static function () {
