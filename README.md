@@ -27,3 +27,5 @@
   git pull origin education
   ```
 - **امنیت:** فایل‌های کانفیگ و کلیدهای محرمانه (`db.php`، `zibal-config.php`، `rollcall-config.php`، `ghazal-sms-config.php`، `LOCAL-SECRETS.md`) هرگز در گیت کامیت نمی‌شوند و فقط روی سرور لایو قرار دارند.
+
+- **راهنمای روش کار تیمی (پوش مستقیم vs برنچ/PR):** [`CONTRIBUTING.md`](CONTRIBUTING.md)
