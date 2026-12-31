@@ -1,8 +1,24 @@
-# پنل و همگام‌سازی شماره پرونده غزال
+# آموزشگاه زبان غزال — مخزن یکپارچه (`Ghazal-Academy`)
 
-کد کمکی برای پنل آموزشی، حسابداری و سایت آموزشگاه زبان غزال.
+> **برنچ فعال و مرجع اصلی (`Single Source of Truth`):** برنچ **`education`**
+> تمام کدهای زنده پنل آموزشی، پنل حسابداری، کدهای اختصاصی سایت اصلی و اپلیکیشن موبایل روی برنچ `education` نگهداری و با GitHub Actions (`deploy-directadmin.yml`) خودکار دیپلوی می‌شوند.
 
-نقشه سرویس‌ها، فلوها، و مسیر ذخیرهٔ داده: [`docs/archify/`](docs/archify/README.md).
+## نقشه پوشه‌ها و استقرار خودکار (`education`)
+
+| پوشه در برنچ `education` | سامانه / دامین هدف | مسیر دیپلوی روی DirectAdmin | وضعیت دیپلوی خودکار |
+|---|---|---|---|
+| ریشه (`dashboard/`, `includes/`, `api/`, `assets/`, ...) | **پنل آموزشی** (`panel.ghazalify.com`) | `/domains/panel.ghazalify.com/public_html/` | ✅ خودکار با push روی `education` |
+| `accounting-portal/` | **پنل حسابداری** (`acccounting.ghazalify.com`) | `/domains/acccounting.ghazalify.com/public_html/` | ✅ خودکار با push روی `education` |
+| `website/mu-plugins/` | **کد اختصاصی سایت وردپرس** (`ghazalify.com`) | `/domains/ghazalify.com/public_html/wp-content/mu-plugins/` | ✅ خودکار با push روی `education` |
+| `website/llms.txt` | **فایل GEO / هوش مصنوعی سایت** (`ghazalify.com/llms.txt`) | `/domains/ghazalify.com/public_html/llms.txt` | ✅ خودکار با push روی `education` |
+| `website/SEO-WORKFLOW.md` | مستندات سئو و نقشه کلمات کلیدی | — (مستند داخلی) | Skip |
+| `mobile-app/` | **اپلیکیشن موبایل (Expo)** + `mobile-app/roadmap.md` | — (بیلد اندروید/iOS) | Skip |
+
+> **وضعیت سایر برنچ‌ها (آرشیو تاریخی — روی آن‌ها کد نزنید):**
+> - برنچ‌های `wordpress`، `accounting`، `bookstore`، `chat`، `announcement` و `pro` **نسخه‌های آرشیو/قدیمی** هستند و با سرور لایو سینک نیستند.
+> - **فایل‌های محرمانه** (`db.php`، `zibal-config.php`، `rollcall-config.php`، `ghazal-sms-config.php`، `LOCAL-SECRETS.md`) هرگز در گیت کامیت نمی‌شوند و فقط روی سرور لایو قرار دارند.
+
+---
 
 ## هویت دانش‌آموز
 
@@ -112,7 +128,7 @@ python3 panel-ops/agent.py mcp
 
 سایت وردپرس روی LiteSpeed Cache است. WP Rocket با آن سازگار نیست. افزونه `wordpress/ghazal-cache.php` اگر هر دو روشن باشند Delay JS و Remove Unused CSS راکت را خاموش می‌کند تا ورود Digits و Elementor نشکند.
 
-سئوی فنی فقط برای سایت اصلی `ghazalify.com` است؛ پنل، حسابداری و فروشگاه کتاب دست نخورده می‌مانند. `wordpress/ghazal-seo.php` را به `wp-content/mu-plugins/ghazal-seo.php` کپی کنید. متا، H1، ریدایرکت `/login/`، اسلاگ‌های غلط، لندینگ شهرری، صفحات کلاس انگلیسی/آلمانی شهرری، اسکیما و غلط‌های املایی را اعمال می‌کند و هر هفته همان‌ها را دوباره می‌نویسد، بعد خانه / لندینگ / کلاس انگلیسی / کلاس آلمانی / فونیکس / لاگین / TTC / دوره آنلاین / تماس / تقویم / robots / sitemap را چک می‌کند. گزارش به کانال خصوصی **سئو** در `co.ghazalify.com` با حساب جدا `seowatch` می‌رود (نه بات رول‌کال). توکن/رمز فقط روی سرور است: `wp-content/ghazal-seo-secret.php`. تریگر دستی: `wordpress/ghazal-seo-ensure.php` کنار `ghazal-identity-ensure.php`، یا `?ghazal_seo_apply=1` روی سایت.
+سئوی فنی و تمام کدهای اختصاصی سایت اصلی `ghazalify.com` در پوشهٔ `website/mu-plugins/` (`ghazal-seo.php`، `ghazal-speed.php`، `ghazal-placement.php`، `ghazal-identity.php`، `ghazal-otp-sms.php`، `enamad-verify.php`) و `website/llms.txt` نگهداری می‌شوند و با هر push روی برنچ `education` به‌صورت خودکار توسط `.github/workflows/deploy-directadmin.yml` روی `ghazalify.com` دیپلوی می‌شوند. راهنمای کامل گردش کار سئو و نقشه کلمات کلیدی در [`website/SEO-WORKFLOW.md`](website/SEO-WORKFLOW.md) ثبت شده است. توکن/رمزهای محرمانه فقط روی سرور هستند (`wp-content/ghazal-seo-secret.php` و `wp-content/ghazal-sms-config.php`).
 
 اگر ترافیک کم است، کرون DirectAdmin خود سایت را هر روز ۸ صبح می‌زند (ثبت‌شده روی اکانت، جاب `002`):
 
