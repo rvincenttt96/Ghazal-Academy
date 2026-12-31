@@ -1,6 +1,6 @@
 <?php
 error_reporting(E_ALL);
-ini_set('display_errors', 1);
+ini_set('display_errors', 0);
 
 require_once '../../includes/auth.php';
 require_once '../../includes/db.php';
@@ -182,8 +182,9 @@ try {
     }
 
 } catch (PDOException $e) {
-    die("<div style='background:#e74c3c; color:white; padding:20px; border-radius:10px; margin:20px; text-align:left; direction:ltr;'>
-            <h3>⚠️ Database Error</h3><p>" . $e->getMessage() . "</p>
+    error_log('eas.php load: ' . $e->getMessage());
+    die("<div style='background:#e74c3c; color:white; padding:20px; border-radius:10px; margin:20px;'>
+            <h3>بارگذاری پنل انجام نشد</h3><p>لطفاً صفحه را تازه کنید. اگر خطا ماند، به مدیر سیستم خبر دهید.</p>
          </div>");
 }
 
@@ -280,7 +281,9 @@ require_once 'layout.php';
     <div class="cards-container" id="cardsContainer">
         <div class="eas-empty-state" id="easEmptyState">هیچ کلاسی مطابق فیلترهای انتخابی یافت نشد.</div>
 
-        <?php foreach ($classes as $class): 
+        <?php
+        $eas_redundant_date_classes = [];
+        foreach ($classes as $class): 
             $badgeInfo = getDayBadgeClass($class['schedule_type']);
             if (!empty($class['is_off_calendar']) && function_exists('term_plan_offcal_day_names')) {
                 $offDaysLbl = term_plan_offcal_day_names($class);
@@ -307,6 +310,15 @@ require_once 'layout.php';
             if ($classTypeKey === 'private' && $dayKey === 'all') {
                 $dayKey = 'private';
             }
+
+            $meet_days = [];
+            $probe = strtotime('2026-01-03 12:00:00'); // Saturday
+            for ($di = 0; $di < 7; $di++) {
+                $probe_ts = strtotime('+' . $di . ' day', $probe);
+                if (term_plan_day_matches($class, $probe_ts)) {
+                    $meet_days[] = (int)date('w', $probe_ts);
+                }
+            }
             
             $total_sessions = !empty($class['total_sessions']) ? (int)$class['total_sessions'] : (($classTypeKey === 'private') ? 10 : 13);
             if ($total_sessions > 13) $total_sessions = 13;
@@ -329,6 +341,7 @@ require_once 'layout.php';
         <div class="eas-card"
              data-teacher="<?= htmlspecialchars($teacherName, ENT_QUOTES, 'UTF-8') ?>"
              data-day="<?= htmlspecialchars($dayKey, ENT_QUOTES, 'UTF-8') ?>"
+             data-weekdays="<?= htmlspecialchars(implode(',', $meet_days), ENT_QUOTES, 'UTF-8') ?>"
              data-time="<?= htmlspecialchars($display_time, ENT_QUOTES, 'UTF-8') ?>"
              data-classtype="<?= htmlspecialchars($classTypeKey, ENT_QUOTES, 'UTF-8') ?>"
              data-classid="<?= (int)$class['main_class_id'] ?>"
@@ -338,7 +351,15 @@ require_once 'layout.php';
                 <div class="class-info">
                     <h2><?= htmlspecialchars($class['class_title']) ?><?= class_live_dot([
                         'schedule' => $class['schedule'] ?: ($class['class_time'] ?? ''),
+                        'class_time' => $class['class_time'] ?? '',
                         'schedule_type' => $class['schedule_type'] ?? '',
+                        'class_type' => $class['class_type'] ?? '',
+                        'is_off_calendar' => $class['is_off_calendar'] ?? 0,
+                        'week_days' => $class['week_days'] ?? '',
+                        'sessions_per_week' => $class['sessions_per_week'] ?? 0,
+                        'custom_start_date' => $class['custom_start_date'] ?? '',
+                        'created_at' => $class['created_at'] ?? '',
+                        'starts_on' => $class['starts_on'] ?? '',
                     ]) ?></h2>
                     <div class="teacher<?= $teacher_id > 0 ? ' eas-teacher' : '' ?>"
                          data-teachername="<?= htmlspecialchars($teacherName, ENT_QUOTES, 'UTF-8') ?>"
@@ -437,15 +458,19 @@ require_once 'layout.php';
                     <div class="sessions-grid" id="grid-<?= $class['main_class_id'] ?>">
                         <?php 
                             $computed_sessions = eas_compute_class_session_dates($pdo, $class, $total_sessions);
+                            if (eas_saved_session_dates_are_redundant($pdo, $class, $total_sessions)) {
+                                $eas_redundant_date_classes[] = (int)$class['main_class_id'];
+                            }
                             for($i=1; $i<=$total_sessions; $i++) {
                                 $session_status = $class['session_'.$i] ?? 0;
                                 $status_class = ($session_status == 1) ? 'status-tick' : (($session_status == 2) ? 'status-cross' : '');
                                 $content = ($session_status == 1) ? '✔' : (($session_status == 2) ? '✖' : $i);
                                 $saved_date = $computed_sessions[$i]['date_jalali'] ?? ($session_dates['date_'.$i] ?? '');
+                                $auto_date = $computed_sessions[$i]['auto_jalali'] ?? $saved_date;
                                 
                                 echo "<div class='session-item'>
                                         <div class='session-box {$status_class}' data-num='{$i}' onclick='toggleSession(this)'>{$content}</div>
-                                        <input type='text' data-jdp readonly class='date-input regular-date' placeholder='تاریخ' value='".htmlspecialchars($saved_date, ENT_QUOTES, 'UTF-8')."'>
+                                        <input type='text' data-jdp readonly class='date-input regular-date' data-session='{$i}' data-auto-date='".htmlspecialchars($auto_date, ENT_QUOTES, 'UTF-8')."' placeholder='تاریخ' value='".htmlspecialchars($saved_date, ENT_QUOTES, 'UTF-8')."'>
                                       </div>";
                                       
                                 if(isset($makeup_sessions['makeup_'.$i])) {
@@ -464,11 +489,11 @@ require_once 'layout.php';
                 <div class="action-row">
                     <div class="action-box">
                         <span>نظرسنجی</span>
-                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'poll_status', this.checked ? 1 : 0)" <?= (isset($class['poll_status']) && $class['poll_status'] == 1) ? 'checked' : '' ?>>
+                        <input type="checkbox" class="custom-checkbox" onchange="saveEasCheck(this, <?= $class['main_class_id'] ?>, 'poll_status')" <?= (isset($class['poll_status']) && $class['poll_status'] == 1) ? 'checked' : '' ?>>
                     </div>
                     <div class="action-box">
                         <span>ارزیابی</span>
-                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'observation_status', this.checked ? 1 : 0)" <?= (isset($class['observation_status']) && $class['observation_status'] == 1) ? 'checked' : '' ?>>
+                        <input type="checkbox" class="custom-checkbox" onchange="saveEasCheck(this, <?= $class['main_class_id'] ?>, 'observation_status')" <?= (isset($class['observation_status']) && $class['observation_status'] == 1) ? 'checked' : '' ?>>
                     </div>
                 </div>
                 <?php
@@ -479,11 +504,11 @@ require_once 'layout.php';
                 <div class="action-row">
                     <div class="action-box"<?= !empty($sal_sync['calculated']) ? ' title="تیک خورده به‌صورت خودکار از پنل حسابداری"' : '' ?>>
                         <span>محاسبه حقوق</span>
-                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'salary_calculated', this.checked ? 1 : 0)" <?= $is_sal_calc ? 'checked' : '' ?>>
+                        <input type="checkbox" class="custom-checkbox" onchange="saveEasCheck(this, <?= $class['main_class_id'] ?>, 'salary_calculated')" <?= $is_sal_calc ? 'checked' : '' ?>>
                     </div>
                     <div class="action-box"<?= !empty($sal_sync['paid']) ? ' title="پرداخت‌شده در پنل حسابداری"' : '' ?>>
                         <span>پرداخت حقوق</span>
-                        <input type="checkbox" class="custom-checkbox" onchange="saveEasData(<?= $class['main_class_id'] ?>, 'salary_paid', this.checked ? 1 : 0)" <?= $is_sal_paid ? 'checked' : '' ?>>
+                        <input type="checkbox" class="custom-checkbox" onchange="saveEasCheck(this, <?= $class['main_class_id'] ?>, 'salary_paid')" <?= $is_sal_paid ? 'checked' : '' ?>>
                     </div>
                 </div>
             </div>
@@ -509,7 +534,7 @@ require_once 'layout.php';
                     <span class="interview-collapsed-pill js-int-collapsed-pill" style="<?= $has_int ? 'display:none;' : '' ?>">بدون مصاحبه</span>
                     <label class="interview-done-label js-int-done-wrap" style="<?= $has_int ? '' : 'display:none;' ?>">
                         <span>انجام شد</span>
-                        <input type="checkbox" class="custom-checkbox js-interview-status" onchange="saveEasData(<?= $cid_int ?>, 'interview_status', this.checked ? 1 : 0)" <?= $int_done ? 'checked' : '' ?>>
+                        <input type="checkbox" class="custom-checkbox js-interview-status" onchange="saveEasCheck(this, <?= $cid_int ?>, 'interview_status')" <?= $int_done ? 'checked' : '' ?>>
                     </label>
                 </div>
                 <div class="interview-body">
@@ -618,7 +643,18 @@ require_once 'layout.php';
                 </div>
             </div>
         </div>
-        <?php endforeach; ?>
+        <?php endforeach;
+        if (!empty($eas_redundant_date_classes)) {
+            try {
+                $eas_redundant_date_classes = array_values(array_unique($eas_redundant_date_classes));
+                $place = implode(',', array_fill(0, count($eas_redundant_date_classes), '?'));
+                $pdo->prepare("UPDATE eas_management SET session_dates_json = NULL WHERE class_id IN ($place)")
+                    ->execute($eas_redundant_date_classes);
+            } catch (Throwable $e) {
+                error_log('eas redundant session dates: ' . $e->getMessage());
+            }
+        }
+        ?>
     </div>
 </div>
 
@@ -709,7 +745,7 @@ require_once 'layout.php';
         if(!classId) return;
 
         if (inp.classList.contains('regular-date')) {
-            saveDateUI(classId);
+            saveDateUI(classId, inp);
         } else if (inp.classList.contains('makeup-date')) {
             saveMakeupUI(classId);
         } else if (inp.classList.contains('interview-date-input')) {
@@ -830,9 +866,31 @@ require_once 'layout.php';
                         }
                     }
                     showEasToast(enabled ? '✓ بخش مصاحبه فعال شد' : '✓ مصاحبه برای این کلاس غیرفعال شد', false);
+                    return;
                 }
+                checkbox.checked = !enabled;
+                toggleEasInterviewView(box, checkbox.checked);
+                showEasToast((res && res.message) ? res.message : 'تغییر وضعیت مصاحبه ذخیره نشد', true);
             })
-            .catch(() => {});
+            .catch(() => {
+                checkbox.checked = !enabled;
+                toggleEasInterviewView(box, checkbox.checked);
+                showEasToast('تغییر وضعیت مصاحبه ذخیره نشد', true);
+            });
+    }
+
+    function toggleEasInterviewView(box, enabled) {
+        const pill = box.querySelector('.js-int-collapsed-pill');
+        const doneWrap = box.querySelector('.js-int-done-wrap');
+        if (enabled) {
+            box.classList.add('is-active');
+            if (pill) pill.style.display = 'none';
+            if (doneWrap) doneWrap.style.display = '';
+        } else {
+            box.classList.remove('is-active');
+            if (pill) pill.style.display = '';
+            if (doneWrap) doneWrap.style.display = 'none';
+        }
     }
 
     function submitEasInterview(classId, btn) {
@@ -1036,20 +1094,31 @@ require_once 'layout.php';
         if (ev.target === this) closeEasInterviewSmsModal();
     });
 
+    function saveEasCheck(el, classId, field) {
+        const next = el.checked ? 1 : 0;
+        saveEasData(classId, field, next).then(ok => {
+            if (!ok) el.checked = !el.checked;
+        });
+    }
+
     function saveEasData(classId, field, value) {
         let formData = new FormData();
         formData.append('class_id', classId);
         formData.append('field', field);
         formData.append('value', value);
 
-        fetch('ajax_eas_update.php', { method: 'POST', body: formData })
+        return fetch('ajax_eas_update.php', { method: 'POST', body: formData })
             .then(r => {
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return r.json();
             })
             .then(data => {
+                if (!data || !data.success) {
+                    showEasToast((data && data.message) ? data.message : 'ذخیره انجام نشد', true);
+                    return false;
+                }
                 showEasToast('✓ تغییرات ذخیره شد', false);
-                if (data && data.new_dates) {
+                if (data.new_dates) {
                     const grid = document.getElementById('grid-' + classId);
                     if (grid) {
                         const inputs = grid.querySelectorAll('.regular-date');
@@ -1061,8 +1130,12 @@ require_once 'layout.php';
                         });
                     }
                 }
+                return true;
             })
-            .catch(() => showEasToast('خطا در ذخیره‌سازی تغییرات', true));
+            .catch(() => {
+                showEasToast('خطا در ذخیره‌سازی تغییرات', true);
+                return false;
+            });
     }
 
     let currentTimeFilterVal = 'all';
@@ -1107,9 +1180,6 @@ require_once 'layout.php';
         const cards = Array.from(document.querySelectorAll('.eas-card'));
         
         const dayOfWeek = tehranDayOfWeek();
-        let todayType = 'none';
-        if (dayOfWeek === 6 || dayOfWeek === 1 || dayOfWeek === 3) todayType = 'even';
-        else if (dayOfWeek === 0 || dayOfWeek === 2 || dayOfWeek === 4) todayType = 'odd';
 
         let visibleCards = [];
 
@@ -1124,13 +1194,18 @@ require_once 'layout.php';
             const matchTeacher = (teacherFilter === 'all' || cardTeacher === teacherFilter);
             const matchSearch = (searchQuery === '' || cardSearch.includes(searchQuery));
             
+            const weekdays = (card.getAttribute('data-weekdays') || '').split(',').filter(Boolean).map(Number);
             let matchDay = false;
             if (dayFilter === 'all') {
                 matchDay = true;
             } else if (dayFilter === 'today') {
-                matchDay = (cardDay === todayType) || (cardType === 'private' && todayType !== 'none');
+                matchDay = weekdays.indexOf(dayOfWeek) !== -1;
             } else if (dayFilter === 'private') {
                 matchDay = (cardType === 'private' || cardDay === 'private');
+            } else if (dayFilter === 'even') {
+                matchDay = weekdays.some(d => d === 6 || d === 1 || d === 3);
+            } else if (dayFilter === 'odd') {
+                matchDay = weekdays.some(d => d === 0 || d === 2 || d === 4);
             } else {
                 matchDay = (cardDay === dayFilter);
             }
@@ -1190,14 +1265,17 @@ require_once 'layout.php';
             if (card.style.display === 'none') return;
             
             const className = card.querySelector('.class-info h2').childNodes[0].nodeValue.trim();
-            const classType = card.querySelector('.type-badge').innerText.trim();
+            const typeBadge = card.querySelector('.type-badge.type-online, .type-badge.type-inperson, .type-badge.type-private');
+            const classType = typeBadge ? typeBadge.innerText.trim() : '';
             const teacher = card.getAttribute('data-teacher');
             const time = card.getAttribute('data-time');
             const dayStr = card.querySelector('.day-badge').innerText.trim();
             
             let studentsArr = [];
             card.querySelectorAll('.student-badge').forEach(badge => {
-                let text = badge.innerText.trim();
+                const clone = badge.cloneNode(true);
+                clone.querySelectorAll('.eas-unpaid-flag').forEach(flag => flag.remove());
+                let text = clone.innerText.trim();
                 if(text !== 'ثبت نشده') studentsArr.push(text);
             });
             const studentsStr = studentsArr.length > 0 ? studentsArr.join('، ') : 'بدون زبان‌آموز';
@@ -1284,14 +1362,30 @@ require_once 'layout.php';
         }
     }
 
-    function saveDateUI(classId) {
+    function saveDateUI(classId, changedInput) {
         const grid = document.getElementById('grid-' + classId);
         const inputs = grid.querySelectorAll('.regular-date');
         let datesObj = {};
         inputs.forEach((inp, index) => {
-            if(inp.value.trim() !== '') datesObj['date_' + (index + 1)] = inp.value;
+            const sessionNo = inp.getAttribute('data-session') || String(index + 1);
+            const value = inp.value.trim();
+            const autoDate = (inp.getAttribute('data-auto-date') || '').trim();
+            if (value !== '' && value !== autoDate) {
+                datesObj['date_' + sessionNo] = value;
+            }
         });
-        saveEasData(classId, 'session_dates_json', JSON.stringify(datesObj));
+        if (changedInput) {
+            const sessionNo = changedInput.getAttribute('data-session');
+            if (sessionNo) datesObj['date_' + sessionNo] = changedInput.value.trim();
+        }
+        const previous = changedInput ? (changedInput.getAttribute('data-prev-date') || changedInput.getAttribute('data-auto-date') || '') : '';
+        saveEasData(classId, 'session_dates_json', JSON.stringify(datesObj)).then(ok => {
+            if (!ok && changedInput) {
+                changedInput.value = previous;
+                return;
+            }
+            if (changedInput) changedInput.setAttribute('data-prev-date', changedInput.value.trim());
+        });
     }
 
     function saveMakeupUI(classId) {
@@ -1308,40 +1402,59 @@ require_once 'layout.php';
         const num = el.getAttribute('data-num');
         const card = el.closest('.eas-card') || document.getElementById('placeholder-' + currentZoomClassId).closest('.eas-card');
         const classId = card.getAttribute('data-classid');
+        const prevHtml = el.innerHTML;
+        const prevTick = el.classList.contains('status-tick');
+        const prevCross = el.classList.contains('status-cross');
         let newValue = 0;
+        let addedMakeup = null;
+        let removedMakeup = null;
 
         if (el.classList.contains('status-tick')) {
             el.classList.remove('status-tick');
             el.classList.add('status-cross');
             el.innerHTML = '✖';
             newValue = 2;
-            
-            let makeupBox = `
+
+            const nextEl = el.closest('.session-item').nextElementSibling;
+            if (!(nextEl && nextEl.classList.contains('makeup-item'))) {
+                let makeupBox = `
                 <div class="session-item makeup-item">
                     <div class="session-box makeup-box" title="جبرانی جلسه ${num}">M</div>
                     <input type="text" data-jdp readonly class="date-input makeup-date" data-num="${num}" placeholder="تاریخ">
                 </div>`;
-            el.closest('.session-item').insertAdjacentHTML('afterend', makeupBox);
-            if (window.jalaliDatepicker) jalaliDatepicker.startWatch(); 
-            
-        } 
+                el.closest('.session-item').insertAdjacentHTML('afterend', makeupBox);
+                addedMakeup = el.closest('.session-item').nextElementSibling;
+                if (window.jalaliDatepicker) jalaliDatepicker.startWatch();
+            }
+        }
         else if (el.classList.contains('status-cross')) {
             el.classList.remove('status-cross');
             el.innerHTML = num;
             newValue = 0;
             let nextEl = el.closest('.session-item').nextElementSibling;
             if(nextEl && nextEl.classList.contains('makeup-item')) {
+                removedMakeup = nextEl;
                 nextEl.remove();
-                saveMakeupUI(classId); 
             }
-        } 
+        }
         else {
             el.classList.add('status-tick');
             el.innerHTML = '✔';
             newValue = 1;
         }
 
-        saveEasData(classId, 'session_' + num, newValue);
+        saveEasData(classId, 'session_' + num, newValue).then(ok => {
+            if (ok) {
+                if (removedMakeup) saveMakeupUI(classId);
+                return;
+            }
+            el.classList.remove('status-tick', 'status-cross');
+            if (prevTick) el.classList.add('status-tick');
+            if (prevCross) el.classList.add('status-cross');
+            el.innerHTML = prevHtml;
+            if (addedMakeup) addedMakeup.remove();
+            if (removedMakeup) el.closest('.session-item').insertAdjacentElement('afterend', removedMakeup);
+        });
     }
 
     let currentZoomClassId = null;

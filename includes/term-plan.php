@@ -406,7 +406,14 @@ function term_plan_session_dates($class) {
     $cal = term_plan_calendar_dates($class, $total);
     $out = [];
     for ($i = 1; $i <= $total; $i++) {
-        $out[$i] = $eas[$i] ?? $cal[$i] ?? null;
+        $eas_ymd = $eas[$i] ?? null;
+        $cal_ymd = $cal[$i] ?? null;
+        // تاریخی که عیناً همان تقویم است ویرایش دستی نیست و با تغییر تقویم جلو می‌رود.
+        if ($eas_ymd && $cal_ymd && $eas_ymd !== $cal_ymd) {
+            $out[$i] = $eas_ymd;
+        } else {
+            $out[$i] = $cal_ymd ?: $eas_ymd;
+        }
     }
     return $out;
 }
