@@ -395,15 +395,57 @@ if (!empty($input_data['action']) && $input_data['action'] == 'set_forward') {
     }
 }
 
+if (!empty($input_data['action']) && in_array($input_data['action'], ['add_academy_holiday', 'remove_academy_holiday'], true)) {
+    require_once '../../includes/db.php';
+    require_once '../../includes/auth.php';
+    require_once '../../includes/holidays.php';
+    require_role('supervisor');
+    header('Content-Type: application/json; charset=utf-8');
+    $fetch_site = (string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '');
+    if ($fetch_site !== '' && $fetch_site !== 'same-origin' && $fetch_site !== 'none') {
+        echo json_encode(['success' => false, 'message' => 'درخواست نامعتبر است.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    try {
+        $raw_date = trim((string)($input_data['holiday_date'] ?? ''));
+        if ($raw_date === '') {
+            throw new Exception('تاریخ تعطیلی را مشخص کنید.');
+        }
+        if ($input_data['action'] === 'add_academy_holiday') {
+            $saved = ghazal_academy_holiday_add($pdo, $raw_date);
+            echo json_encode([
+                'success' => true,
+                'message' => 'تعطیلی آموزشگاه برای ' . $saved['jalali'] . ' روی همه کلاس‌ها اعمال شد.',
+                'holiday' => $saved,
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        ghazal_academy_holiday_remove($pdo, $raw_date);
+        echo json_encode([
+            'success' => true,
+            'message' => 'تعطیلی آموزشگاه برداشته شد.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    } catch (Exception $e) {
+        echo json_encode(['success' => false, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
+
 $title = 'ترم و کلاس‌ها';
-$page_styles = ['../../assets/css/supervisor/supervisor-terms.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/supervisor-terms.css') ?: 1)];
+$page_styles = [
+    '../../assets/css/jalalidatepicker.min.css',
+    '../../assets/css/supervisor/supervisor-terms.css?v=' . (@filemtime(__DIR__ . '/../../assets/css/supervisor/supervisor-terms.css') ?: 1),
+];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
 require_once '../../includes/year-program.php';
 require_once '../../includes/class-roster.php';
+require_once '../../includes/holidays.php';
 require_role('supervisor');
 term_ensure_schema($pdo);
+$academy_holidays = ghazal_academy_holidays_list($pdo);
 term_promote_due($pdo);
 class_roster_restore_empty_teaching($pdo);
 
@@ -814,6 +856,38 @@ if ($active_tab == 'archived') {
     }
 }
 </style>
+
+<div class="card term-management-card academy-holiday-card mb-4">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0">تعطیلی خارج از برنامه آموزشگاه</h5>
+        <label class="academy-holiday-switch mb-0">
+            <input type="checkbox" id="academyHolidaySwitch">
+            <span>اعلام تعطیلی</span>
+        </label>
+    </div>
+    <div class="card-body">
+        <p class="text-muted mb-3">اگر آموزشگاه تعطیلی خارج از برنامه اعلام کند، تاریخ را مشخص کنید. این تعطیلی روی همه کلاس‌ها و تاریخ جلسه‌های همان روز اعمال می‌شود و از تعطیل رسمی جدا دیده می‌شود. برگزاری هر کلاس همچنان با کلید همان کلاس است.</p>
+        <div class="academy-holiday-form d-none" id="academyHolidayForm">
+            <label class="form-label" for="academyHolidayDate">تاریخ تعطیلی</label>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <input type="text" id="academyHolidayDate" class="form-control academy-holiday-date" data-jdp readonly placeholder="1405/10/20" autocomplete="off">
+                <button type="button" class="btn btn-light text-dark" id="academyHolidaySave">اعمال روی همه کلاس‌ها</button>
+            </div>
+        </div>
+        <div class="academy-holiday-list mt-3" id="academyHolidayList">
+            <?php if (!$academy_holidays): ?>
+                <div class="text-muted" id="academyHolidayEmpty">تعطیلی خارج از برنامه‌ای ثبت نشده است.</div>
+            <?php else: ?>
+                <?php foreach ($academy_holidays as $holiday): ?>
+                    <div class="academy-holiday-item">
+                        <span><?= htmlspecialchars($holiday['jalali']) ?> — تعطیل آموزشگاه</span>
+                        <button type="button" class="btn btn-sm btn-outline-light academy-holiday-remove" data-date="<?= htmlspecialchars($holiday['ymd']) ?>">برداشتن</button>
+                    </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
 
 <div class="dashboard-header">
     <h1 class="mb-0">Terms & Class</h1>
@@ -2092,6 +2166,66 @@ document.getElementById('saveTermDatesBtn')?.addEventListener('click', function 
     scrollCalendarToToday();
     window.setTimeout(scrollCalendarToToday, 50);
     window.setTimeout(scrollCalendarToToday, 300);
+})();
+</script>
+
+<script src="../../assets/js/jalalidatepicker.min.js"></script>
+<script>
+(function () {
+    var toggle = document.getElementById('academyHolidaySwitch');
+    var form = document.getElementById('academyHolidayForm');
+    var dateInput = document.getElementById('academyHolidayDate');
+    var saveBtn = document.getElementById('academyHolidaySave');
+    if (!toggle || !form || !dateInput || !saveBtn) return;
+
+    if (window.jalaliDatepicker) {
+        jalaliDatepicker.startWatch({ minDate: 'attr', maxDate: 'attr', time: false });
+    }
+
+    toggle.addEventListener('change', function () {
+        form.classList.toggle('d-none', !toggle.checked);
+        if (toggle.checked) dateInput.focus();
+    });
+
+    function postHoliday(action, dateValue) {
+        return fetch('', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: action, holiday_date: dateValue })
+        }).then(function (response) { return response.json(); });
+    }
+
+    saveBtn.addEventListener('click', function () {
+        var dateValue = (dateInput.value || '').trim();
+        if (!dateValue) {
+            window.ghazalToast('تاریخ تعطیلی را مشخص کنید.');
+            return;
+        }
+        saveBtn.disabled = true;
+        postHoliday('add_academy_holiday', dateValue)
+            .then(function (data) {
+                window.ghazalToast(data.message || 'ذخیره شد.');
+                if (data.success) location.reload();
+            })
+            .catch(function () {
+                window.ghazalToast('خطا در ثبت تعطیلی آموزشگاه.');
+            })
+            .finally(function () { saveBtn.disabled = false; });
+    });
+
+    document.querySelectorAll('.academy-holiday-remove').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+            if (!(await window.ghazalConfirm('این تعطیلی آموزشگاه از همه کلاس‌ها برداشته شود؟'))) return;
+            postHoliday('remove_academy_holiday', btn.getAttribute('data-date') || '')
+                .then(function (data) {
+                    window.ghazalToast(data.message || 'انجام شد.');
+                    if (data.success) location.reload();
+                })
+                .catch(function () {
+                    window.ghazalToast('خطا در برداشتن تعطیلی آموزشگاه.');
+                });
+        });
+    });
 })();
 </script>
 

@@ -198,7 +198,7 @@ function getDayBadgeClass($type) {
     return ['day-even', 'نامشخص', 'all']; 
 }
 
-$page_styles = ['../../assets/css/jalalidatepicker.min.css', '../../assets/css/supervisor/eas.css?v=eas4'];
+$page_styles = ['../../assets/css/jalalidatepicker.min.css', '../../assets/css/supervisor/eas.css?v=eas5'];
 require_once 'layout.php';
 ?>
 
@@ -474,10 +474,13 @@ require_once 'layout.php';
                                 $ymd = htmlspecialchars((string)$slot['ymd'], ENT_QUOTES, 'UTF-8');
                                 $jalali = htmlspecialchars((string)$slot['jalali'], ENT_QUOTES, 'UTF-8');
                                 $label = htmlspecialchars((string)$slot['label'], ENT_QUOTES, 'UTF-8');
+                                $kind = (($slot['kind'] ?? '') === 'academy') ? 'academy' : 'official';
                                 $held_class = $held ? ' is-held' : '';
+                                $kind_class = $kind === 'academy' ? ' is-academy' : '';
                                 $checked = $held ? ' checked' : '';
-                                $state = $held ? 'برگزاری' : 'تعطیل';
-                                echo "<div class='session-item holiday-item{$held_class}' data-holiday-ymd='{$ymd}'>
+                                $state = $held ? 'برگزاری' : ($kind === 'academy' ? 'آموزشگاه' : 'تعطیل');
+                                $closed = $kind === 'academy' ? 'تعطیل آموزشگاه' : 'تعطیل رسمی';
+                                echo "<div class='session-item holiday-item{$held_class}{$kind_class}' data-holiday-ymd='{$ymd}' data-holiday-kind='{$kind}' data-holiday-closed='{$closed}'>
                                         <div class='session-box status-holiday' title='{$label}'>{$state}</div>
                                         <input type='text' readonly class='date-input holiday-date' value='{$jalali}' title='{$label}'>
                                         <label class='holiday-hold'>
@@ -502,9 +505,14 @@ require_once 'layout.php';
                                 $session_holiday = ($session_ymd !== '' && ghazal_is_holiday($session_ymd, $pdo));
                                 $session_held = $session_holiday && ghazal_class_holiday_is_held($class, $session_ymd, $pdo);
                                 $holiday_note = '';
+                                $holiday_kind = 'official';
+                                $holiday_closed = 'تعطیل رسمی';
                                 if ($session_holiday) {
-                                    $status_class .= ' status-holiday-session';
-                                    $holiday_label = ghazal_holiday_label($session_ymd, $pdo) ?: 'تعطیل رسمی';
+                                    $academy_holiday = function_exists('ghazal_holiday_is_academy') && ghazal_holiday_is_academy($session_ymd, $pdo);
+                                    $holiday_kind = $academy_holiday ? 'academy' : 'official';
+                                    $holiday_closed = $academy_holiday ? 'تعطیل آموزشگاه' : 'تعطیل رسمی';
+                                    $status_class .= ' status-holiday-session' . ($academy_holiday ? ' is-academy' : '');
+                                    $holiday_label = ghazal_holiday_label($session_ymd, $pdo) ?: $holiday_closed;
                                     $checked = $session_held ? ' checked' : '';
                                     $holiday_note = "<span class='holiday-session-label'>" . htmlspecialchars($session_held ? 'برگزاری در تعطیل' : $holiday_label, ENT_QUOTES, 'UTF-8') . "</span>
                                         <label class='holiday-hold'>
@@ -513,7 +521,7 @@ require_once 'layout.php';
                                         </label>";
                                 }
                                 
-                                echo "<div class='session-item" . ($session_holiday ? ' is-holiday-session' : '') . "'>
+                                echo "<div class='session-item" . ($session_holiday ? ' is-holiday-session' : '') . ($session_holiday && $holiday_kind === 'academy' ? ' is-academy-holiday' : '') . "'" . ($session_holiday ? " data-holiday-kind='{$holiday_kind}' data-holiday-closed='{$holiday_closed}'" : '') . ">
                                         <div class='session-box {$status_class}' data-num='{$i}' onclick='toggleSession(this)'>{$content}</div>
                                         <input type='text' data-jdp readonly class='date-input regular-date' data-session='{$i}' data-auto-date='".htmlspecialchars($auto_date, ENT_QUOTES, 'UTF-8')."' placeholder='تاریخ' value='".htmlspecialchars($saved_date, ENT_QUOTES, 'UTF-8')."'>
                                         {$holiday_note}
@@ -1389,7 +1397,8 @@ require_once 'layout.php';
                     const sessionItem = sessionBox.closest('.session-item');
                     if (sessionItem && sessionItem.classList.contains('is-holiday-session')) {
                         const hold = sessionItem.querySelector('.holiday-hold-input');
-                        finalStr += (hold && hold.checked) ? ' [تعطیل، برگزاری]' : ' [تعطیل رسمی]';
+                        const closedLabel = sessionItem.getAttribute('data-holiday-closed') || 'تعطیل رسمی';
+                        finalStr += (hold && hold.checked) ? ' [تعطیل، برگزاری]' : (' [' + closedLabel + ']');
                     }
 
                     rowData[`جلسه ${i}`] = finalStr;
@@ -1401,9 +1410,10 @@ require_once 'layout.php';
                 const dateVal = item.querySelector('.holiday-date')?.value.trim() || '';
                 const hold = item.querySelector('.holiday-hold-input');
                 if (!dateVal) return;
-                holidayBits.push(dateVal + (hold && hold.checked ? ' برگزاری' : ' تعطیل'));
+                const closedLabel = item.getAttribute('data-holiday-closed') || 'تعطیل';
+                holidayBits.push(dateVal + (hold && hold.checked ? ' برگزاری' : (' ' + closedLabel)));
             });
-            if (holidayBits.length) rowData['تعطیل رسمی'] = holidayBits.join('، ');
+            if (holidayBits.length) rowData['تعطیلی'] = holidayBits.join('، ');
 
             exportData.push(rowData);
         });
@@ -1502,11 +1512,12 @@ require_once 'layout.php';
                 if (item) {
                     item.classList.toggle('is-held', other.checked);
                     const box = item.querySelector('.session-box');
-                    if (box) box.textContent = other.checked ? 'برگزاری' : 'تعطیل';
+                    const closed = item.getAttribute('data-holiday-kind') === 'academy' ? 'آموزشگاه' : 'تعطیل';
+                    if (box) box.textContent = other.checked ? 'برگزاری' : closed;
                 }
                 const sessionItem = other.closest('.session-item');
                 const label = sessionItem ? sessionItem.querySelector('.holiday-session-label') : null;
-                if (label) label.textContent = other.checked ? 'برگزاری در تعطیل' : 'تعطیل رسمی';
+                if (label) label.textContent = other.checked ? 'برگزاری در تعطیل' : (sessionItem.getAttribute('data-holiday-closed') || 'تعطیل رسمی');
             });
         });
     }
