@@ -29,11 +29,13 @@ function ghazal_seo_h1_map() {
         8193 => 'کتاب Starten Wir',
         6522 => 'فایل صوتی Ready for FCE، Ready for CAE و Mindset',
         10204 => 'دوره چهارم TTC آموزشگاه زبان غزال',
+        8047 => 'نظرسنجی زبان‌آموزان آموزشگاه غزال',
+        6194 => 'غزال تکنیک',
     ];
 }
 
 function ghazal_seo_hide_theme_h1_ids() {
-    return [10103, 6482, 6501, 6431, 6507, 8193, 6522, 10204];
+    return [10103, 6482, 6501, 6431, 6507, 8193, 6522, 10204, 8047, 6194];
 }
 
 function ghazal_seo_expired_event_ids() {
@@ -70,6 +72,8 @@ function ghazal_seo_book_intro_html($post_id) {
         8193 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل Starten Wir را برای سطح‌های A1 و A2 زبان آلمانی نگه می‌دارد. دانلود هر سطح جداست و برای مرور درس زبان‌آموزان استفاده می‌شود. برنامه کلاس آلمانی از مبتدی تا B2 در <a href="' . $german . '">کلاس آلمانی شهرری</a> توضیح داده شده است. تعیین سطح آلمانی هم از صفحه <a href="' . $placement . '">تعیین سطح</a> انجام می‌شود.</p></div>',
         6522 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل صوتی Ready for FCE، Ready for CAE و Mindset را برای زبان‌آموزان آموزشگاه غزال نگه می‌دارد. این منابع مربوط به آمادگی آزمون‌های کمبریج و آیلتس است. اگر سطح زبان‌آموز هنوز مشخص نیست، ابتدا <a href="' . $placement . '">تعیین سطح</a> انجام شود. آمادگی FCE و CAE در <a href="' . $english . '">کلاس زبان انگلیسی شهرری</a> آمده و مسیر آیلتس در <a href="' . $ielts . '">نقشه راه آیلتس</a> توضیح داده شده است. فهرست بقیه منابع در <a href="' . $library . '">کتابخانه غزال</a> قرار دارد.</p></div>',
         10204 => '<div class="ghazal-seo-book-intro"><p>این صفحه دوره چهارم تربیت مدرس TTC آموزشگاه زبان غزال را معرفی می‌کند. دوره ۶۰ ساعت است و به‌صورت حضوری برگزار می‌شود. پیش‌نیاز ورود سطح Advanced است. معرفی کلی دوره در <a href="' . $ttc . '">دوره TTC</a> آمده است. اگر سطح زبان هنوز مشخص نیست، ابتدا <a href="' . $placement . '">تعیین سطح</a> انجام شود.</p></div>',
+        8047 => '<div class="ghazal-seo-book-intro"><p>این نظرسنجی برای زبان‌آموزان آموزشگاه زبان غزال است تا کیفیت کلاس‌ها بررسی شود. پاسخ‌ها محرمانه و ناشناس بررسی می‌شوند و فقط برای بهبود آموزش استفاده می‌شوند.</p></div>',
+        6194 => '<div class="ghazal-seo-book-intro"><p>غزال تکنیک روش‌های تقویت مهارت‌های Speaking، Reading، Writing و Listening را برای زبان‌آموز، اولیا و مدرس جمع کرده است. هر بخش به پرسش‌های همان گروه پاسخ می‌دهد.</p></div>',
     ];
     return $intros[$post_id] ?? '';
 }
@@ -191,6 +195,16 @@ function ghazal_seo_meta_map() {
             'title' => 'دوره چهارم TTC تربیت مدرس | آموزشگاه غزال شهرری',
             'description' => 'دوره چهارم TTC آموزشگاه زبان غزال در شهرری؛ ۶۰ ساعت آموزش حضوری تربیت مدرس برای داوطلبان با سطح Advanced.',
             'focus' => 'دوره چهارم TTC,تربیت مدرس غزال',
+        ],
+        8047 => [
+            'title' => 'نظرسنجی زبان‌آموزان | آموزشگاه زبان غزال شهرری',
+            'description' => 'نظرسنجی محرمانه زبان‌آموزان آموزشگاه زبان غزال شهرری برای بررسی کیفیت کلاس‌ها. پاسخ‌ها فقط برای بهبود آموزش استفاده می‌شود.',
+            'focus' => 'نظرسنجی زبان آموزان غزال,بازخورد کلاس زبان',
+        ],
+        6194 => [
+            'title' => 'غزال تکنیک | تقویت مکالمه، خواندن و شنیدن | آموزشگاه غزال',
+            'description' => 'غزال تکنیک آموزشگاه زبان غزال؛ روش‌های تقویت Speaking، Reading، Writing و Listening برای زبان‌آموز، اولیا و مدرس.',
+            'focus' => 'غزال تکنیک,تقویت مهارت زبان',
         ],
     ];
 }
@@ -1376,13 +1390,13 @@ add_action('init', static function () {
 }, 40);
 
 add_action('init', static function () {
-    if (get_option('ghazal_seo_cache_flush') === 'ongoing-ttc-10204') {
+    if (get_option('ghazal_seo_cache_flush') === 'survey-technique-8047-6194') {
         return;
     }
     if (has_action('litespeed_purge_all')) {
         do_action('litespeed_purge_all');
     }
-    update_option('ghazal_seo_cache_flush', 'ongoing-ttc-10204', false);
+    update_option('ghazal_seo_cache_flush', 'survey-technique-8047-6194', false);
 }, 41);
 
 // Prevent RSS feeds from cluttering Search Console "Crawled - currently not indexed"
