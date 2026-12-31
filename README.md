@@ -17,6 +17,7 @@
 > **وضعیت سایر برنچ‌ها (آرشیو تاریخی — روی آن‌ها کد نزنید):**
 > - برنچ‌های `wordpress`، `accounting`، `bookstore`، `chat`، `announcement` و `pro` **نسخه‌های آرشیو/قدیمی** هستند و با سرور لایو سینک نیستند.
 > - **فایل‌های محرمانه** (`db.php`، `zibal-config.php`، `rollcall-config.php`، `ghazal-sms-config.php`، `LOCAL-SECRETS.md`) هرگز در گیت کامیت نمی‌شوند و فقط روی سرور لایو قرار دارند.
+> - **راهنمای روش کار تیمی و قوانین برنچ/PR:** [`CONTRIBUTING.md`](CONTRIBUTING.md) را بخوانید.
 
 ---
 
