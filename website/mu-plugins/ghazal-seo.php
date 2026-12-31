@@ -27,11 +27,12 @@ function ghazal_seo_h1_map() {
         6431 => 'کتاب Let’s Go برای کودکان',
         6507 => 'کتاب Summit',
         8193 => 'کتاب Starten Wir',
+        6522 => 'فایل صوتی Ready for FCE، Ready for CAE و Mindset',
     ];
 }
 
 function ghazal_seo_hide_theme_h1_ids() {
-    return [10103, 6482, 6501, 6431, 6507, 8193];
+    return [10103, 6482, 6501, 6431, 6507, 8193, 6522];
 }
 
 function ghazal_seo_expired_event_ids() {
@@ -58,12 +59,14 @@ function ghazal_seo_book_intro_html($post_id) {
     $school = esc_url(home_url('/ghazal-school/'));
     $teens = esc_url(home_url('/teen-english-shahrrey-guide/'));
     $library = esc_url(home_url('/ghazal-library/'));
+    $ielts = esc_url(home_url('/connectivity-to-ielts-roadmap/'));
     $intros = [
         6482 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل کتاب، صوت و ویدیوی Teen2Teen را برای زبان‌آموزان آموزشگاه غزال نگه می‌دارد. مجموعه برای نوجوانان طراحی شده و دانلود هر سطح جداست. اگر سطح زبان‌آموز هنوز مشخص نیست، ابتدا <a href="' . $placement . '">تعیین سطح</a> انجام شود. توضیح کلاس نوجوانان در <a href="' . $english . '">کلاس زبان انگلیسی شهرری</a> آمده و راهنمای انتخاب کلاس در <a href="' . $teens . '">راهنمای والدین</a> است.</p></div>',
         6501 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل کتاب، صوت و ویدیوی Top Notch را از سطح A و B تا سطح ۳ نگه می‌دارد. فایل‌ها برای مرور درس و تمرین شنیداری زبان‌آموزان است. مسیر کلاس بزرگسال و نوجوان در <a href="' . $english . '">کلاس زبان انگلیسی شهرری</a> توضیح داده شده و شروع کلاس بعد از <a href="' . $placement . '">تعیین سطح</a> است. فهرست بقیه منابع در <a href="' . $library . '">کتابخانه غزال</a> قرار دارد.</p></div>',
         6431 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل‌های Let’s Begin و Let’s Go را برای زبان‌آموزان کودک نگه می‌دارد. هر سطح لینک کتاب، صوت یا ویدیوی خودش را دارد. کلاس کودک با متد فونیکس در <a href="' . $school . '">مدرسه زبان غزال</a> برگزار می‌شود. اگر نمی‌دانید کودک از کدام سطح شروع کند، <a href="' . $placement . '">تعیین سطح</a> مسیر را مشخص می‌کند.</p></div>',
         6507 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل صوتی و ویدیوی Summit 1 و Summit 2 را نگه می‌دارد. این مجموعه برای سطح‌های بالاتر بزرگسال است. فایل هر بخش جدا دانلود می‌شود. برای اینکه معلوم شود زبان‌آموز در این سطح هست یا نه، <a href="' . $placement . '">تعیین سطح</a> انجام شود. برنامه کلاس در <a href="' . $english . '">کلاس زبان انگلیسی شهرری</a> آمده است.</p></div>',
         8193 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل Starten Wir را برای سطح‌های A1 و A2 زبان آلمانی نگه می‌دارد. دانلود هر سطح جداست و برای مرور درس زبان‌آموزان استفاده می‌شود. برنامه کلاس آلمانی از مبتدی تا B2 در <a href="' . $german . '">کلاس آلمانی شهرری</a> توضیح داده شده است. تعیین سطح آلمانی هم از صفحه <a href="' . $placement . '">تعیین سطح</a> انجام می‌شود.</p></div>',
+        6522 => '<div class="ghazal-seo-book-intro"><p>این صفحه فایل صوتی Ready for FCE، Ready for CAE و Mindset را برای زبان‌آموزان آموزشگاه غزال نگه می‌دارد. این منابع مربوط به آمادگی آزمون‌های کمبریج و آیلتس است. اگر سطح زبان‌آموز هنوز مشخص نیست، ابتدا <a href="' . $placement . '">تعیین سطح</a> انجام شود. آمادگی FCE و CAE در <a href="' . $english . '">کلاس زبان انگلیسی شهرری</a> آمده و مسیر آیلتس در <a href="' . $ielts . '">نقشه راه آیلتس</a> توضیح داده شده است. فهرست بقیه منابع در <a href="' . $library . '">کتابخانه غزال</a> قرار دارد.</p></div>',
     ];
     return $intros[$post_id] ?? '';
 }
@@ -73,6 +76,9 @@ function ghazal_seo_prepend_book_intro($content) {
     $content = (string) $content;
     if ($id === 8193) {
         $content = str_replace('Audio + Summit TV', 'صوت و ویدیو', $content);
+    }
+    if ($id === 6522) {
+        $content = str_replace(['Ready for fce', 'Reday for cae'], ['Ready for FCE', 'Ready for CAE'], $content);
     }
     $intro = ghazal_seo_book_intro_html($id);
     if ($intro === '' || strpos($content, 'ghazal-seo-book-intro') !== false) {
@@ -172,6 +178,11 @@ function ghazal_seo_meta_map() {
             'title' => 'کتاب Starten Wir | دانلود فایل آلمانی A1 و A2',
             'description' => 'دانلود فایل Starten Wir برای سطح A1 و A2 زبان آلمانی در آموزشگاه زبان غزال شهرری.',
             'focus' => 'کتاب Starten Wir,دانلود Starten Wir',
+        ],
+        6522 => [
+            'title' => 'فایل صوتی Ready for FCE و CAE و Mindset | آموزشگاه غزال',
+            'description' => 'فایل صوتی Ready for FCE، Ready for CAE و Mindset برای زبان‌آموزان آموزشگاه زبان غزال شهرری. سطح را با تعیین سطح مشخص کنید.',
+            'focus' => 'Ready for FCE,Ready for CAE,Mindset',
         ],
     ];
 }
@@ -1243,6 +1254,7 @@ add_action('template_redirect', static function () {
         if ($hide_theme_h1) {
             $html = preg_replace('/<h1\b[^>]*class=["\'][^"\']*page-title-shkrn[^"\']*["\'][^>]*>.*?<\/h1>/is', '', $html, 1);
         }
+        $html = str_replace(['Ready for fce', 'Reday for cae'], ['Ready for FCE', 'Ready for CAE'], $html);
         // Elementor canvas pages can skip the content filters; add the mapped H1 if the page still has none
         if ($mapped_h1 !== '' && !preg_match('/<h1\b/i', $html)) {
             $h1 = '<h1 class="ghazal-seo-h1">' . esc_html($mapped_h1) . '</h1>';
