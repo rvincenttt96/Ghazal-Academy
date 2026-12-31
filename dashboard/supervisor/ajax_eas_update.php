@@ -3,8 +3,10 @@ require_once '../../includes/db.php';
 require_once '../../includes/auth.php';
 require_once '../../includes/qc.php';
 require_once '../../includes/interviews.php';
+require_once '../../includes/holidays.php';
 require_role('supervisor');
 interviews_ensure_schema($pdo);
+ghazal_holiday_holds_ensure_schema($pdo);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -21,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'poll_status', 'observation_status', 'interview_status', 'has_interview',
         'interview_date', 'interview_time', 'interviewer_id', 'interviewer_name',
         'pending_students', 'admin_note',
-        'session_dates_json', 'makeup_sessions_json',
+        'session_dates_json', 'makeup_sessions_json', 'holiday_holds_json',
         'salary_calculated', 'salary_paid'
     ];
 
@@ -56,6 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$st_class->fetchColumn()) {
             echo json_encode(['success' => false, 'message' => 'کلاس در ترم جاری پیدا نشد']);
             exit;
+        }
+
+        if ($field === 'holiday_holds_json') {
+            $value = ghazal_holiday_holds_json_for_save($value, $pdo);
         }
 
         if ($field === 'session_dates_json' || $field === 'makeup_sessions_json') {
