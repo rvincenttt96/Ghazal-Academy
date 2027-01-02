@@ -299,12 +299,21 @@ function placement_class_student_ids(PDO $pdo, $class_id) {
 
 function placement_set_students(PDO $pdo, $class_id, array $student_ids) {
     $class_id = (int)$class_id;
-    $pdo->prepare("DELETE FROM class_students WHERE class_id = ?")->execute([$class_id]);
-    $ins = $pdo->prepare("INSERT INTO class_students (class_id, user_id) VALUES (?, ?)");
-    foreach ($student_ids as $uid) {
-        $uid = (int)$uid;
-        if ($uid > 0) {
-            $ins->execute([$class_id, $uid]);
+    $wanted = placement_int_ids($student_ids);
+    $existing = placement_class_student_ids($pdo, $class_id);
+
+    $to_remove = array_values(array_diff($existing, $wanted));
+    $to_add = array_values(array_diff($wanted, $existing));
+
+    if ($to_remove) {
+        $ph = implode(',', array_fill(0, count($to_remove), '?'));
+        $del = $pdo->prepare("DELETE FROM class_students WHERE class_id = ? AND user_id IN ($ph)");
+        $del->execute(array_merge([$class_id], $to_remove));
+    }
+    if ($to_add) {
+        $ins = $pdo->prepare("INSERT INTO class_students (class_id, user_id) VALUES (?, ?)");
+        foreach ($to_add as $uid) {
+            $ins->execute([$class_id, (int)$uid]);
         }
     }
 }
@@ -748,13 +757,16 @@ function placement_save_class(PDO $pdo, array $input) {
         } elseif (function_exists('jalali_parse_any_date')) {
             $custom_start_date = jalali_parse_any_date($cs_raw);
         }
+        if ($cs_raw !== '' && ($custom_start_date === null || $custom_start_date === '')) {
+            throw new Exception('فرمت تاریخ شروع کلاس نامعتبر است (مثال: 1405/10/15).');
+        }
     }
     if ($is_off_calendar && ($custom_start_date === null || $custom_start_date === '')) {
         $custom_start_date = date('Y-m-d');
     }
     $total_sessions = isset($input['total_sessions']) ? (int)$input['total_sessions'] : ($class_type === 'private' ? 10 : 13);
-    if ($total_sessions < 1 || $total_sessions > 13) {
-        $total_sessions = 13;
+    if ($total_sessions < 1 || $total_sessions > 30) {
+        $total_sessions = $class_type === 'private' ? 10 : 13;
     }
     $sessions_per_week = isset($input['sessions_per_week']) ? (int)$input['sessions_per_week'] : null;
     $week_days_raw = $input['week_days'] ?? null;
@@ -775,6 +787,58 @@ function placement_save_class(PDO $pdo, array $input) {
         $from_id = placement_interviewer_name($pdo, $interviewer_id);
         if ($from_id !== '') {
             $interviewer_name = $from_id;
+        }
+    }
+
+    // Idempotency guard: if a client timed out while AloCom was slow and retried create within 10 minutes,
+    // reuse the just-created identical class instead of inserting a duplicate row.
+    if ($class_id <= 0 && $term_id > 0) {
+        $dupStmt = $pdo->prepare("
+            SELECT id
+            FROM classes
+            WHERE term_id = ?
+              AND title = ?
+              AND teacher_id = ?
+              AND schedule_type = ?
+              AND IFNULL(schedule, '') = ?
+              AND class_type = ?
+              AND is_deleted = 0
+              AND (is_archived = 0 OR is_archived IS NULL)
+              AND created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)
+            ORDER BY id DESC
+            LIMIT 1
+        ");
+        $dupStmt->execute([$term_id, $title, $teacher_id, $schedule_type, $schedule, $class_type]);
+        $recentId = (int)$dupStmt->fetchColumn();
+        if ($recentId > 0) {
+            $class_id = $recentId;
+        }
+    }
+
+    // Prevent scheduling the same teacher for two active classes in the exact same day & time slot
+    $conflictTermId = $term_id;
+    if ($class_id > 0 && $conflictTermId <= 0) {
+        $tStmt = $pdo->prepare("SELECT term_id FROM classes WHERE id = ? LIMIT 1");
+        $tStmt->execute([$class_id]);
+        $conflictTermId = (int)$tStmt->fetchColumn();
+    }
+    if ($conflictTermId > 0 && $schedule !== '') {
+        $cfStmt = $pdo->prepare("
+            SELECT id, title
+            FROM classes
+            WHERE term_id = ?
+              AND teacher_id = ?
+              AND schedule_type = ?
+              AND schedule = ?
+              AND id <> ?
+              AND is_deleted = 0
+              AND (is_archived = 0 OR is_archived IS NULL)
+            LIMIT 1
+        ");
+        $cfStmt->execute([$conflictTermId, $teacher_id, $schedule_type, $schedule, $class_id]);
+        $conflict = $cfStmt->fetch(PDO::FETCH_ASSOC);
+        if ($conflict) {
+            throw new Exception('این مدرس در همین روز و ساعت کلاس دیگری (' . (string)$conflict['title'] . ') دارد.');
         }
     }
 

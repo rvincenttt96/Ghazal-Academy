@@ -77,7 +77,7 @@ require_once 'layout.php';
 ?>
 
 
-<script type="text/javascript" src="https://unpkg.com/@majidh1/jalalidatepicker/dist/jalalidatepicker.min.js"></script>
+<script type="text/javascript" src="../../assets/js/jalalidatepicker.min.js"></script>
 
 <style>
     :root { --plc-ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
@@ -440,11 +440,11 @@ require_once 'layout.php';
                     <div class="plc-offcal-grid">
                         <div>
                             <div class="plc-label">تاریخ شروع کلاس</div>
-                            <input type="text" data-jdp readonly class="plc-input js-offcal-start" placeholder="تاریخ شروع" value="<?= placement_h($offcal_start) ?>">
+                            <input type="text" data-jdp dir="ltr" class="plc-input js-offcal-start" placeholder="1405/10/15" value="<?= placement_h($offcal_start) ?>">
                         </div>
                         <div>
-                            <div class="plc-label">تعداد کل جلسات (سقف ۱۳)</div>
-                            <input type="number" min="1" max="13" class="plc-input js-offcal-total" value="<?= (int)$total_sess ?>" placeholder="13">
+                            <div class="plc-label">تعداد کل جلسات (تا ۳۰)</div>
+                            <input type="number" min="1" max="30" class="plc-input js-offcal-total" value="<?= (int)$total_sess ?>" placeholder="13">
                         </div>
                     </div>
                     <div>
@@ -512,7 +512,7 @@ require_once 'layout.php';
                 <div class="plc-label" style="margin:0;">وقت مصاحبه</div>
                 <div class="plc-grid">
                     <div>
-                        <input type="text" data-jdp readonly class="plc-input js-int-date" placeholder="تاریخ مصاحبه" value="<?= placement_h($class['interview_date'] ?? '') ?>">
+                        <input type="text" data-jdp dir="ltr" class="plc-input js-int-date" placeholder="1405/10/15" value="<?= placement_h($class['interview_date'] ?? '') ?>">
                     </div>
                     <div>
                         <input type="time" class="plc-input js-int-time" value="<?= placement_h(placement_schedule_for_time_input($class['interview_time'] ?? '')) ?>" step="60" dir="ltr">
@@ -1005,11 +1005,11 @@ function buildCard(data) {
                     <div class="plc-offcal-grid">
                         <div>
                             <div class="plc-label">تاریخ شروع کلاس</div>
-                            <input type="text" data-jdp readonly class="plc-input js-offcal-start" placeholder="تاریخ شروع" value="${offcalStart}">
+                            <input type="text" data-jdp dir="ltr" class="plc-input js-offcal-start" placeholder="1405/10/15" value="${offcalStart}">
                         </div>
                         <div>
-                            <div class="plc-label">تعداد کل جلسات (سقف ۱۳)</div>
-                            <input type="number" min="1" max="13" class="plc-input js-offcal-total" value="${totalSess}" placeholder="13">
+                            <div class="plc-label">تعداد کل جلسات (تا ۳۰)</div>
+                            <input type="number" min="1" max="30" class="plc-input js-offcal-total" value="${totalSess}" placeholder="13">
                         </div>
                     </div>
                     <div>
@@ -1065,7 +1065,7 @@ function buildCard(data) {
             <div class="interview-box">
                 <div class="plc-label" style="margin:0;">وقت مصاحبه</div>
                 <div class="plc-grid">
-                    <div><input type="text" data-jdp readonly class="plc-input js-int-date" placeholder="تاریخ مصاحبه" value="${escapeHtml(data.interview_date || '')}"></div>
+                    <div><input type="text" data-jdp dir="ltr" class="plc-input js-int-date" placeholder="1405/10/15" value="${escapeHtml(data.interview_date || '')}"></div>
                     <div><input type="time" class="plc-input js-int-time" value="${escapeHtml(scheduleTime(data.interview_time || ''))}" step="60" dir="ltr"></div>
                 </div>
                 <div class="plc-label">مصاحبه‌گر</div>
@@ -1117,7 +1117,7 @@ function cardSnapshot(card) {
         is_off_calendar: offcalCheck && offcalCheck.checked ? 1 : 0,
         custom_start_date: fieldValue(card, '.js-offcal-start'),
         custom_start_date_jalali: fieldValue(card, '.js-offcal-start'),
-        total_sessions: Math.min(13, Math.max(1, parseInt(fieldValue(card, '.js-offcal-total'), 10) || 13)),
+        total_sessions: Math.min(30, Math.max(1, parseInt(fieldValue(card, '.js-offcal-total'), 10) || 13)),
         sessions_per_week: parseInt(fieldValue(card, '.js-offcal-spw'), 10) || 2,
         week_days: weekDaysArr.join(','),
         students: selectedOf(card).map(st => ({
@@ -1572,9 +1572,10 @@ function payloadOf(card) {
     const offcalCheck = card.querySelector('.js-offcal-check');
     const isOffCal = offcalCheck ? (offcalCheck.checked ? 1 : 0) : 0;
     const offcalStart = fieldValue(card, '.js-offcal-start');
-    const offcalTotal = Math.min(13, Math.max(1, parseInt(fieldValue(card, '.js-offcal-total'), 10) || 13));
+    const offcalTotal = Math.min(30, Math.max(1, parseInt(fieldValue(card, '.js-offcal-total'), 10) || 13));
     const offcalSpw = parseInt(fieldValue(card, '.js-offcal-spw'), 10) || 2;
     const weekDaysArr = Array.from(card.querySelectorAll('.js-offcal-day:checked')).map(el => el.value);
+    const alocomNote = card.querySelector('.js-alocom-note');
 
     return {
         action: Number(card.getAttribute('data-classid') || 0) > 0 ? 'save' : 'create',
@@ -1583,6 +1584,7 @@ function payloadOf(card) {
         title: fieldValue(card, '.js-title'),
         teacher_id: teacherId,
         class_type: fieldValue(card, 'select.js-type') || 'offline',
+        online_link: alocomNote ? String(alocomNote.getAttribute('data-link') || '') : '',
         create_alocom: wantsAlocom(card),
         schedule_type: fieldValue(card, 'select.js-days') || 'odd',
         schedule: fieldValue(card, '.js-schedule'),
@@ -1679,7 +1681,7 @@ async function saveCard(card) {
         ? (typeNow === 'offline' ? 'در حال ساخت رویداد آنلاین جایگزین حضوری...' : 'در حال ذخیره و ساخت اتاق الوکام...')
         : 'در حال ذخیره...');
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 25000);
+    const timer = setTimeout(() => ac.abort(), 65000);
     try {
         const res = await fetch('placement-save.php', {
             method: 'POST',
