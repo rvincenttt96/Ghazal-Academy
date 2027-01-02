@@ -1,6 +1,6 @@
 <?php
 $title = 'My Classes';
-$page_styles = ['../../assets/css/student/student-classes.css?v=alocom-cred1'];
+$page_styles = ['../../assets/css/student/student-classes.css?v=alocom-cred2'];
 require_once 'layout.php';
 require_once '../../includes/db.php';
 require_once '../../includes/terms.php';
@@ -160,6 +160,33 @@ $schedule_types = [
             }
             fail();
         });
+    });
+    document.querySelectorAll('.alocom-join-btn').forEach(function (link) {
+        var span = link.querySelector('span');
+        var origText = span ? span.textContent : link.textContent;
+        var origIcon = link.querySelector('svg');
+        var reset = function () {
+            link.classList.remove('is-loading');
+            link.removeAttribute('aria-busy');
+            var sp = link.querySelector('.alocom-join-spinner');
+            if (sp) sp.remove();
+            if (origIcon) origIcon.style.display = '';
+            if (span) span.textContent = origText;
+            if (link._resetTimer) { clearTimeout(link._resetTimer); link._resetTimer = null; }
+        };
+        link.addEventListener('click', function () {
+            if (link.classList.contains('is-loading')) return;
+            link.classList.add('is-loading');
+            link.setAttribute('aria-busy', 'true');
+            if (origIcon) origIcon.style.display = 'none';
+            var sp = document.createElement('span');
+            sp.className = 'alocom-join-spinner';
+            sp.setAttribute('aria-hidden', 'true');
+            link.insertBefore(sp, link.firstChild);
+            if (span) span.textContent = <?= json_encode(st_is_en() ? 'Connecting to AloCom...' : 'در حال اتصال به الوکام...', JSON_UNESCAPED_UNICODE) ?>;
+            link._resetTimer = setTimeout(reset, 28000);
+        });
+        window.addEventListener('pageshow', reset);
     });
 })();
 </script>

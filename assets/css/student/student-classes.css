@@ -91,6 +91,47 @@
     font-weight: 800 !important;
     padding: 12px 14px !important;
     border-radius: 14px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.alocom-join-btn:active {
+    transform: scale(0.97);
+}
+
+.alocom-join-btn.is-loading {
+    opacity: 0.85;
+    pointer-events: none;
+    cursor: wait;
+}
+
+.alocom-join-spinner {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2.2px solid rgba(255, 255, 255, 0.32);
+    border-top-color: #ffffff;
+    animation: alocomJoinSpin 0.75s linear infinite;
+    flex-shrink: 0;
+}
+
+@keyframes alocomJoinSpin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .alocom-join-btn {
+        transition: none;
+    }
+    .alocom-join-btn:active {
+        transform: none;
+    }
+    .alocom-join-spinner {
+        animation: none;
+    }
 }
 
 @media (min-width: 640px) {
